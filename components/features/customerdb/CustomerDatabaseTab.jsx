@@ -334,6 +334,13 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
   const todayTH = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
   // เช็คเลขบัญชีทั้ง XM และ Exness (Exness = เช็คว่าบัญชีอยู่ใต้ BeSight ผ่าน verify-trade-id broker:"exness")
   const isExness = f.broker === "Exness";
+  // ลูกค้าต่อ IB ใต้เรา (ต้องมีไอดีเทรด + เช็คกับ broker) หรือไม่ต่อ IB = ซื้ออินดิเคเตอร์ (ใส่แค่ user TV)
+  // สมาชิกที่ไม่มีไอดีเทรดจะไม่ถูกต่ออายุอัตโนมัติจากยอด Lot — หมดตามวันที่ให้ไว้
+  const [ib, setIb] = useState(true);
+  useEffect(() => {
+    // เคยให้สิทธิ์แค่ user TV โดยไม่มีไอดีเทรด = ลูกค้าซื้อ → เปิดมาที่ "ไม่ต่อ IB" เลย
+    setIb(!(String(row?.username || "").trim() && !String(row?.trade_id || "").trim()));
+  }, [row?.id]);   // eslint-disable-line react-hooks/exhaustive-deps
   // คืน null = ผ่าน · ข้อความ = ไม่ผ่าน/เช็คไม่ได้ (บอกแอดมินตรงๆ ว่าเป็นแบบไหน)
   // Exness ส่ง force เสมอ — บัญชีเพิ่งเปิดมักยังไม่ขึ้นใต้ BeSight ถ้าใช้ผลไม่ผ่านที่แคชไว้ จะติดอยู่อย่างนั้น
   async function verifyTradeId(id, verb) {
@@ -573,8 +580,10 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
 
   async function save() {
     if (busy) return;
-    const tradeId = f.trade_id.trim();
+    // ไม่ต่อ IB = ไม่ใช้ไอดีเทรดเลย (ไม่เช็ค ไม่ผูกกับสิทธิ์) · ช่องไอดีเทรดเดิมของลูกค้าไม่ถูกลบ
+    const tradeId = ib ? f.trade_id.trim() : "";
     const userTv = f.username.trim();
+    if (!ib && tvOn && pineIds.length && !userTv) { setMsg({ ok: false, text: "ลูกค้าไม่ต่อ IB — ใส่ User TradingView ก่อน" }); return; }
     setBusy(true); setMsg(null);
 
     // ลูกค้าที่มีข้อมูลอยู่แล้ว (เคยบันทึกไอดีเทรด/user TV/อีเมลไว้) แล้วแค่มาแก้ — แอดมินขอให้กดบันทึกได้เลย
@@ -607,8 +616,8 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
       if (userTv && !pineIds.length) { setBusy(false); setMsg({ ok: false, text: "เลือก Indicator (สคริปต์) อย่างน้อย 1 อัน" }); return; }
       if (userTv) { for (const pid of pineIds) { const d = getDur(pid); if (d.mode === "date" && (!d.expDate || d.expDate < todayTH)) { setBusy(false); setMsg({ ok: false, text: `เลือกวันหมดอายุของ "${scripts.find((s) => s.pine_id === pid)?.name || pid}" ให้ถูกต้องก่อน` }); return; } } }
 
-      // 1) เช็คไอดีเทรด (XM หรือ Exness ตามที่เลือก) — ไม่ผ่าน = ไม่บันทึกอะไรเลย
-      {
+      // 1) เช็คไอดีเทรด (XM หรือ Exness ตามที่เลือก) — ไม่ผ่าน = ไม่บันทึกอะไรเลย · ไม่ต่อ IB ข้าม
+      if (ib) {
         setMsg({ ok: true, text: isExness ? "กำลังเช็คบัญชี Exness (อาจใช้เวลาสักครู่)..." : "กำลังเช็คไอดีเทรด..." });
         const bad = await verifyTradeId(tradeId, "ยังไม่บันทึก");
         if (bad) { setBusy(false); setMsg({ ok: false, text: bad }); return; }
@@ -620,7 +629,7 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
       // ผลคือข้อมูลที่แอดมินอุตส่าห์กรอก/ให้ AI สแกนมา หายทั้งชุด ทั้งที่ไอดีเทรดผ่านแล้ว
       // (เจอจริง: ลูกค้า Patcharachot ไอดี 450137298 กรอกครบแต่ฐานข้อมูลยังว่าง เพราะ n8n ยังไม่ได้ตั้ง)
       // ข้อมูลลูกค้ากับสิทธิ์อินดิเคเตอร์เป็นคนละเรื่องกัน อันหลังล้มไม่ควรลากอันแรกไปด้วย
-      setMsg({ ok: true, text: isExness ? "บัญชี Exness อยู่ใต้ BeSight — กำลังบันทึกข้อมูลลูกค้า..." : "ไอดีเทรดผ่าน — กำลังบันทึกข้อมูลลูกค้า..." });
+      setMsg({ ok: true, text: !ib ? "ไม่ต่อ IB — กำลังบันทึกข้อมูลลูกค้า..." : isExness ? "บัญชี Exness อยู่ใต้ BeSight — กำลังบันทึกข้อมูลลูกค้า..." : "ไอดีเทรดผ่าน — กำลังบันทึกข้อมูลลูกค้า..." });
       const saved = await saveLeadFields();
       if (!saved.ok) { setBusy(false); setMsg({ ok: false, text: "บันทึกข้อมูลลูกค้าไม่สำเร็จ: " + saved.error }); return; }
 
@@ -649,7 +658,7 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
         setMsg({ ok: true, text: `กำลังเพิ่มสิทธิ์ "${name}"...` });
         const { data: g, error: ge } = await supabase.functions.invoke("tradingview", { body: {
           action: "grant", username: userTv, display_name: row?.customer_name || null, email: f.email.trim() || null,
-          pine_ids: [pid], lifetime: d.mode === "lifetime", days: effDays, expiration: expIso, trade_id: tradeId,
+          pine_ids: [pid], lifetime: d.mode === "lifetime", days: effDays, expiration: expIso, trade_id: tradeId || null,
           // ข้อมูลติดต่อที่กรอกในฟอร์มนี้อยู่แล้ว + ช่องทางที่ลูกค้าทักเข้ามา — ส่งไปด้วยจะได้ไม่ต้องไปกรอกซ้ำในหน้าสมาชิก Indicator
           contact_channel: contactChannelOfChat(row) || null, phone: f.phone.trim() || null, country: f.country || null,
         } });
@@ -848,8 +857,23 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
           )}
         </div>
       )}
+      {/* ต่อ IB = ต้องมีไอดีเทรดและเช็คกับ broker · ไม่ต่อ IB (ลูกค้าซื้อ) = ใส่แค่ User TradingView */}
+      {tvOn && (
+        <div className="min-w-0">
+          <label className="text-[11px] text-[var(--ink-3)]">ประเภทลูกค้า</label>
+          <div className="mt-0.5 grid grid-cols-2 gap-1.5">
+            {[[true, "ต่อ IB กับเรา"], [false, "ไม่ต่อ IB (ซื้อ)"]].map(([v, label]) => (
+              <button key={label} type="button" onClick={() => setIb(v)}
+                className={`rounded-lg border px-2 py-1.5 text-sm font-medium ${ib === v ? "border-brand-500 bg-brand-50 text-brand-700" : "border-[var(--line-strong)] text-[var(--ink-2)] hover:bg-[var(--ground)]"}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {!ib && <div className="mt-1 text-[10.5px] text-[var(--ink-3)]">ไม่ต้องใส่ไอดีเทรด — ใส่แค่ User TradingView แล้วเลือกสคริปต์ · ไม่ต่ออายุอัตโนมัติจากยอด Lot</div>}
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-2">
-        {inp("trade_id", "ไอดีเทรด", "เลขบัญชีเทรด")}
+        {(ib || !tvOn) && inp("trade_id", "ไอดีเทรด", "เลขบัญชีเทรด")}
         {inp("username", "User TradingView", "username TV")}
         {inp("phone", "เบอร์โทร", "เบอร์โทร")}
         {inp("email", "อีเมล", "อีเมล")}
@@ -867,7 +891,7 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
             {f.country && !COUNTRIES.includes(f.country) && <option value={f.country}>{f.country}</option>}
           </select>
         </div>
-        <div className="min-w-0">
+        {(ib || !tvOn) && <div className="min-w-0">
           {/* broker ที่แอดมินเลือก (XM หลัก / Exness รอง) — กำหนดว่าจะเช็คไอดีเทรดกับฝั่งไหน */}
           <label className="text-[11px] text-[var(--ink-3)]">Broker</label>
           <div className="mt-0.5 grid grid-cols-2 gap-1.5">
@@ -881,7 +905,7 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
           <div className="mt-1 text-[10.5px] text-[var(--ink-3)]">
             {f.broker === "Exness" ? "Exness: เช็คว่าบัญชีอยู่ใต้ BeSight ก่อนบันทึก/ให้สิทธิ์" : "XM: เช็คเลขบัญชีกับ XM ก่อนบันทึก/ให้สิทธิ์"}
           </div>
-        </div>
+        </div>}
       </div>
 
       {/* ลูกค้ารายนี้มีสิทธิ์ TradingView อยู่แล้ว — เปลี่ยนชื่อ TV/ย้ายบัญชีเทรดจากตรงนี้ได้เลย โดยไม่ต้อง
