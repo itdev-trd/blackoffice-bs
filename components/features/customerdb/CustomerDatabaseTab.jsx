@@ -612,7 +612,7 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
 
     // เส้นทางฟีเจอร์ TV (แอดมิน/ปล่อยแล้ว) และมีการป้อนไอดีเทรด/user TV
     if (tvOn && (tradeId || userTv)) {
-      if (userTv && !tradeId) { setBusy(false); setMsg({ ok: false, text: "ต้องใส่ไอดีเทรดด้วยเมื่อจะเพิ่ม user TV" }); return; }
+      if (ib && userTv && !tradeId) { setBusy(false); setMsg({ ok: false, text: "ต้องใส่ไอดีเทรดด้วยเมื่อจะเพิ่ม user TV" }); return; }
       if (userTv && !pineIds.length) { setBusy(false); setMsg({ ok: false, text: "เลือก Indicator (สคริปต์) อย่างน้อย 1 อัน" }); return; }
       if (userTv) { for (const pid of pineIds) { const d = getDur(pid); if (d.mode === "date" && (!d.expDate || d.expDate < todayTH)) { setBusy(false); setMsg({ ok: false, text: `เลือกวันหมดอายุของ "${scripts.find((s) => s.pine_id === pid)?.name || pid}" ให้ถูกต้องก่อน` }); return; } } }
 
@@ -659,6 +659,8 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
         const { data: g, error: ge } = await supabase.functions.invoke("tradingview", { body: {
           action: "grant", username: userTv, display_name: row?.customer_name || null, email: f.email.trim() || null,
           pine_ids: [pid], lifetime: d.mode === "lifetime", days: effDays, expiration: expIso, trade_id: tradeId || null,
+          // ไม่ต่อ IB = ลูกค้าซื้อ → ป้าย Plan "ซื้อ" ในหน้าสมาชิก Indicator
+          ...(ib ? {} : { member_type: "paid" }),
           // ข้อมูลติดต่อที่กรอกในฟอร์มนี้อยู่แล้ว + ช่องทางที่ลูกค้าทักเข้ามา — ส่งไปด้วยจะได้ไม่ต้องไปกรอกซ้ำในหน้าสมาชิก Indicator
           contact_channel: contactChannelOfChat(row) || null, phone: f.phone.trim() || null, country: f.country || null,
         } });
