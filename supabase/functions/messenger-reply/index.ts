@@ -14,6 +14,7 @@ import { readJsonBody } from "../_shared/security.ts";
 import { MAX_TRANSCRIPT_ITEMS } from "../_shared/transcript-cap.ts";
 import { getOpenAIKey, openAIErrorText } from "../_shared/openai.ts";
 import { awardReplyPoints } from "../_shared/points.ts";
+import { uploadMetaAttachment, forgetAttachment } from "../_shared/meta-attachment.ts";
 
 const GRAPH_VERSION = "v22.0"; // v19 หมดอายุแล้ว (sunset ต้นปี 2026)
 const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_VERSION}`;
@@ -765,10 +766,40 @@ Deno.serve(async (req) => {
         const pageTok = metaPage?.access_token;
         if (!pageTok) throw new Error("ไม่พบ access token ของเพจนี้");
         if (row.source === "instagram" && !metaPage?.instagram_business_account?.id) throw new Error("ไม่พบบัญชี Instagram Business ที่เชื่อมกับเพจนี้");
-        const attachment = { attachment: { type, payload: { url, is_reusable: false } } };
-        send = row.source === "instagram"
-          ? await sendInstagramMessage(row.page_id, pageTok, row.psid, attachment)
-          : await sendMessage(row.page_id, pageTok, row.psid, attachment, GRAPH_VERSION);
+        const urlAttachment = { attachment: { type, payload: { url, is_reusable: false } } };
+        if (row.source === "instagram") {
+          send = await sendInstagramMessage(row.page_id, pageTok, row.psid, urlAttachment);
+        } else {
+          // Messenger: อัปไฟล์ขึ้น Meta เองก่อน (ดู _shared/meta-attachment.ts) — กันรูปไปถึงลูกค้าครึ่งเดียวเป็นสีเทา
+          const upload = async () => {
+            try { return await uploadMetaAttachment({ pageId: row.page_id, pageTok, url, type, filename, graphBase: GRAPH_BASE }); }
+            catch (e1) {
+              // โหลดไม่ครบมักเป็นชั่วคราว — ลองโหลดใหม่อีกรอบก่อน
+              console.warn("[attachment upload retry]", String((e1 as Error)?.message || e1));
+              return await uploadMetaAttachment({ pageId: row.page_id, pageTok, url, type, filename, graphBase: GRAPH_BASE });
+            }
+          };
+          let up: Awaited<ReturnType<typeof uploadMetaAttachment>> | null = null;
+          try { up = await upload(); }
+          catch (e) {
+            const m = String((e as Error)?.message || e);
+            // ไฟล์ต้นทางไม่ครบสองรอบติด = ห้ามส่ง URL ให้ Meta ไปดึงเอง (จะได้รูปเสียแบบเดิม) — ให้แอดมินกดใหม่
+            if (/ไม่ครบ|ไม่สมบูรณ์/.test(m)) throw new Error(`ส่งรูปไม่สำเร็จ: ${m} — กดส่งใหม่อีกครั้ง`);
+            // อัปขึ้น Meta ไม่ได้ด้วยเหตุอื่น (สิทธิ์/Meta ขัดข้อง) → ส่งแบบ URL เดิม การส่งต้องไม่พังเพราะทางใหม่
+            console.warn("[attachment upload failed → send by url]", m);
+          }
+          const idAttachment = (id: string) => ({ attachment: { type, payload: { attachment_id: id } } });
+          try {
+            send = await sendMessage(row.page_id, pageTok, row.psid, up ? idAttachment(up.attachment_id) : urlAttachment, GRAPH_VERSION);
+          } catch (e) {
+            if (!up?.cached) throw e;
+            // attachment_id ที่จำไว้อาจใช้ไม่ได้แล้ว — ลืมแล้วอัปใหม่หนึ่งรอบ
+            forgetAttachment(row.page_id, url);
+            up = await upload();
+            send = await sendMessage(row.page_id, pageTok, row.psid, idAttachment(up.attachment_id), GRAPH_VERSION);
+          }
+          send = { ...send, _upload_mode: up ? (up.cached ? "attachment_id_cached" : "attachment_id") : "url" };
+        }
       }
       const nowIso = new Date().toISOString();
       const label = type === "image" ? "[รูปภาพ]" : type === "video" ? "[วิดีโอ]" : type === "audio" ? "[เสียง]" : `[ไฟล์: ${filename || "attachment"}]`;
@@ -783,7 +814,7 @@ Deno.serve(async (req) => {
       await admin.from("chat_customers").update({ transcript: newTr, awaiting_reply: false, unread: false, read_at: nowIso, last_reply_text: label, last_reply_by: actor, last_reply_at: nowIso, last_message_at: nowIso, updated_at: nowIso }).eq("id", id);
       await clearRelatedUnread(admin, row, nowIso, true);
       await syncPushState(id);
-      return json({ ok: true, type, img: (type === "image" || type === "video") ? url : null, message_id: send?.message_id || null });
+      return json({ ok: true, type, img: (type === "image" || type === "video") ? url : null, message_id: send?.message_id || null, upload_mode: send?._upload_mode || null });
     }
 
     // ---------- แจ้ง Meta ว่าเพจ "อ่านแล้ว" (mark_seen) — ให้สถานะตรงกับกล่องข้อความเพจ ----------
