@@ -26,6 +26,7 @@ import { awardTvPoints, reverseTvPointsOnRevoke } from "../_shared/points.ts";
 import { tvValidate, tvListUsers, tvCheckAccess, tvGrant, tvRevoke, tvPing,
   tvExtend,
 } from "../_shared/tradingview-direct.ts";
+import { billingCycleOnGrant, normalizeBillingCycle } from "../_shared/paid-members.ts";
 
 const URL_KEY = "n8n_tv_webhook_url";
 // สวิตช์เลือกทางคุยกับ TradingView: "direct" = ยิงตรงจากที่นี่ · "n8n" = ผ่าน webhook แบบเดิม
@@ -57,8 +58,8 @@ function normalizeContactChannel(value: unknown): string | null {
   return CONTACT_CHANNELS.includes(key) ? key : null;
 }
 // plan ของสมาชิก (new = ทดลอง 1 เดือน · free = ผ่านทดลองแล้ว · premium = ครบโควตาติดกัน 3 รอบ
-// · renew = ต่ออายุแล้ว) — รับเฉพาะค่าที่ check constraint ของ tv_access ยอม
-const MEMBER_TYPES = ["new", "free", "premium", "renew"];
+// · renew = ต่ออายุแล้ว · paid = ซื้อ ไม่ต่อ IB) — รับเฉพาะค่าที่ check constraint ของ tv_access ยอม
+const MEMBER_TYPES = ["new", "free", "premium", "renew", "paid"];
 function normalizeMemberType(value: unknown): string | null {
   const key = String(value ?? "").trim().toLowerCase();
   return MEMBER_TYPES.includes(key) ? key : null;
@@ -485,8 +486,13 @@ Deno.serve(async (req) => {
             // ต่ออายุ/เพิ่มสคริปต์ซ้ำมักไม่ส่งช่องทางมาด้วย — ใส่เฉพาะตอนที่ส่งมาจริง จะได้ไม่ล้างค่าเดิมทิ้ง
             const grantChannel = normalizeContactChannel(body?.contact_channel);
             if (grantChannel) payload.contact_channel = grantChannel;
-            const grantMemberType = normalizeMemberType(body?.member_type) || (renew ? "renew" : null);
+            let grantMemberType = normalizeMemberType(body?.member_type) || (renew ? "renew" : null);
+            // ลูกค้าซื้อ (paid) มาต่ออายุ — ยังเป็นลูกค้าซื้ออยู่ ไม่เปลี่ยนป้ายเป็น "ต่ออายุ"
+            if (grantMemberType === "renew" && existing?.member_type === "paid") grantMemberType = null;
             if (grantMemberType) payload.member_type = grantMemberType;
+            // ลูกค้าซื้อ — จดรอบที่ซื้อ (รายเดือน/รายปี/ตลอดชีพ) ไว้ให้ระบบเช็คการต่ออายุ (view tv_paid_members)
+            const cycle = billingCycleOnGrant({ memberType: grantMemberType, existingMemberType: existing?.member_type ?? null, requested: body?.billing_cycle, lifetime, expiration: expForPine });
+            if (cycle) payload.billing_cycle = cycle;
             if (renew) {
               payload.renewed_at = nowIso;
               payload.renew_count = (Number(existing?.renew_count) || 0) + 1;
@@ -1175,6 +1181,7 @@ Deno.serve(async (req) => {
       if ("trade_id" in body) patch.trade_id = String(body.trade_id || "").trim() || null;
       if ("contact_channel" in body) patch.contact_channel = normalizeContactChannel(body.contact_channel);
       if ("member_type" in body) patch.member_type = normalizeMemberType(body.member_type);
+      if ("billing_cycle" in body) patch.billing_cycle = normalizeBillingCycle(body.billing_cycle);
       if ("broker" in body) patch.broker = normalizeBroker(body.broker);
       if ("phone" in body) patch.phone = String(body.phone || "").trim() || null;
       if ("country" in body) patch.country = String(body.country || "").trim() || null;

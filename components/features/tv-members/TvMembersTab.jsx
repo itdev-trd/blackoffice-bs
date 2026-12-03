@@ -16,12 +16,18 @@ const channelLabel = (v) => CONTACT_CHANNELS.find(([key]) => key === v)?.[1] || 
 
 // Plan ของสมาชิก — key ต้องตรงกับ check constraint ของ tv_access.member_type (ดู BesightMembersTab.jsx)
 //   new = ทดลองใช้ 1 เดือน · free = ผ่านทดลองแล้ว · premium = ครบโควตาติดกัน 3 รอบ
-const MEMBER_TYPES = [["new", "ลูกค้าใหม่"], ["renew", "ต่ออายุ"], ["free", "Free"], ["premium", "Premium"]];
-const memberTypeLabel = (v) => MEMBER_TYPES.find(([key]) => key === v)?.[1] || "";
+const MEMBER_TYPES = [["new", "ลูกค้าใหม่"], ["renew", "ต่ออายุ"], ["free", "Free"], ["premium", "Premium"], ["paid", "ซื้อ"]];
+// ลูกค้าซื้อ (paid) โชว์รอบที่ซื้อด้วย เช่น "ซื้อ · รายเดือน" — ตรงกับ tv_access.billing_cycle
+const BILLING_CYCLE_LABEL = { monthly: "รายเดือน", yearly: "รายปี", lifetime: "ตลอดชีพ" };
+const memberTypeLabel = (v, cycle) => {
+  const base = MEMBER_TYPES.find(([key]) => key === v)?.[1] || "";
+  return v === "paid" && BILLING_CYCLE_LABEL[cycle] ? `${base} · ${BILLING_CYCLE_LABEL[cycle]}` : base;
+};
 const PLAN_TONE = {
   new: { bg: "rgb(56 189 248 / .13)", fg: "#0369a1" },
   free: { bg: "rgb(148 163 184 / .18)", fg: "#475569" },
   premium: { bg: "rgb(245 158 11 / .16)", fg: "#b45309" },
+  paid: { bg: "rgb(168 85 247 / .13)", fg: "#7e22ce" },
 };
 
 // isAdd = ฟอร์ม "เพิ่มสมาชิกใหม่" — เพิ่มตัวเลือก "ลูกค้าเก่า" ไว้เลือกลัด (ค่าที่บันทึกจริงคือ free
@@ -226,7 +232,7 @@ export default function TvMembersTab({ active = true, embedded = false, onOpenCh
       case "trade": return (a.trade_id || "").toLowerCase();
       case "exp": return a.expiration ? new Date(a.expiration).getTime() : Infinity;   // ตลอดชีพ = ท้ายสุด
       case "status": return statusInfo(a).label;
-      case "memberType": return memberTypeLabel(a.member_type);
+      case "memberType": return memberTypeLabel(a.member_type, a.billing_cycle);
       case "channel": return channelLabel(a.contact_channel).toLowerCase();
       case "tvGranted": return a.tv_granted_at ? new Date(a.tv_granted_at).getTime() : 0;
       case "by": return (a.granted_by || "").toLowerCase();
@@ -499,7 +505,7 @@ export default function TvMembersTab({ active = true, embedded = false, onOpenCh
         // CSV ใช้คำเดิม (active / expired / revoked) ไม่ใช่ป้ายไทยที่โชว์บนหน้าจอ
         // เพราะไฟล์นี้ถูกวางต่อเข้าชีตของทีม เปลี่ยนคำแล้วสูตรฝั่งนั้นพัง
         a.display_name || "—", a.username || "", ...(canSeeNewTv ? [a.email || "—"] : []), st.key,
-        a.trade_id || "—", expLabel(a), memberTypeLabel(a.member_type) || "—", channelLabel(a.contact_channel) || "—", tvGrantedLabel(a), createLabel(a), a.granted_by || "—", editedBy,
+        a.trade_id || "—", expLabel(a), memberTypeLabel(a.member_type, a.billing_cycle) || "—", channelLabel(a.contact_channel) || "—", tvGrantedLabel(a), createLabel(a), a.granted_by || "—", editedBy,
       ]);
     }
     const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
@@ -962,7 +968,7 @@ export default function TvMembersTab({ active = true, embedded = false, onOpenCh
                               <span className="truncate text-sm font-medium" style={{ color: "var(--ink)" }}>{a.display_name || a.username}</span>
                               {a.member_type && (
                                 <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
-                                  style={{ background: (PLAN_TONE[a.member_type] || PLAN_TONE.free).bg, color: (PLAN_TONE[a.member_type] || PLAN_TONE.free).fg }}>{memberTypeLabel(a.member_type)}</span>
+                                  style={{ background: (PLAN_TONE[a.member_type] || PLAN_TONE.free).bg, color: (PLAN_TONE[a.member_type] || PLAN_TONE.free).fg }}>{memberTypeLabel(a.member_type, a.billing_cycle)}</span>
                               )}
                             </span>
                             <span className="mt-0.5 block truncate text-[11px]" style={{ color: "var(--ink-3)" }}>
@@ -1004,7 +1010,7 @@ export default function TvMembersTab({ active = true, embedded = false, onOpenCh
                           {a.member_type && (
                             <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
                               style={{ background: (PLAN_TONE[a.member_type] || PLAN_TONE.free).bg, color: (PLAN_TONE[a.member_type] || PLAN_TONE.free).fg }}
-                              title="Plan ของสมาชิก">{memberTypeLabel(a.member_type)}</span>
+                              title="Plan ของสมาชิก">{memberTypeLabel(a.member_type, a.billing_cycle)}</span>
                           )}
                         </span>
                         <span className="min-w-0 truncate" style={{ color: "var(--ink-2)" }} title={a.username}>{a.username}</span>
@@ -1021,7 +1027,7 @@ export default function TvMembersTab({ active = true, embedded = false, onOpenCh
                           style={{ color: st.key === "expired" ? "var(--bad)" : nearExp ? "var(--warn)" : "var(--ink-2)",
                                    fontWeight: (nearExp || st.key === "expired") ? 600 : 400 }}>{expLabel(a)}</span>
                         {showAudit && <>
-                          <span className="truncate text-xs" style={{ color: "var(--ink-3)" }} title={a.member_type ? "ประเภทสมาชิก (ที่มาของสิทธิ์)" : "ยังไม่ได้ระบุประเภท"}>{memberTypeLabel(a.member_type) || "—"}</span>
+                          <span className="truncate text-xs" style={{ color: "var(--ink-3)" }} title={a.member_type ? "ประเภทสมาชิก (ที่มาของสิทธิ์)" : "ยังไม่ได้ระบุประเภท"}>{memberTypeLabel(a.member_type, a.billing_cycle) || "—"}</span>
                           <span className="truncate text-xs" style={{ color: "var(--ink-3)" }} title={a.contact_channel ? "ช่องทางที่ลูกค้าติดต่อเข้ามา" : "ยังไม่ได้ระบุช่องทาง"}>{channelLabel(a.contact_channel) || "—"}</span>
                           <span className="truncate text-xs" style={{ color: "var(--ink-3)" }} title={a.tv_granted_at ? "วันที่ที่ TradingView ระบุว่าเพิ่มสิทธิ์" : "การตรวจจาก TradingView ยังไม่ส่งวันที่เพิ่มสิทธิ์"}>{tvGrantedLabel(a)}</span>
                           <span className="truncate text-xs" style={{ color: "var(--ink-3)" }}>{createLabel(a)}</span>
@@ -1093,7 +1099,7 @@ export default function TvMembersTab({ active = true, embedded = false, onOpenCh
                       style={{ background: STATUS_TONE[st.tone].bg, color: STATUS_TONE[st.tone].fg }}>{st.label}</span>
                     {a.member_type && (
                       <span className="inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                        style={{ background: (PLAN_TONE[a.member_type] || PLAN_TONE.free).bg, color: (PLAN_TONE[a.member_type] || PLAN_TONE.free).fg }}>{memberTypeLabel(a.member_type)}</span>
+                        style={{ background: (PLAN_TONE[a.member_type] || PLAN_TONE.free).bg, color: (PLAN_TONE[a.member_type] || PLAN_TONE.free).fg }}>{memberTypeLabel(a.member_type, a.billing_cycle)}</span>
                     )}
                   </div>
                 </div>

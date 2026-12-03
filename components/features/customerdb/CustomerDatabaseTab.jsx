@@ -328,7 +328,8 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
   const setDurFor = (pid, patch) => setDur((d) => ({ ...d, [pid]: { ...getDur(pid), ...patch } }));
   const toggleScript = (pid, on) => {
     setPineIds((cur) => on ? cur.filter((p) => p !== pid) : [...cur, pid]);
-    if (!on) setDur((d) => (d[pid] ? d : { ...d, [pid]: { mode: "days", days: 30, expDate: "" } }));
+    // ลูกค้าซื้อ: สคริปต์ที่เพิ่งติ๊กใช้ระยะตามรอบที่ซื้อ (รายปี = 365 วัน · ตลอดชีพ)
+    if (!on) setDur((d) => (d[pid] ? d : { ...d, [pid]: { mode: "days", days: 30, expDate: "", ...(!ib ? CYCLE_DUR[cycle] : {}) } }));
   };
   const durLabel = (d) => d.mode === "lifetime" ? "ตลอดชีพ" : d.mode === "date" ? `ถึง ${d.expDate ? new Date(`${d.expDate}T00:00:00+07:00`).toLocaleDateString("th-TH", { day: "2-digit", month: "short", year: "2-digit" }) : "—"}` : `${Number(d.days) || 30} วัน`;
   const todayTH = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
@@ -337,9 +338,17 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
   // ลูกค้าต่อ IB ใต้เรา (ต้องมีไอดีเทรด + เช็คกับ broker) หรือไม่ต่อ IB = ซื้ออินดิเคเตอร์ (ใส่แค่ user TV)
   // สมาชิกที่ไม่มีไอดีเทรดจะไม่ถูกต่ออายุอัตโนมัติจากยอด Lot — หมดตามวันที่ให้ไว้
   const [ib, setIb] = useState(true);
+  // ลูกค้าซื้อ: รอบที่ซื้อ → จดลง tv_access.billing_cycle (ไว้เช็คว่าต่ออายุหรือยัง) + ตั้งระยะสิทธิ์ให้ตรงรอบ
+  const [cycle, setCycle] = useState("monthly");
+  const CYCLE_DUR = { monthly: { mode: "days", days: 30 }, yearly: { mode: "days", days: 365 }, lifetime: { mode: "lifetime" } };
+  const pickCycle = (c) => {
+    setCycle(c);
+    setDur((d) => Object.fromEntries(pineIds.map((pid) => [pid, { ...(d[pid] || { expDate: "" }), ...CYCLE_DUR[c] }])));
+  };
   useEffect(() => {
     // เคยให้สิทธิ์แค่ user TV โดยไม่มีไอดีเทรด = ลูกค้าซื้อ → เปิดมาที่ "ไม่ต่อ IB" เลย
     setIb(!(String(row?.username || "").trim() && !String(row?.trade_id || "").trim()));
+    setCycle("monthly");
   }, [row?.id]);   // eslint-disable-line react-hooks/exhaustive-deps
   // คืน null = ผ่าน · ข้อความ = ไม่ผ่าน/เช็คไม่ได้ (บอกแอดมินตรงๆ ว่าเป็นแบบไหน)
   // Exness ส่ง force เสมอ — บัญชีเพิ่งเปิดมักยังไม่ขึ้นใต้ BeSight ถ้าใช้ผลไม่ผ่านที่แคชไว้ จะติดอยู่อย่างนั้น
@@ -660,7 +669,7 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
           action: "grant", username: userTv, display_name: row?.customer_name || null, email: f.email.trim() || null,
           pine_ids: [pid], lifetime: d.mode === "lifetime", days: effDays, expiration: expIso, trade_id: tradeId || null,
           // ไม่ต่อ IB = ลูกค้าซื้อ → ป้าย Plan "ซื้อ" ในหน้าสมาชิก Indicator
-          ...(ib ? {} : { member_type: "paid" }),
+          ...(ib ? {} : { member_type: "paid", billing_cycle: cycle }),
           // ข้อมูลติดต่อที่กรอกในฟอร์มนี้อยู่แล้ว + ช่องทางที่ลูกค้าทักเข้ามา — ส่งไปด้วยจะได้ไม่ต้องไปกรอกซ้ำในหน้าสมาชิก Indicator
           contact_channel: contactChannelOfChat(row) || null, phone: f.phone.trim() || null, country: f.country || null,
         } });
@@ -865,13 +874,26 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
           <label className="text-[11px] text-[var(--ink-3)]">ประเภทลูกค้า</label>
           <div className="mt-0.5 grid grid-cols-2 gap-1.5">
             {[[true, "ต่อ IB กับเรา"], [false, "ไม่ต่อ IB (ซื้อ)"]].map(([v, label]) => (
-              <button key={label} type="button" onClick={() => setIb(v)}
+              <button key={label} type="button" onClick={() => { setIb(v); if (!v) pickCycle(cycle); }}
                 className={`rounded-lg border px-2 py-1.5 text-sm font-medium ${ib === v ? "border-brand-500 bg-brand-50 text-brand-700" : "border-[var(--line-strong)] text-[var(--ink-2)] hover:bg-[var(--ground)]"}`}>
                 {label}
               </button>
             ))}
           </div>
-          {!ib && <div className="mt-1 text-[10.5px] text-[var(--ink-3)]">ไม่ต้องใส่ไอดีเทรด — ใส่แค่ User TradingView แล้วเลือกสคริปต์ · ไม่ต่ออายุอัตโนมัติจากยอด Lot</div>}
+          {!ib && (
+            <>
+              <div className="mt-1 text-[10.5px] text-[var(--ink-3)]">ไม่ต้องใส่ไอดีเทรด — ใส่แค่ User TradingView แล้วเลือกสคริปต์ · ไม่ต่ออายุอัตโนมัติจากยอด Lot</div>
+              <label className="mt-2 block text-[11px] text-[var(--ink-3)]">แพ็กเกจที่ซื้อ</label>
+              <div className="mt-0.5 grid grid-cols-3 gap-1.5">
+                {[["monthly", "รายเดือน"], ["yearly", "รายปี"], ["lifetime", "ตลอดชีพ"]].map(([c, label]) => (
+                  <button key={c} type="button" onClick={() => pickCycle(c)}
+                    className={`rounded-lg border px-2 py-1.5 text-sm font-medium ${cycle === c ? "border-brand-500 bg-brand-50 text-brand-700" : "border-[var(--line-strong)] text-[var(--ink-2)] hover:bg-[var(--ground)]"}`}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       )}
       <div className="grid grid-cols-2 gap-2">

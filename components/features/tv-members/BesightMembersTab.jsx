@@ -29,13 +29,19 @@ import {
 //   new     ทดลองใช้ 1 เดือน · ครบโควตา = ต่ออายุ + ขึ้นเป็น free
 //   free    ผ่านทดลองแล้ว · ครบโควตาติดกัน 3 รอบ = ขึ้นเป็น premium
 //   premium ตกโควตาเมื่อไหร่ = ไม่ต่ออายุ และลดกลับเป็น free
-const MEMBER_TYPES = [["new", "ลูกค้าใหม่"], ["renew", "ต่ออายุ"], ["free", "Free"], ["premium", "Premium"]];
-const memberTypeLabel = (v) => MEMBER_TYPES.find(([key]) => key === v)?.[1] || "—";
+const MEMBER_TYPES = [["new", "ลูกค้าใหม่"], ["renew", "ต่ออายุ"], ["free", "Free"], ["premium", "Premium"], ["paid", "ซื้อ"]];
+// ลูกค้าซื้อ (paid) โชว์รอบที่ซื้อด้วย เช่น "ซื้อ · รายเดือน" — ตรงกับ tv_access.billing_cycle
+const BILLING_CYCLE_LABEL = { monthly: "รายเดือน", yearly: "รายปี", lifetime: "ตลอดชีพ" };
+const memberTypeLabel = (v, cycle) => {
+  const base = MEMBER_TYPES.find(([key]) => key === v)?.[1] || "—";
+  return v === "paid" && BILLING_CYCLE_LABEL[cycle] ? `${base} · ${BILLING_CYCLE_LABEL[cycle]}` : base;
+};
 const PLAN_TONE = {
   new: "border-sky-200 bg-sky-50 text-sky-700",
   renew: "border-emerald-200 bg-emerald-50 text-emerald-700",
   free: "border-slate-200 bg-slate-50 text-slate-600",
   premium: "border-amber-200 bg-amber-50 text-amber-700",
+  paid: "border-purple-200 bg-purple-50 text-purple-700",
 };
 const CONTACT_CHANNELS = [["facebook", "Facebook"], ["line", "LINE"], ["instagram", "Instagram"], ["telegram", "Telegram"], ["tiktok", "TikTok"], ["youtube", "YouTube"]];
 const channelLabel = (v) => CONTACT_CHANNELS.find(([key]) => key === v)?.[1] || "—";
@@ -422,7 +428,7 @@ export default function BesightMembersTab({ active = true }) {
         lot_quota_override: indicators.map((r) => Number(r.lot_quota_override)).find((v) => Number.isFinite(v) && v > 0) ?? null,
         username: primary.username, display_name: primary.display_name, email: primary.email,
         phone: primary.phone, country: primary.country, telegram: primary.telegram,
-        trade_id: primary.trade_id, member_type: primary.member_type, contact_channel: primary.contact_channel,
+        trade_id: primary.trade_id, member_type: primary.member_type, billing_cycle: primary.billing_cycle, contact_channel: primary.contact_channel,
         broker: primary.broker || "XM",
         granted_at: earliestOf(indicators, "granted_at") || primary.granted_at,
         created_at: earliestOf(indicators, "created_at") || primary.created_at,
@@ -550,7 +556,7 @@ export default function BesightMembersTab({ active = true }) {
     setEditForm({
       username: m.username || "", display_name: m.display_name || "", email: m.email || "",
       trade_id: m.trade_id || "", phone: m.phone || "", country: m.country || "", telegram: m.telegram || "",
-      contact_channel: m.contact_channel || "", member_type: m.member_type || "", broker: m.broker || "XM",
+      contact_channel: m.contact_channel || "", member_type: m.member_type || "", billing_cycle: m.billing_cycle || "monthly", broker: m.broker || "XM",
     });
   }
 
@@ -564,6 +570,8 @@ export default function BesightMembersTab({ active = true }) {
       email: editForm.email.trim(), trade_id: editForm.trade_id.trim(), phone: editForm.phone.trim(),
       country: editForm.country.trim(), telegram: editForm.telegram.trim(),
       contact_channel: editForm.contact_channel, member_type: editForm.member_type, broker: editForm.broker || "XM",
+      // รอบที่ซื้อ — ส่งเฉพาะลูกค้าซื้อ (ไม่ไปล้างค่าของคนที่เพิ่งเปลี่ยนจาก paid เป็นอย่างอื่น)
+      ...(editForm.member_type === "paid" ? { billing_cycle: editForm.billing_cycle || "monthly" } : {}),
     };
     let firstError = "";
     for (const row of editMember.indicators) {
@@ -589,7 +597,7 @@ export default function BesightMembersTab({ active = true }) {
   function exportCsv() {
     const head = ["สมาชิก", "อีเมล", "Plan", "เบอร์โทร", "ประเทศ", "Broker", "Trade ID", "TradingView", "Telegram", "Indicator", "ช่วงที่นับ Lot", "Lots ใช้ไป", "Lots ที่ไม่นับ", "Lots โควตา", "สถานะสิทธิ์", "วันเริ่มต้น", "วันหมดอายุ", "วันที่เข้าร่วม", "ช่องทาง"];
     const lines = [head, ...filtered.map((m) => [
-      m.display_name || "", m.email || "", memberTypeLabel(m.member_type), m.phone || "", m.country || "",
+      m.display_name || "", m.email || "", memberTypeLabel(m.member_type, m.billing_cycle), m.phone || "", m.country || "",
       m.broker, m.trade_id || "", m.username || "", m.telegram || "",
       m.indicators.map((r) => scriptName(r.pine_id)).join(" · "),
       `${m.lot_period.start} ถึง ${m.lot_period.end}`,
@@ -729,7 +737,7 @@ export default function BesightMembersTab({ active = true }) {
                         </button>
                       </td>
                       <td className="px-4 py-2.5 whitespace-nowrap">
-                        <span className={`text-2xs font-semibold px-2 py-0.5 rounded-full border ${PLAN_TONE[m.member_type] || PLAN_TONE.free}`}>{memberTypeLabel(m.member_type)}</span>
+                        <span className={`text-2xs font-semibold px-2 py-0.5 rounded-full border ${PLAN_TONE[m.member_type] || PLAN_TONE.free}`}>{memberTypeLabel(m.member_type, m.billing_cycle)}</span>
                       </td>
                       <td className="px-4 py-2.5 whitespace-nowrap text-slate-600">{m.phone || "—"}</td>
                       <td className="px-4 py-2.5 whitespace-nowrap text-slate-600">{m.country || "—"}</td>
@@ -939,6 +947,11 @@ export default function BesightMembersTab({ active = true }) {
                   <option value="">— ไม่ระบุ —</option>
                   {MEMBER_TYPES.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                 </Select>
+                {editForm.member_type === "paid" && (
+                  <Select className="mt-1.5" value={editForm.billing_cycle || "monthly"} onChange={(e) => setEditForm((f) => ({ ...f, billing_cycle: e.target.value }))}>
+                    {Object.entries(BILLING_CYCLE_LABEL).map(([key, label]) => <option key={key} value={key}>ซื้อ{label}</option>)}
+                  </Select>
+                )}
               </Field>
               <Field label="ช่องทาง">
                 <Select value={editForm.contact_channel} onChange={(e) => setEditForm((f) => ({ ...f, contact_channel: e.target.value }))}>
@@ -982,7 +995,7 @@ export default function BesightMembersTab({ active = true }) {
           return (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span className={`text-2xs font-semibold px-2 py-0.5 rounded-full border ${PLAN_TONE[detailMember.member_type] || PLAN_TONE.free}`}>{memberTypeLabel(detailMember.member_type)}</span>
+                <span className={`text-2xs font-semibold px-2 py-0.5 rounded-full border ${PLAN_TONE[detailMember.member_type] || PLAN_TONE.free}`}>{memberTypeLabel(detailMember.member_type, detailMember.billing_cycle)}</span>
                 <span className={`text-2xs font-semibold px-2 py-0.5 rounded-full border ${statusInfo(detailMember.primary).tone}`}>{statusInfo(detailMember.primary).label}</span>
                 <span className="text-2xs text-slate-400">อินดิเคเตอร์ {activeCount}/{detailMember.indicators.length} ใบที่ยังใช้ได้</span>
                 {Number(detailMember.primary.renew_count) > 0 && (
