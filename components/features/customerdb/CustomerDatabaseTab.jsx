@@ -1443,14 +1443,16 @@ export default function CustomerDatabaseTab({ onOpenChat }) {
     if (!fromAd) return "-";
     return adNameOf(row) || "โฆษณา";
   };
+  // Broker ในไฟล์ export — ช่อง broker ในฐานข้อมูลเป็น NOT NULL ค่าเริ่มต้น XM ทุกแชท แยกไม่ออกว่า
+  // "เลือก XM จริง" หรือ "ยังไม่เคยกรอก" จึงใส่เฉพาะคนที่มีเลขบัญชีเทรดแล้วเท่านั้น นอกนั้นเว้นว่าง
+  const brokerForExport = (row) => (String(row.trade_id || "").trim() ? (row.broker === "Exness" ? "Exness" : "XM") : "");
   // ชีตที่ทีมใช้สรุป — คอลัมน์/หัวข้อตรงกับชีต "Ads <เพจ> — <เดือน>" ที่ทีมใช้อยู่ทุกวัน
   // "ฝากเงิน" ไม่มีข้อมูลในระบบ (ทีมกรอกเองหลัง import) จึงปล่อยว่างไว้ให้กรอกต่อ
   const SHEET_COLUMNS = (tvByUser) => [
     ["ลำดับ", (row, i) => String(i + 1)],
     ["ชื่อ", (row) => row.customer_name || ""],
     ["สถานะ", (row) => sheetStatusOf(row)],
-    // broker มีค่าเริ่มต้น XM ในฐานข้อมูล — ใส่เฉพาะห้องที่มีไอดีเทรดหรือแอดมินกรอกข้อมูลแล้ว (เหมือนชีต 1Shot)
-    ["Broker", (row) => (row.manual_data || String(row.trade_id || "").trim() ? (row.broker === "Exness" ? "Exness" : "XM") : "")],
+    ["Broker", (row) => brokerForExport(row)],
     ["เลขบัญชีเทรด", (row) => row.trade_id || ""],
     ["ฝากเงิน", () => ""],
     ["Add Indy", (row) => (hasAddIndy(row, tvByUser) ? "Add Indy แล้ว" : "")],
@@ -1463,6 +1465,7 @@ export default function CustomerDatabaseTab({ onOpenChat }) {
     ["ชื่อเฟสบุค", (row) => row.customer_name || ""],
     ["เพจ", (row) => row.page_name || ""],
     ["ไอดีเทรด", (row) => row.trade_id || ""],
+    ["Broker", (row) => brokerForExport(row)],
     ["เบอร์โทร", (row) => row.phone || ""],
     ["อีเมล", (row) => row.email || ""],
     ["user tradingview", (row) => row.username || ""],
