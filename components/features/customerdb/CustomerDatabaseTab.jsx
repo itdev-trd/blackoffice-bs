@@ -1152,13 +1152,15 @@ const countryOfAdName = (adName) => {
 const XLSX_NAVY = "1F2B4C", XLSX_HEAD_BLUE = "2F5597", XLSX_WHITE = "FFFFFF", XLSX_BORDER = "D9D9D9";
 const XLSX_GREEN = "1B7A43", XLSX_PALE_GREEN = "C6EFCE", XLSX_PALE_RED = "FFC7CE", XLSX_DARK_RED = "9C0006", XLSX_DARK_GREEN = "006100";
 const XLSX_THIN = { top: { style: "thin", color: { argb: XLSX_BORDER } }, left: { style: "thin", color: { argb: XLSX_BORDER } }, bottom: { style: "thin", color: { argb: XLSX_BORDER } }, right: { style: "thin", color: { argb: XLSX_BORDER } } };
-const CUSTOMER_TABLE_COL_WIDTHS = [6, 22, 16, 16, 12, 14, 20, 12, 26];
+const CUSTOMER_TABLE_COL_WIDTHS = [6, 22, 16, 11, 16, 12, 14, 20, 12, 26];
 
 // เขียนตาราง "ลำดับ/ชื่อ/สถานะ/..." ลงชีตหนึ่งชีต (หัวเรื่อง + หัวคอลัมน์ + สีสถานะ/Add Indy)
 // แยกออกมาเพื่อใช้ซ้ำได้ทั้งชีตรวมและชีตแยกรายประเทศ (โครงตารางเหมือนกันทุกอย่าง ต่างแค่ชุดแถว)
 function writeCustomerTable(ws, { title, headers, sheetRows, statusIdx, addIndyIdx }) {
   ws.columns = CUSTOMER_TABLE_COL_WIDTHS.map((width) => ({ width }));
-  const lastCol = headers.length; // 9
+  const lastCol = headers.length; // 10
+  const brokerIdx = headers.indexOf("Broker");
+  const dateIdx = headers.indexOf("วันที่");
   ws.mergeCells(1, 1, 1, lastCol);
   ws.getCell(1, 1).value = title;
   ws.getCell(1, 1).font = { name: "Sarabun", size: 14, bold: true, color: { argb: XLSX_WHITE } };
@@ -1177,7 +1179,7 @@ function writeCustomerTable(ws, { title, headers, sheetRows, statusIdx, addIndyI
     row.values = values;
     row.eachCell({ includeEmpty: true }, (cell, col) => {
       cell.font = { name: "Sarabun", size: 10, color: { argb: "1F2937" } };
-      cell.alignment = { vertical: "middle", horizontal: [1, 8].includes(col) ? "center" : "left", wrapText: col === lastCol };
+      cell.alignment = { vertical: "middle", horizontal: [1, brokerIdx + 1, dateIdx + 1].includes(col) ? "center" : "left", wrapText: col === lastCol };
       cell.border = XLSX_THIN;
     });
     const statusCell = row.getCell(statusIdx + 1);
@@ -1185,6 +1187,9 @@ function writeCustomerTable(ws, { title, headers, sheetRows, statusIdx, addIndyI
     if (status === "เปิดบัญชีแล้ว") { statusCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: XLSX_GREEN } }; statusCell.font = { name: "Sarabun", size: 10, bold: true, color: { argb: XLSX_WHITE } }; statusCell.alignment = { horizontal: "center", vertical: "middle" }; }
     else if (status === "ไม่สนใจ") { statusCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: XLSX_PALE_RED } }; statusCell.font = { name: "Sarabun", size: 10, bold: true, color: { argb: XLSX_DARK_RED } }; statusCell.alignment = { horizontal: "center", vertical: "middle" }; }
     else if (status === "สนใจ") { statusCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: XLSX_PALE_GREEN } }; statusCell.font = { name: "Sarabun", size: 10, bold: true, color: { argb: XLSX_DARK_GREEN } }; statusCell.alignment = { horizontal: "center", vertical: "middle" }; }
+    // Broker สีเดียวกับชีตทีม 1Shot — XM แดงอ่อน · Exness เหลือง
+    const brokerStyle = { XM: { bg: "F4CCCC", fg: "CC0000" }, Exness: { bg: "FFE599", fg: "7F6000" } }[values[brokerIdx]];
+    if (brokerIdx >= 0 && brokerStyle) { const c = row.getCell(brokerIdx + 1); c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: brokerStyle.bg } }; c.font = { name: "Sarabun", size: 10, color: { argb: brokerStyle.fg } }; }
     const addIndyCell = row.getCell(addIndyIdx + 1);
     if (values[addIndyIdx]) { addIndyCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: XLSX_GREEN } }; addIndyCell.font = { name: "Sarabun", size: 10, bold: true, color: { argb: XLSX_WHITE } }; addIndyCell.alignment = { horizontal: "center", vertical: "middle" }; }
   });
@@ -1204,14 +1209,16 @@ async function downloadSheetXlsx({ pageName, dateLabel, headers, sheetRows, coun
   const thin = XLSX_THIN;
   const ws = wb.addWorksheet("รายชื่อลูกค้า", { views: [{ state: "frozen", ySplit: 2, showGridLines: false }] });
 
-  // ---------- ตารางหลัก (A:I) ----------
+  // ---------- ตารางหลัก (A:J) ----------
   writeCustomerTable(ws, { title: `Ads ${pageName} — ${dateLabel}`, headers, sheetRows, statusIdx, addIndyIdx });
-  const lastCol = headers.length; // 9
+  const lastCol = headers.length; // 10
 
-  // ---------- แดชบอร์ดสรุปรวม (K:L) ----------
-  // K = คอลัมน์ 11, L = คอลัมน์ 12 — ตารางสรุปทั้งสองชุด (Dashboard สรุปรวม / เปิดบัญชีจาก ADS) วางที่นี่
+  // ---------- แดชบอร์ดสรุปรวม (L:M) ----------
+  // วางถัดจากตารางหลักเว้น 1 คอลัมน์ — คิดจากจำนวนคอลัมน์จริง เพิ่มคอลัมน์ในตารางแล้วแดชบอร์ดไม่ทับกัน
+  // D1/D2 = คอลัมน์ป้าย/จำนวน ของตารางสรุปทั้งสองชุด (Dashboard สรุปรวม / เปิดบัญชีจาก ADS) · DAY = รายวัน
+  const D1 = lastCol + 2, D2 = lastCol + 3, DAY = lastCol + 5;
   const dashHeaderRow = (row, col1, col2) => {
-    [[11, col1], [12, col2]].forEach(([col, label]) => {
+    [[D1, col1], [D2, col2]].forEach(([col, label]) => {
       const cell = ws.getCell(row, col);
       cell.value = label;
       cell.font = { name: "Sarabun", size: 10, bold: true, color: { argb: white } };
@@ -1220,7 +1227,7 @@ async function downloadSheetXlsx({ pageName, dateLabel, headers, sheetRows, coun
       cell.border = thin;
     });
   };
-  ws.getColumn(11).width = 20; ws.getColumn(12).width = 10;
+  ws.getColumn(D1).width = 20; ws.getColumn(D2).width = 10;
   dashHeaderRow(2, "Dashboard สรุปรวม", "จำนวน");
   const dashRows = [
     ["ลูกค้าทั้งหมด", summary.total],
@@ -1231,25 +1238,25 @@ async function downloadSheetXlsx({ pageName, dateLabel, headers, sheetRows, coun
   ];
   dashRows.forEach(([label, value], i) => {
     const r = 3 + i;
-    ws.getCell(r, 11).value = label; ws.getCell(r, 11).border = thin; ws.getCell(r, 11).font = { name: "Sarabun", size: 10 };
-    ws.getCell(r, 12).value = value; ws.getCell(r, 12).border = thin; ws.getCell(r, 12).alignment = { horizontal: "center" }; ws.getCell(r, 12).font = { name: "Sarabun", size: 10, bold: true };
+    ws.getCell(r, D1).value = label; ws.getCell(r, D1).border = thin; ws.getCell(r, D1).font = { name: "Sarabun", size: 10 };
+    ws.getCell(r, D2).value = value; ws.getCell(r, D2).border = thin; ws.getCell(r, D2).alignment = { horizontal: "center" }; ws.getCell(r, D2).font = { name: "Sarabun", size: 10, bold: true };
   });
 
-  // ---------- เปิดบัญชีจาก ADS (K:L ต่อจากแดชบอร์ดสรุปรวม เว้น 1 แถว) ----------
+  // ---------- เปิดบัญชีจาก ADS (L:M ต่อจากแดชบอร์ดสรุปรวม เว้น 1 แถว) ----------
   const adsStartRow = 3 + dashRows.length + 2;
   dashHeaderRow(adsStartRow - 1, "เปิดบัญชีจาก ADS", "จำนวน");
   adsBreakdown.forEach(([name, count], i) => {
     const r = adsStartRow + i;
-    ws.getCell(r, 11).value = name; ws.getCell(r, 11).border = thin; ws.getCell(r, 11).font = { name: "Sarabun", size: 10 };
-    ws.getCell(r, 12).value = count; ws.getCell(r, 12).border = thin; ws.getCell(r, 12).alignment = { horizontal: "center" }; ws.getCell(r, 12).font = { name: "Sarabun", size: 10, bold: true };
+    ws.getCell(r, D1).value = name; ws.getCell(r, D1).border = thin; ws.getCell(r, D1).font = { name: "Sarabun", size: 10 };
+    ws.getCell(r, D2).value = count; ws.getCell(r, D2).border = thin; ws.getCell(r, D2).alignment = { horizontal: "center" }; ws.getCell(r, D2).font = { name: "Sarabun", size: 10, bold: true };
   });
-  if (!adsBreakdown.length) { ws.getCell(adsStartRow, 11).value = "— ยังไม่มี —"; ws.getCell(adsStartRow, 11).font = { name: "Sarabun", size: 10, italic: true, color: { argb: "94A3B8" } }; ws.getCell(adsStartRow, 11).border = thin; ws.getCell(adsStartRow, 12).border = thin; }
+  if (!adsBreakdown.length) { ws.getCell(adsStartRow, D1).value = "— ยังไม่มี —"; ws.getCell(adsStartRow, D1).font = { name: "Sarabun", size: 10, italic: true, color: { argb: "94A3B8" } }; ws.getCell(adsStartRow, D1).border = thin; ws.getCell(adsStartRow, D2).border = thin; }
 
-  // ---------- รายวัน (N:R) ----------
-  ["N", "O", "P", "Q", "R"].forEach((col, i) => { ws.getColumn(14 + i).width = [12, 14, 14, 12, 10][i]; });
+  // ---------- รายวัน (O:S) ----------
+  [0, 1, 2, 3, 4].forEach((i) => { ws.getColumn(DAY + i).width = [12, 14, 14, 12, 10][i]; });
   const dailyHeaders = ["วันที่", "จำนวนทั้งหมด", "เปิดบัญชีแล้ว", "ช่องทาง ADS", "สนใจ"];
   dailyHeaders.forEach((h, i) => {
-    const cell = ws.getCell(2, 14 + i);
+    const cell = ws.getCell(2, DAY + i);
     cell.value = h; cell.font = { name: "Sarabun", size: 10, bold: true, color: { argb: white } };
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: navy } };
     cell.alignment = { horizontal: "center", vertical: "middle" }; cell.border = thin;
@@ -1257,7 +1264,7 @@ async function downloadSheetXlsx({ pageName, dateLabel, headers, sheetRows, coun
   daily.forEach((d, i) => {
     const r = 3 + i;
     [d.dateLabel, d.total, d.opened, d.ads, d.interested].forEach((v, ci) => {
-      const cell = ws.getCell(r, 14 + ci);
+      const cell = ws.getCell(r, DAY + ci);
       cell.value = v; cell.border = thin; cell.font = { name: "Sarabun", size: 10 };
       cell.alignment = { horizontal: ci === 0 ? "left" : "center" };
     });
@@ -1442,6 +1449,8 @@ export default function CustomerDatabaseTab({ onOpenChat }) {
     ["ลำดับ", (row, i) => String(i + 1)],
     ["ชื่อ", (row) => row.customer_name || ""],
     ["สถานะ", (row) => sheetStatusOf(row)],
+    // broker มีค่าเริ่มต้น XM ในฐานข้อมูล — ใส่เฉพาะห้องที่มีไอดีเทรดหรือแอดมินกรอกข้อมูลแล้ว (เหมือนชีต 1Shot)
+    ["Broker", (row) => (row.manual_data || String(row.trade_id || "").trim() ? (row.broker === "Exness" ? "Exness" : "XM") : "")],
     ["เลขบัญชีเทรด", (row) => row.trade_id || ""],
     ["ฝากเงิน", () => ""],
     ["Add Indy", (row) => (hasAddIndy(row, tvByUser) ? "Add Indy แล้ว" : "")],
