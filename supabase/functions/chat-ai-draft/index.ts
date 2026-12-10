@@ -9,7 +9,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { authorizeRequest } from "../_shared/permissions.ts";
 import { readJsonBody } from "../_shared/security.ts";
 import { loadChatPageRules, canSeeChatPage, isReadOnlyChatPage, READ_ONLY_ERROR } from "../_shared/chat-pages.ts";
-import { claudeJson, claudeErrorText, ClaudeError, CLAUDE_MODEL } from "../_shared/claude.ts";
+import { claudeJson, claudeErrorText, ClaudeError, CLAUDE_DRAFT_MODEL } from "../_shared/claude.ts";
 import { isSystemText, maskPii, rankPatterns, groundDraft, draftConfidence } from "../_shared/chat-qa.ts";
 import { cacheGet, cacheSet } from "../_shared/meta-cache.ts";
 
@@ -119,6 +119,7 @@ Deno.serve(async (req) => {
         const p = await claudeJson({
           system: SYS,
           user: `คำตอบอ้างอิง:\n${refText}\n\nบทสนทนาล่าสุด (ล่างสุด = ล่าสุด):\n${convo}\n\nร่างข้อความตอบลูกค้าข้อความถัดไป`,
+          model: CLAUDE_DRAFT_MODEL,
           maxTokens: 8000,
           effort: "low",
           timeoutMs: AI_TIMEOUT_MS,
@@ -150,7 +151,7 @@ Deno.serve(async (req) => {
       reply: grounded.reply,
       confidence: Math.min(used.size ? 1 : 0.4, draftConfidence(Number(parsed?.confidence), topSim, { removedLinks: grounded.removedLinks.length, adminSpokeLast })),
       note: notes.filter(Boolean).join(" · ").slice(0, 400),
-      model: CLAUDE_MODEL,
+      model: CLAUDE_DRAFT_MODEL,
       sources: refs.map((r, i) => ({ n: i + 1, kind: r.kind, title: r.title, uses: r.kind === "pattern" ? r.uses : null, used: used.has(i + 1), text: r.a_text.slice(0, 160) })),
     };
     cacheSet(cacheKey, row.id, "ai_draft", "-", result).catch(() => {});
