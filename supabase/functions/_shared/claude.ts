@@ -10,6 +10,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 //   งานถี่ ๆ (แปล/สรุป/คัดข้อมูล) ใช้ "low" · งานที่ลูกค้าเห็นหรือวิเคราะห์ลึกใช้ "medium" ขึ้นไป
 
 export const CLAUDE_MODEL = Deno.env.get("CLAUDE_MODEL") || "claude-opus-5-5";
+// งานแปลภาษา (ยิงบ่อยสุดในระบบ) ใช้ Haiku พอ — Danai สั่ง 10 ธ.ค. 69 · เปลี่ยนได้ด้วย secret CLAUDE_TRANSLATE_MODEL
+export const CLAUDE_TRANSLATE_MODEL = Deno.env.get("CLAUDE_TRANSLATE_MODEL") || "claude-haiku-5-5";
 
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 
@@ -68,6 +70,7 @@ export function claudeErrorText(e: unknown): string {
 export type ClaudeOpts = {
   system: string;
   user: string | Anthropic.Beta.BetaContentBlockParam[];
+  model?: string;       // ไม่ใส่ = CLAUDE_MODEL
   maxTokens?: number;   // รวมช่วงคิดด้วย — อย่าตั้งต่ำ ไม่งั้นคำตอบโดนตัด
   effort?: Effort;
   timeoutMs?: number;
@@ -80,7 +83,7 @@ export async function claudeText(opts: ClaudeOpts): Promise<string> {
   let msg: Anthropic.Beta.BetaMessage;
   try {
     msg = await client.beta.messages.create({
-      model: CLAUDE_MODEL,
+      model: opts.model || CLAUDE_MODEL,
       max_tokens: opts.maxTokens ?? 16000,
       system: opts.system,
       messages: [{ role: "user", content: opts.user }],

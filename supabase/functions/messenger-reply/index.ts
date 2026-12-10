@@ -12,7 +12,7 @@ import { authorizeRequest } from "../_shared/permissions.ts";
 import { getLineConfig, lineApi } from "../_shared/line.ts";
 import { readJsonBody } from "../_shared/security.ts";
 import { MAX_TRANSCRIPT_ITEMS } from "../_shared/transcript-cap.ts";
-import { claudeJson, claudeErrorText, ClaudeError } from "../_shared/claude.ts";
+import { claudeJson, claudeErrorText, ClaudeError, CLAUDE_TRANSLATE_MODEL } from "../_shared/claude.ts";
 import { awardReplyPoints } from "../_shared/points.ts";
 import { uploadMetaAttachment, forgetAttachment } from "../_shared/meta-attachment.ts";
 
@@ -153,15 +153,16 @@ async function clearRelatedUnread(admin: any, row: any, nowIso: string, answered
 // งานในไฟล์นี้ไม่เท่ากันเรื่องความสำคัญ จึงแยกระดับ effort:
 //   translate / summarize = อ่านให้แอดมินเข้าใจ (ภายใน) -> "low" เร็วและถูก เพราะยิงบ่อยสุด
 //   reply = ข้อความที่ "ลูกค้าได้รับจริง" -> "medium" เพราะแปลผิดคือเสียลูกค้า
-// พารามิเตอร์ model เก็บไว้ให้ตัวเรียกเดิมไม่ต้องแก้ แต่ไม่ได้ใช้แล้ว (โมเดลกำหนดที่ CLAUDE_MODEL)
+// โมเดล: แปลภาษา (translate + reply) = Haiku (CLAUDE_TRANSLATE_MODEL) · สรุปแชท = CLAUDE_MODEL
+// พารามิเตอร์ตัวแรกเก็บไว้ให้ตัวเรียกเดิมไม่ต้องแก้ แต่ไม่ได้ใช้แล้ว
 async function openaiJson(
   _model: string,
   sys: string,
   user: string,
-  opts: { effort?: "low" | "medium" | "high"; maxTokens?: number } = {}
+  opts: { effort?: "low" | "medium" | "high"; maxTokens?: number; model?: string } = {}
 ): Promise<any> {
   try {
-    return await claudeJson({ system: sys, user, effort: opts.effort ?? "medium", maxTokens: Math.max(opts.maxTokens ?? 0, 8000) });
+    return await claudeJson({ system: sys, user, model: opts.model, effort: opts.effort ?? "medium", maxTokens: Math.max(opts.maxTokens ?? 0, 8000) });
   } catch (e) {
     // คำตอบอ่านไม่ออก → ทำเหมือนเดิมคือคืน {} ให้ตัวเรียกใช้ค่าสำรอง · error จริง (คีย์/เครดิต) โยนต่อเป็นข้อความไทย
     if (e instanceof ClaudeError && e.status === 200 && e.message !== "AI_TRUNCATED") return {};
@@ -403,7 +404,7 @@ Deno.serve(async (req) => {
         if (batch.length) batches.push(batch);
         for (const part of batches) {
           // แปลให้แอดมินอ่าน (ภายใน) — low พอ และนี่คือตัวที่เรียกบ่อยสุดในระบบ
-          const out = await openaiJson(model, TRANSLATE_SYS, JSON.stringify({ messages: part.map((m: any) => ({ i: m.h, t: m.t })) }), { effort: "low" });
+          const out = await openaiJson(model, TRANSLATE_SYS, JSON.stringify({ messages: part.map((m: any) => ({ i: m.h, t: m.t })) }), { effort: "low", model: CLAUDE_TRANSLATE_MODEL });
           for (const it of (out?.items || [])) { const k = String(it?.i ?? ""); if (k) cacheMap[k] = String(it.th || ""); }
           // ภาษา/ประเทศ = ของ "ลูกค้า" เท่านั้น — batch หลังสุดที่มีข้อความลูกค้าจะตรงกับข้อความล่าสุดกว่า
           if (part.some((m: any) => m.w === "u")) {
@@ -498,7 +499,7 @@ Deno.serve(async (req) => {
           customer_last_message: targetLang ? "" : lastUserText,
           known_lang: targetLang,
           admin_reply_th: textTh,
-        }));
+        }), { model: CLAUDE_TRANSLATE_MODEL });
         replyText = tr?.text ? String(tr.text) : textTh;
         lang = targetLang || (tr?.lang ? String(tr.lang) : "English");
       }
