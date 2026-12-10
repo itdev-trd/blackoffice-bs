@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
-import { MessageSquare, Users, Tv, Gauge, ScanSearch, Megaphone, BarChart3 } from "lucide-react";
+import { MessageSquare, Users, Tv, Gauge, ScanSearch, Megaphone, BarChart3, BellRing } from "lucide-react";
 import Spinner from "@/components/shared/Spinner";
 import { SectionTitle } from "@/components/ui";
 import { useDashboard } from "@/components/dashboard/DashboardContext";
@@ -17,6 +17,7 @@ const DetectedDataReview = dynamic(() => import("@/components/features/customerd
 const SavedRepliesPanel = dynamic(() => import("@/components/features/settings/SettingsTab").then((module) => module.SavedRepliesPanel), { ssr: false, loading: loadingPanel });
 const LotCheckTab = dynamic(() => import("@/components/features/lot-check/LotCheckTab"), { ssr: false, loading: loadingPanel });
 const LineBroadcastPanel = dynamic(() => import("@/components/features/customer-ops/LineBroadcastPanel"), { ssr: false, loading: loadingPanel });
+const OtnFollowupPanel = dynamic(() => import("@/components/features/customer-ops/OtnFollowupPanel"), { ssr: false, loading: loadingPanel });
 
 const MODES = [
   ["customers", "ลูกค้า", Users],
@@ -26,6 +27,7 @@ const MODES = [
   ["detected", "ตรวจข้อมูลที่พบ", ScanSearch],
   ["replies", "ตอบกลับอัตโนมัติ", MessageSquare],
   ["broadcast", "Broadcast LINE", Megaphone],
+  ["followup", "ติดตามหมดอายุ", BellRing],
 ];
 
 export default function CustomerOperationsTab({ allowedPages = null, onOpenChat }) {
@@ -42,7 +44,8 @@ export default function CustomerOperationsTab({ allowedPages = null, onOpenChat 
   const canBroadcast = hasFullData(perm?.role);
   // ตรวจ Lot ใช้ edge function tradingview + ตาราง tv_lot_* (สิทธิ์แท็บ tv_members) เหมือนหน้าสมาชิก Indicator
   const TV_MODES = ["tv", "indicator", "lotcheck"];
-  const modes = MODES.filter(([key]) => (!TV_MODES.includes(key) || canTv) && (key !== "broadcast" || canBroadcast));
+  // ติดตามหมดอายุ (OTN) ส่งข้อความหาลูกค้า → สิทธิ์เดียวกับ Broadcast
+  const modes = MODES.filter(([key]) => (!TV_MODES.includes(key) || canTv) && ((key !== "broadcast" && key !== "followup") || canBroadcast));
   const activeMode = TV_MODES.includes(mode) && !canTv ? "customers" : mode;
   return (
     <div className="mx-auto w-full max-w-[1600px] space-y-4">
@@ -82,6 +85,7 @@ export default function CustomerOperationsTab({ allowedPages = null, onOpenChat 
       {activeMode === "detected" && <DetectedDataReview onOpenChat={onOpenChat} />}
       {activeMode === "replies" && <SavedRepliesPanel allowedPages={allowedPages} />}
       {activeMode === "broadcast" && <LineBroadcastPanel />}
+      {activeMode === "followup" && <OtnFollowupPanel onOpenChat={onOpenChat} />}
     </div>
   );
 }

@@ -14,7 +14,8 @@ const GRAPH_VERSION = "v22.0"; // v19 หมดอายุแล้ว (sunset 
 // feed = คอมเมนต์/โพสต์บนหน้าเพจ (ใช้รับคอมเมนต์ใต้โฆษณาแบบเรียลไทม์)
 // คอมเมนต์ยังรับเหมือนเดิม (หน้า "ฟีด" ใช้ตอบคอมเมนต์) แค่ไม่โผล่ในกล่องแชท
 const COMMENTS_ENABLED = true;
-const BASE_FIELDS = "messages,messaging_postbacks,messaging_referrals,message_echoes,message_reads";
+// messaging_optins = ลูกค้ากด "แจ้งเตือนฉัน" บนการ์ด One-Time Notification (ระบบติดตามลูกค้าหมดอายุ otn-followup)
+const BASE_FIELDS = "messages,messaging_postbacks,messaging_referrals,message_echoes,message_reads,messaging_optins";
 const IG_MESSAGE_FIELDS = "messages,messaging_postbacks,messaging_seen,messaging_handover,message_reactions,messaging_referral,messaging_optins,message_edit,standby";
 const INSTAGRAM_FIELDS = COMMENTS_ENABLED ? `${IG_MESSAGE_FIELDS},comments,live_comments` : IG_MESSAGE_FIELDS;
 const corsHeaders = {

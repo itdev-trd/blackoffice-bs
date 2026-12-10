@@ -10,6 +10,7 @@ import { getMetaToken, getWebhookAppSecrets, getWebhookVerifyTokens } from "../_
 import { getChatPages } from "../_shared/meta-pages.ts";
 import { getSelectedCommentPageIds, resolveCommentAds } from "../_shared/comment-realtime.ts";
 import { MAX_TRANSCRIPT_ITEMS } from "../_shared/transcript-cap.ts";
+import { parseOtnOptin, tokenExpiresAt } from "../_shared/otn.ts";
 
 // คอมเมนต์ยังเก็บเหมือนเดิม แต่ไม่ปนในกล่องแชท — ไปอยู่หน้า "ฟีด" แยกต่างหาก (แท็บ feed)
 // ตัวแปรนี้เหลือไว้เป็นสวิตช์เดียวสำหรับปิดทั้งเส้นถ้าวันหนึ่งไม่ใช้แล้ว
@@ -443,6 +444,23 @@ Deno.serve(async (req) => {
         const psid = ev.sender?.id ? String(ev.sender.id) : null;
         if (!psid) continue;
         const nowIso = new Date().toISOString();
+
+        // ---- ลูกค้ากด "แจ้งเตือนฉัน" (One-Time Notification) → เก็บ token ไว้ส่งข้อความติดตามตอนสมาชิกหมดอายุ ----
+        // เพจดูอย่างเดียวไม่เก็บ (ตอบ/ส่งข้อความจากแอปไม่ได้อยู่แล้ว)
+        const otn = parseOtnOptin(ev);
+        if (otn) {
+          if (!readOnly.has(pageId)) {
+            const { data: chatRow } = await admin.from("chat_customers").select("id")
+              .eq("page_id", pageId).eq("psid", psid).not("id", "like", "fbc_%")
+              .order("last_message_at", { ascending: false }).limit(1).maybeSingle();
+            const { error: otnErr } = await admin.from("otn_tokens").upsert({
+              page_id: pageId, psid, chat_id: chatRow?.id ?? null, token: otn.token, topic: otn.topic,
+              status: "active", opted_in_at: otn.at, token_expires_at: tokenExpiresAt(otn.at),
+            }, { onConflict: "token", ignoreDuplicates: true });
+            if (otnErr) console.warn("[otn optin save failed]", otnErr.message);
+          }
+          continue;
+        }
 
         // ซ่อมข้อมูลจากเวอร์ชันเก่าที่เคยผูก PSID/เปลี่ยน source ของแถวคอมเมนต์ผิด
         // ทำเฉพาะ PSID ที่กำลังมี event และเฉพาะแถวที่ source เสีย จึงไม่สแกนทั้งตารางทุก webhook

@@ -4759,6 +4759,565 @@ revoke all on public.point_rules, public.point_periods, public.point_events, pub
 alter table public.tv_access add column if not exists granted_by_email text;
 alter table public.tv_access add column if not exists edited_by_email text;
 
+-- ======================================================================
+-- FILE: supabase/migrations/20261014062756_tv_lot_checks.sql
+-- ======================================================================
+
+-- ตรวจ Lot + ต่อ Indicator อัตโนมัติ (ย้ายจาก besight-dashboard-main แต่ใช้ tv_access ของระบบนี้)
+--   tv_lot_checks   = ประวัติการตรวจทุกครั้ง (ยกเว้น dry-run) — แท็บ "ประวัติการตรวจ"
+--   tv_lot_renewals = การต่ออายุอัตโนมัติต่อ 1 อินดิเคเตอร์ต่อ 1 รอบ — UNIQUE กันต่อซ้ำในรอบเดียวกัน
+-- เขียนผ่าน edge function (service role) เท่านั้น · อ่านได้ถ้ามีแท็บ tv_members
+
+create table if not exists public.tv_lot_checks (
+  id bigint generated always as identity primary key,
+  trade_id text not null,
+  username text,                       -- สมาชิก (username TradingView) ที่ผูกกับ trade_id นี้ · null = ไม่พบในระบบ
+  period text not null,                -- cycle | entitlement | month | custom
+  date_from date not null,
+  date_to date not null,
+  trade_ids text[] not null default '{}',   -- ทุกบัญชีของสมาชิกที่นับรวม
+  total_lots numeric not null default 0,
+  excluded_lots numeric not null default 0,
+  quota numeric,                       -- เกณฑ์ที่ใช้ตัดสิน (โควตาเฉพาะราย หรือของแบรนด์)
+  qualified boolean,                   -- null = ไม่มีเกณฑ์ / ไม่พบสมาชิก
+  auto_renew boolean not null default false,
+  renewed int not null default 0,
+  skipped text,                        -- เหตุผลที่ไม่ได้ต่ออายุ
+  checked_by text,
+  created_at timestamptz not null default now()
+);
+create index if not exists tv_lot_checks_trade_idx on public.tv_lot_checks (trade_id, created_at desc);
+create index if not exists tv_lot_checks_created_idx on public.tv_lot_checks (created_at desc);
+
+create table if not exists public.tv_lot_renewals (
+  id bigint generated always as identity primary key,
+  lot_check_id bigint references public.tv_lot_checks(id) on delete set null,
+  username text not null,
+  pine_id text not null,
+  period_start date not null,
+  period_end date not null,
+  qualified_lots numeric not null,
+  quota numeric not null,
+  old_expiration timestamptz,
+  new_expiration timestamptz,
+  status text not null default 'pending' check (status in ('pending', 'done', 'failed')),
+  error text,
+  created_by text,
+  created_at timestamptz not null default now(),
+  unique (username, pine_id, period_start, period_end)
+);
+
+alter table public.tv_lot_checks enable row level security;
+alter table public.tv_lot_renewals enable row level security;
+create policy "tv_lot_checks read" on public.tv_lot_checks for select to authenticated using (public.app_has_tab('tv_members'));
+create policy "tv_lot_renewals read" on public.tv_lot_renewals for select to authenticated using (public.app_has_tab('tv_members'));
+
+-- ======================================================================
+-- FILE: supabase/migrations/20261014063955_tv_lot_renew_cron.sql
+-- ======================================================================
+
+-- cron ต่อ Indicator อัตโนมัติเมื่อ Lot ถึงเกณฑ์ — ทุกคืน 03:00 ไทย (= 20:00 UTC)
+-- ตั้งให้รันก่อน 05:00 ไทย (เวลาของงานถอนสิทธิ์ tv-expire-0500th ถ้าเปิดใช้) คนที่ผ่านเกณฑ์จะได้ต่อก่อนโดนถอน
+-- หมายเหตุ 14 ต.ค. 69: งาน tv-expire-0500th ไม่มีอยู่ใน pg_cron จริง
+-- เรียก edge function tradingview {"action":"lot_renew_cron"} ด้วย service role (ผลรอบล่าสุดเก็บใน settings.lot_renew_cron_last)
+-- ลงทะเบียนใน scheduled_jobs ด้วย ให้เปิด/ปิด/เปลี่ยนเวลาได้จากหน้าตั้งค่า (manage-cron อ่าน body_json)
+
+insert into public.scheduled_jobs (key, jobname, label, description, function_name, cron_expr, enabled, body_json)
+values (
+  'tv_lot_renew', 'tv-lot-renew-0300th', 'ต่อ Indicator ตาม Lot',
+  'ทุกคืน: ตรวจ Lot รอบเดือนของสมาชิกที่ Indicator ใกล้หมด/เพิ่งหมด ผ่านเกณฑ์ = ต่ออายุ +1 เดือนบน TradingView (ต้องรันก่อนงานถอนสิทธิ์ 05:00)',
+  'tradingview', '0 20 * * *', true, '{"action":"lot_renew_cron"}'
+)
+on conflict (key) do update set
+  jobname = excluded.jobname, label = excluded.label, description = excluded.description,
+  function_name = excluded.function_name, body_json = excluded.body_json, updated_at = now();
+
+-- ตัว cron จริงสร้างผ่าน edge function manage-cron (action "save" key "tv_lot_renew") เหมือนงานอื่นทุกตัว
+-- manage-cron ใส่ service key ให้เองฝั่งเซิร์ฟเวอร์ — โปรเจกต์นี้ไม่มี vault secret project_url/service_role_key
+
+-- ======================================================================
+-- FILE: supabase/migrations/20261019041057_chat_page_viewers.sql
+-- ======================================================================
+
+-- กำหนดว่า "ใครเห็นแชทเพจไหน" + เพจแบบดูอย่างเดียว (เพิ่ม 19 ต.ค. 69 สำหรับเพจ Jr 1Shot)
+--   page_lead_config.chat_viewers   = อีเมลที่เห็นแชทเพจนี้ · null = ทุกคนที่มีสิทธิ์แชทตามเดิม
+--     ใช้กับ "ทุกบทบาท" รวม owner/admin/ads (เดิม app_is_admin() เห็นทุกเพจ) — เพจที่จำกัดคนเห็นต้องเห็นเฉพาะที่ระบุจริง ๆ
+--   page_lead_config.chat_read_only = ดึงมาไว้ดู/สรุปข้อมูลอย่างเดียว: ไม่ติดยังไม่อ่าน ไม่แจ้งเตือน ตอบไม่ได้
+--     ไม่ส่งป้าย/สถานะกลับ Meta ไม่นับสถิติการตอบ/แต้ม (บังคับใน edge function)
+-- ประสิทธิภาพ (DB micro): app_hidden_chat_pages() อ่านตารางเล็กครั้งเดียวต่อ query (เรียกผ่าน (select ...) = initplan)
+
+alter table public.page_lead_config add column if not exists chat_viewers text[];
+alter table public.page_lead_config add column if not exists chat_read_only boolean not null default false;
+
+-- เพจที่ผู้ใช้ปัจจุบัน "มองไม่เห็น" (ว่าง = เห็นทุกเพจตามสิทธิ์เดิม)
+create or replace function public.app_hidden_chat_pages()
+returns text[] language sql stable security definer set search_path = public as $$
+  select coalesce(array_agg(p.page_id), '{}')
+  from public.page_lead_config p
+  where p.chat_viewers is not null
+    and not (lower(coalesce(auth.jwt() ->> 'email', '')) = any (select lower(v) from unnest(p.chat_viewers) v));
+$$;
+grant execute on function public.app_hidden_chat_pages() to authenticated;
+
+drop policy if exists "read chat_customers" on public.chat_customers;
+create policy "read chat_customers" on public.chat_customers for select
+using (
+  not (page_id = any ((select public.app_hidden_chat_pages())::text[]))
+  and (
+    app_is_admin()
+    or (
+      app_has_any_tab(array['inbox','chat','customerdb','feed','ad_chats'])
+      and (page_id like 'line:%' or page_id = any (array(select jsonb_array_elements_text(app_allowed_pages()))))
+    )
+  )
+);
+
+drop policy if exists "update chat_customers" on public.chat_customers;
+create policy "update chat_customers" on public.chat_customers for update
+using (
+  not (page_id = any ((select public.app_hidden_chat_pages())::text[]))
+  and (
+    app_is_admin()
+    or (
+      app_has_any_tab(array['inbox','chat','customerdb','feed'])
+      and (page_id like 'line:%' or page_id = any (array(select jsonb_array_elements_text(app_allowed_pages()))))
+    )
+  )
+)
+with check (
+  not (page_id = any ((select public.app_hidden_chat_pages())::text[]))
+  and (
+    app_is_admin()
+    or (
+      app_has_any_tab(array['inbox','chat','customerdb','feed'])
+      and (page_id like 'line:%' or page_id = any (array(select jsonb_array_elements_text(app_allowed_pages()))))
+    )
+  )
+);
+
+drop policy if exists "read chat_live" on public.chat_live;
+create policy "read chat_live" on public.chat_live for select
+using (
+  not (page_id = any ((select public.app_hidden_chat_pages())::text[]))
+  and (
+    app_is_admin()
+    or (
+      app_has_any_tab(array['inbox','chat','customerdb','feed','ad_chats'])
+      and (page_id like 'line:%' or page_id = any (array(select jsonb_array_elements_text(app_allowed_pages()))))
+    )
+  )
+);
+
+-- ค้นข้อความ: ตารางนี้ไม่มี page_id ต้องเช็คผ่านห้องแชท — ใช้ฟังก์ชัน security definer
+-- (ถ้า subquery chat_customers ตรง ๆ จะโดน RLS ของ chat_customers กรองห้องที่ซ่อนออกไปก่อน → not exists เป็นจริง → รั่ว)
+create or replace function public.app_chat_in_pages(p_chat_id text, p_pages text[])
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.chat_customers c where c.id = p_chat_id and c.page_id = any (p_pages));
+$$;
+grant execute on function public.app_chat_in_pages(text, text[]) to authenticated;
+
+drop policy if exists "read chat message search" on public.chat_message_search;
+create policy "read chat message search"
+  on public.chat_message_search for select to authenticated
+  using (
+    ((select public.app_is_admin()) or (select public.app_has_any_tab(array['inbox','chat','customerdb','feed','ad_chats'])))
+    and (
+      (select cardinality(public.app_hidden_chat_pages())) = 0
+      or not public.app_chat_in_pages(chat_message_search.chat_id, (select public.app_hidden_chat_pages()))
+    )
+  );
+
+-- Jr 1Shot: ดึงมาเพื่อสรุปข้อมูลอย่างเดียว เห็นเฉพาะ owner (danaiwut077) กับ tip
+-- sync_enabled ยังไม่เปิดที่นี่ — เปิดหลัง deploy edge function ที่กันผลข้างเคียงแล้ว
+update public.page_lead_config
+set chat_viewers = array['danaiwut077@gmail.com', 'tip@gmail.com'], chat_read_only = true, updated_at = now()
+where page_id = '1272538665947061';
+
+-- ======================================================================
+-- FILE: supabase/migrations/20261019071731_chat_ad_attribution_job.sql
+-- ======================================================================
+
+-- งานตั้งเวลา: หาแหล่งแอดของแชท Jr 1Shot ทุก 3 ชม. (เพจนี้ไม่มี referral จาก webhook)
+-- ตัว cron จริงสร้างผ่าน manage-cron (action save key jr1shot_ad_attribution) เหมือนงานอื่น
+insert into public.scheduled_jobs (key, jobname, label, description, function_name, cron_expr, enabled, body_json)
+values (
+  'jr1shot_ad_attribution', 'jr1shot-ad-attribution-3h', 'หาแหล่งแอดแชท Jr 1Shot',
+  'ทุก 3 ชม.: แชท Jr 1Shot ที่ขึ้นต้น "ตอบกลับโฆษณา" จับคู่ข้อความทักทายกับแอด (ไม่ได้ = ระบุกลุ่มข้อความโฆษณา) เพราะเพจนี้ไม่มีข้อมูล referral จาก webhook',
+  'chat-ad-attribution', '15 */3 * * *', true, '{"page_id":"1272538665947061","apply":true}'
+)
+on conflict (key) do update set jobname = excluded.jobname, label = excluded.label, description = excluded.description,
+  function_name = excluded.function_name, cron_expr = excluded.cron_expr, body_json = excluded.body_json, updated_at = now();
+
+-- ======================================================================
+-- FILE: supabase/migrations/20261022091148_tv_auto_grant_by_lots.sql
+-- ======================================================================
+
+-- ให้สคริปต์ใหม่อัตโนมัติตาม lot (22 ต.ค. 69 — เริ่มจาก BeSight AMD Cycle)
+-- auto_grant_min_lots = เกณฑ์ lot รวมใน auto_grant_lot_days วันล่าสุด (null = ปิด)
+-- ตั้งได้ที่ ตั้งค่า › TradingView ต่อสคริปต์ · cron tradingview {"action":"lot_auto_grant_cron"} ทุก 30 นาที
+alter table public.tv_scripts
+  add column if not exists auto_grant_min_lots numeric,
+  add column if not exists auto_grant_lot_days int not null default 30;
+
+insert into public.scheduled_jobs (key, jobname, label, description, function_name, cron_expr, enabled, body_json)
+values (
+  'tv_lot_auto_grant', 'tv-lot-auto-grant-30m', 'ให้ Indicator ใหม่ตาม Lot',
+  'ทุก 30 นาที: สคริปต์ที่ตั้งเกณฑ์ lot ไว้ — ลูกค้าที่มีสคริปต์อื่นของแบรนด์เดียวกัน + lot ถึงเกณฑ์ ได้สคริปต์นั้นอัตโนมัติ (หมดอายุพร้อมตัวเดิม)',
+  'tradingview', '*/30 * * * *', true, '{"action":"lot_auto_grant_cron"}'
+)
+on conflict (key) do update set
+  jobname = excluded.jobname, label = excluded.label, description = excluded.description,
+  function_name = excluded.function_name, body_json = excluded.body_json, updated_at = now();
+-- ตัว cron จริงสร้างผ่าน manage-cron (action "save" key "tv_lot_auto_grant")
+
+-- ======================================================================
+-- FILE: supabase/migrations/20261028042200_chat_qa_pairs.sql
+-- ======================================================================
+
+-- คลังคู่ "ลูกค้าถาม → แอดมินตอบ" จากแชท BeSight (FB/IG/LINE) — ขั้นแรกของ AI ช่วยร่างคำตอบ (28 ต.ค. 69)
+-- เติมโดย edge function chat-qa-extract ทีละไม่กี่ห้อง (ฐานข้อมูล micro — ห้ามสแกน transcript ทั้งก้อน)
+-- ข้อความถูกปิดบังอีเมล/เบอร์/ตัวเลขยาวแล้วก่อนเก็บ
+create table if not exists public.chat_qa_pairs (
+  id bigserial primary key,
+  chat_id text not null,
+  page_id text not null,
+  source text,
+  q_text text not null,
+  q_th text,
+  a_text text not null default '',
+  a_images int not null default 0,
+  q_at timestamptz not null,
+  a_at timestamptz not null,
+  response_sec int,
+  answered_by text,
+  context text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (chat_id, q_at)
+);
+create index if not exists chat_qa_pairs_a_at on public.chat_qa_pairs (a_at desc);
+
+alter table public.chat_qa_pairs enable row level security;
+drop policy if exists chat_qa_pairs_admin_read on public.chat_qa_pairs;
+create policy chat_qa_pairs_admin_read on public.chat_qa_pairs for select to authenticated using ((select public.app_is_admin()));
+
+insert into public.scheduled_jobs (key, jobname, label, description, function_name, cron_expr, enabled, body_json)
+values (
+  'chat_qa_extract', 'chat-qa-extract-10m', 'ดึงคู่ถาม-ตอบจากแชท (AI)',
+  'ทุก 10 นาที: อ่านแชท BeSight ที่มีข้อความใหม่ทีละไม่กี่ห้อง แล้วเก็บคู่ลูกค้าถาม→แอดมินตอบลง chat_qa_pairs (ปิดบังข้อมูลส่วนตัว)',
+  'chat-qa-extract', '*/10 * * * *', true, '{}'
+)
+on conflict (key) do update set
+  jobname = excluded.jobname, label = excluded.label, description = excluded.description,
+  function_name = excluded.function_name, body_json = excluded.body_json, updated_at = now();
+-- ตัว cron จริงสร้างผ่าน manage-cron (action "save" key "chat_qa_extract")
+
+-- ======================================================================
+-- FILE: supabase/migrations/20261028042538_chat_qa_patterns.sql
+-- ======================================================================
+
+-- รวบคู่ถาม-ตอบที่ซ้ำแพทเทิร์นเดิม (28 ต.ค. 69) — AI อ่านแพทเทิร์นไม่กี่ร้อยแถวแทนคู่ดิบหลายหมื่นแถว
+--   a_key/q_key = กุญแจที่ normalize แล้ว (ตัดชื่อลูกค้า/เว้นวรรค/อีโมจิ) คำนวณใน _shared/chat-qa.ts
+--   chat_qa_patterns = 1 แถวต่อ "คำตอบแบบเดียวกัน" + จำนวนครั้ง + ตัวอย่างคำถามที่ไม่ซ้ำกัน
+--   สร้างใหม่ด้วย rebuild_chat_qa_patterns() หลัง chat-qa-extract เติมคู่ใหม่ (อ่านแค่ chat_qa_pairs ไม่แตะ transcript)
+alter table public.chat_qa_pairs add column if not exists q_key text, add column if not exists a_key text;
+create index if not exists chat_qa_pairs_a_key on public.chat_qa_pairs (a_key);
+
+create table if not exists public.chat_qa_patterns (
+  a_key text primary key,
+  a_text text not null,
+  a_images int not null default 0,
+  uses int not null,
+  chats int not null,
+  q_samples text[] not null default '{}',
+  q_variants int not null default 0,
+  first_at timestamptz,
+  last_at timestamptz,
+  rebuilt_at timestamptz not null default now(),
+  small_talk boolean not null default false
+);
+alter table public.chat_qa_patterns enable row level security;
+drop policy if exists chat_qa_patterns_admin_read on public.chat_qa_patterns;
+create policy chat_qa_patterns_admin_read on public.chat_qa_patterns for select to authenticated using ((select public.app_is_admin()));
+
+create or replace function public.rebuild_chat_qa_patterns() returns int
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  -- where true: คำขอผ่าน PostgREST เปิด safeupdate ไว้ DELETE ไม่มี WHERE จะถูกปฏิเสธ
+  delete from public.chat_qa_patterns where true;
+  insert into public.chat_qa_patterns (a_key, a_text, a_images, uses, chats, q_samples, q_variants, first_at, last_at, rebuilt_at, small_talk)
+  select p.a_key,
+         (array_agg(p.a_text order by p.a_at desc))[1],
+         max(p.a_images),
+         count(*),
+         count(distinct p.chat_id),
+         (select coalesce(array_agg(x.q), '{}') from (
+            select distinct on (q.q_key) coalesce(q.q_th, q.q_text) q
+            from public.chat_qa_pairs q where q.a_key = p.a_key
+            order by q.q_key, q.a_at desc limit 8) x),
+         count(distinct p.q_key),
+         min(p.a_at), max(p.a_at), now(),
+         -- คำตอบสั้น ๆ ไม่มีเนื้อหา (สวัสดีค่ะ / ขอบคุณค่ะ / 🙏 / [สติกเกอร์]) — AI ไม่ต้องใช้เป็นตัวอย่าง
+         length(regexp_replace((array_agg(p.a_text order by p.a_at desc))[1], '\[[^\]]*\]|[^[:alnum:]ก-๙]', '', 'g')) < 12
+  from public.chat_qa_pairs p
+  where p.a_key is not null
+  group by p.a_key;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function public.rebuild_chat_qa_patterns() from public, anon, authenticated;
+
+-- ======================================================================
+-- FILE: supabase/migrations/20261029030000_chat_customers_rls_initplan.sql
+-- ======================================================================
+
+-- กฎสิทธิ์ chat_customers เรียก app_is_admin()/app_has_any_tab() ซ้ำทุกแถว (4k แถว ≈ 1 วินาที ต่อการโหลดรายการแชท)
+-- ครอบด้วย (select ...) ให้ Postgres คำนวณครั้งเดียวต่อ query (InitPlan) — เงื่อนไขเหมือนเดิมทุกตัว
+alter policy "read chat_customers" on public.chat_customers using (
+  not (page_id = any ((select public.app_hidden_chat_pages())::text[]))
+  and (
+    (select public.app_is_admin())
+    or (
+      (select public.app_has_any_tab(array['inbox','chat','customerdb','feed','ad_chats']))
+      and (page_id like 'line:%' or page_id = any (array(select jsonb_array_elements_text(public.app_allowed_pages()))))
+    )
+  )
+);
+
+alter policy "update chat_customers" on public.chat_customers using (
+  not (page_id = any ((select public.app_hidden_chat_pages())::text[]))
+  and (
+    (select public.app_is_admin())
+    or (
+      (select public.app_has_any_tab(array['inbox','chat','customerdb','feed']))
+      and (page_id like 'line:%' or page_id = any (array(select jsonb_array_elements_text(public.app_allowed_pages()))))
+    )
+  )
+) with check (
+  not (page_id = any ((select public.app_hidden_chat_pages())::text[]))
+  and (
+    (select public.app_is_admin())
+    or (
+      (select public.app_has_any_tab(array['inbox','chat','customerdb','feed']))
+      and (page_id like 'line:%' or page_id = any (array(select jsonb_array_elements_text(public.app_allowed_pages()))))
+    )
+  )
+);
+
+-- ======================================================================
+-- FILE: supabase/migrations/20261106030000_tv_campaign_grants.sql
+-- ======================================================================
+
+-- กิจกรรมแจกสิทธิ์ Indicator ให้คนทั่วไป (ไม่ต้องมีไอดีเทรด) — ตัวกิจกรรมอยู่ใน settings.tv_campaigns
+-- ตารางนี้จดว่าใครได้สิทธิ์จากกิจกรรมไหน · คนเดิมได้ได้ครั้งเดียวต่อกิจกรรม (unique campaign + username)
+create table if not exists public.tv_campaign_grants (
+  id bigserial primary key,
+  campaign_id text not null,
+  campaign_name text,
+  username text not null,
+  pine_ids text[] not null default '{}',
+  expiration timestamptz,
+  chat_id text,
+  customer_name text,
+  granted_by text,
+  granted_at timestamptz not null default now()
+);
+create unique index if not exists tv_campaign_grants_once on public.tv_campaign_grants (campaign_id, lower(username));
+create index if not exists tv_campaign_grants_campaign on public.tv_campaign_grants (campaign_id, granted_at desc);
+
+alter table public.tv_campaign_grants enable row level security;
+drop policy if exists "tv_campaign_grants read" on public.tv_campaign_grants;
+create policy "tv_campaign_grants read" on public.tv_campaign_grants for select to authenticated using ((select public.app_has_tab('tv_members')));
+drop policy if exists "tv_campaign_grants insert" on public.tv_campaign_grants;
+create policy "tv_campaign_grants insert" on public.tv_campaign_grants for insert to authenticated
+  with check ((select public.app_has_tab('tv_members')) and granted_by = (select auth.jwt() ->> 'email'));
+
+-- ======================================================================
+-- FILE: supabase/migrations/20261202090000_tv_access_member_type_paid.sql
+-- ======================================================================
+
+-- ลูกค้าซื้ออินดิเคเตอร์ (ไม่ได้ต่อ IB ใต้เรา) — ระบุให้รู้ว่าใครซื้อ ซื้อรอบไหน และต่ออายุแล้วหรือยัง
+-- เพื่อใช้ทำระบบอัตโนมัติ (เตือนใกล้หมด / ตามคนที่ยังไม่ต่อ) ในอนาคต
+--   member_type   = 'paid'   → ป้าย Plan "ซื้อ" (ให้สิทธิ์จากหน้าแชทด้วยตัวเลือก "ไม่ต่อ IB (ซื้อ)")
+--   billing_cycle = monthly / yearly / lifetime — รอบที่ลูกค้าซื้อ (ใช้กับ paid เท่านั้น)
+--   ต่ออายุ: ใช้ renewed_at / renew_count เดิม · หมดอายุ: expiration เดิม (cron "expire" ถอนสิทธิ์ให้เอง → status = expired)
+--   สมาชิกที่ไม่มีไอดีเทรดไม่ถูกต่ออายุอัตโนมัติจากยอด Lot อยู่แล้ว
+alter table public.tv_access drop constraint if exists tv_access_member_type_check;
+alter table public.tv_access
+  add constraint tv_access_member_type_check check (member_type in ('new', 'free', 'premium', 'renew', 'paid'));
+
+alter table public.tv_access add column if not exists billing_cycle text;
+alter table public.tv_access drop constraint if exists tv_access_billing_cycle_check;
+alter table public.tv_access
+  add constraint tv_access_billing_cycle_check check (billing_cycle is null or billing_cycle in ('monthly', 'yearly', 'lifetime'));
+
+comment on column public.tv_access.member_type is 'plan: new (ทดลอง 1 เดือน) / free (ผ่านทดลองแล้ว) / premium (ครบโควตาติดกัน 3 รอบ) / renew (ต่ออายุแล้ว) / paid (ซื้อ ไม่ต่อ IB)';
+comment on column public.tv_access.billing_cycle is 'รอบที่ลูกค้าซื้อ (เฉพาะ member_type = paid): monthly / yearly / lifetime';
+
+-- สถานะคนซื้อทีละสคริปต์ — ไว้ให้ระบบอัตโนมัติ/รายงานอ่านตรง ๆ ไม่ต้องคำนวณเอง
+--   renewal_status: lifetime (ซื้อขาด) · active (ยังไม่หมด) · due_soon (หมดใน 3 วัน ยังไม่ต่อ)
+--                   expired (หมดแล้ว ยังไม่ต่อ) · revoked (ถูกถอนสิทธิ์ก่อนหมดอายุ)
+-- security_invoker = เคารพ RLS ของ tv_access (คนที่ไม่มีสิทธิ์ดูสมาชิกก็ดู view นี้ไม่ได้)
+create or replace view public.tv_paid_members with (security_invoker = true) as
+select
+  a.id, a.username, a.display_name, a.pine_id, s.name as script_name, a.brand_id,
+  a.billing_cycle, a.status, a.expiration,
+  a.granted_at, a.granted_by_email, a.renewed_at, coalesce(a.renew_count, 0) as renew_count,
+  a.contact_channel, a.email, a.phone, a.country, a.telegram,
+  case
+    when a.expiration is not null then ceil(extract(epoch from (a.expiration - now())) / 86400)::int
+  end as days_left,
+  case
+    when a.status = 'revoked' and (a.expiration is null or a.expiration > now()) then 'revoked'
+    when a.expiration is null then 'lifetime'
+    when a.expiration <= now() then 'expired'
+    when a.expiration <= now() + interval '3 days' then 'due_soon'
+    else 'active'
+  end as renewal_status
+from public.tv_access a
+left join public.tv_scripts s on s.pine_id = a.pine_id
+where a.member_type = 'paid';
+
+comment on view public.tv_paid_members is 'ลูกค้าซื้ออินดิเคเตอร์ (member_type = paid) + สถานะต่ออายุ: lifetime / active / due_soon (หมดใน 3 วัน) / expired / revoked';
+grant select on public.tv_paid_members to authenticated, service_role;
+
+-- ======================================================================
+-- FILE: supabase/migrations/20261209090000_otn_followup.sql
+-- ======================================================================
+
+-- ระบบติดตามลูกค้าหมดอายุผ่าน Messenger One-Time Notification (OTN) — 9 ธ.ค. 69
+--
+-- ขั้นตอน
+--   1) ลูกค้า Messenger ที่เป็นสมาชิก Indicator (tv_access ผูกด้วย chat_customers.username) คุยกับเพจอยู่ในกรอบ 24 ชม.
+--      → ระบบ/แอดมินส่งการ์ด "รับแจ้งเตือนเมื่อสมาชิกหมดอายุ" (template one_time_notif_req)  → จดใน otn_requests
+--   2) ลูกค้ากด "แจ้งเตือนฉัน" → Meta ส่ง webhook messaging_optins พร้อม one_time_notif_token → เก็บใน otn_tokens
+--   3) สมาชิกหมดอายุ → cron (edge function otn-followup action run) ให้ AI อ่านแชทเดิมของลูกค้าคนนั้น
+--      ร่างข้อความติดตาม → ส่งด้วย token (ใช้ได้ 1 ครั้ง) หรือรอแอดมินกดส่ง (ตาม otn_config.mode)  → otn_followups
+--   4) ลูกค้าตอบกลับ → cron ให้ AI สรุปความรู้สึก (sentiment) เก็บลง otn_followups
+--
+-- ข้อจำกัดจาก Meta: ต้องใช้แอปที่ได้ Advanced Access ของ pages_messaging (ผ่าน App Review) และเพจต้องเปิดฟีเจอร์ OTN
+-- DB micro: ทุกตารางเล็ก · ไม่มี trigger/index บน chat_customers.transcript · edge function อ่าน transcript ทีละห้องเท่านั้น
+
+-- ---------- token ที่ลูกค้ากดยินยอม (1 token = ส่งได้ 1 ข้อความ) ----------
+create table if not exists public.otn_tokens (
+  id bigint generated always as identity primary key,
+  page_id text not null,
+  psid text not null,
+  chat_id text,                              -- chat_customers.id ตอนที่รับ token (ถ้าหาเจอ)
+  token text not null unique,
+  topic text,                                -- payload ที่ส่งไปกับการ์ด (เช่น expiry_followup)
+  status text not null default 'active',     -- active | used | expired
+  opted_in_at timestamptz not null default now(),
+  token_expires_at timestamptz,              -- Meta: token ใช้ได้ประมาณ 1 ปี (ตั้ง 360 วันกันเผื่อ)
+  used_at timestamptz,
+  created_at timestamptz not null default now(),
+  constraint otn_tokens_status_check check (status in ('active', 'used', 'expired'))
+);
+create index if not exists otn_tokens_active_idx on public.otn_tokens (page_id, psid) where status = 'active';
+
+-- ---------- ประวัติการส่งการ์ดขอสิทธิ์ (กันขอถี่เกิน) ----------
+create table if not exists public.otn_requests (
+  id bigint generated always as identity primary key,
+  page_id text not null,
+  psid text not null,
+  chat_id text,
+  title text,
+  requested_by text,                         -- อีเมลแอดมิน หรือ 'auto'
+  message_id text,
+  error text,
+  requested_at timestamptz not null default now()
+);
+create index if not exists otn_requests_psid_idx on public.otn_requests (page_id, psid, requested_at desc);
+
+-- ---------- ข้อความติดตาม + ผลความรู้สึกของลูกค้า ----------
+create table if not exists public.otn_followups (
+  id bigint generated always as identity primary key,
+  chat_id text not null,
+  page_id text not null,
+  psid text not null,
+  customer_name text,
+  username text,                             -- TradingView username
+  expiration timestamptz,                    -- วันหมดอายุที่ทำให้เกิดการติดตามรอบนี้
+  cycle_key text not null,                   -- กันติดตามซ้ำรอบเดียวกัน: วันหมดอายุ (YYYY-MM-DD) หรือ manual-...
+  otn_token_id bigint references public.otn_tokens(id) on delete set null,
+  status text not null default 'draft',      -- draft | sent | failed | skipped | replied
+  draft_text text,
+  ai_note text,
+  ai_model text,
+  sent_text text,
+  sent_at timestamptz,
+  sent_by text,                              -- อีเมลแอดมิน หรือ 'auto'
+  message_id text,
+  error text,
+  reply_text text,                           -- ข้อความที่ลูกค้าตอบกลับ (ตัดสั้น)
+  replied_at timestamptz,
+  sentiment text,                            -- positive | neutral | negative
+  sentiment_score numeric,                   -- -1..1
+  feeling_summary text,                      -- AI สรุปว่าลูกค้ารู้สึกอย่างไร
+  reasons text[],                            -- เหตุผล/ประเด็นที่ลูกค้าพูดถึง
+  churn_risk text,                           -- low | medium | high (โอกาสไม่กลับมาต่อ)
+  needs_human boolean not null default false,
+  analyzed_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint otn_followups_status_check check (status in ('draft', 'sent', 'failed', 'skipped', 'replied')),
+  constraint otn_followups_sentiment_check check (sentiment is null or sentiment in ('positive', 'neutral', 'negative')),
+  constraint otn_followups_churn_check check (churn_risk is null or churn_risk in ('low', 'medium', 'high')),
+  unique (chat_id, cycle_key)
+);
+create index if not exists otn_followups_status_idx on public.otn_followups (status, created_at desc);
+-- token หนึ่งตัวผูกได้กับการติดตามเดียว (กันส่งซ้ำด้วย token เดิม)
+create unique index if not exists otn_followups_token_uidx on public.otn_followups (otn_token_id) where otn_token_id is not null;
+
+-- ---------- RLS: อ่านได้ตามสิทธิ์แท็บลูกค้า + เพจที่มองเห็น · เขียนผ่าน edge function (service role) เท่านั้น ----------
+alter table public.otn_tokens enable row level security;
+alter table public.otn_requests enable row level security;
+alter table public.otn_followups enable row level security;
+
+drop policy if exists "read otn_tokens" on public.otn_tokens;
+create policy "read otn_tokens" on public.otn_tokens for select to authenticated
+using (not (page_id = any ((select public.app_hidden_chat_pages())::text[])) and app_has_any_tab(array['inbox','chat','customerdb']));
+
+drop policy if exists "read otn_requests" on public.otn_requests;
+create policy "read otn_requests" on public.otn_requests for select to authenticated
+using (not (page_id = any ((select public.app_hidden_chat_pages())::text[])) and app_has_any_tab(array['inbox','chat','customerdb']));
+
+drop policy if exists "read otn_followups" on public.otn_followups;
+create policy "read otn_followups" on public.otn_followups for select to authenticated
+using (not (page_id = any ((select public.app_hidden_chat_pages())::text[])) and app_has_any_tab(array['inbox','chat','customerdb']));
+
+-- ---------- ค่าเริ่มต้น: ปิดไว้ก่อน (owner เปิดเองในหน้า ศูนย์จัดการลูกค้า › ติดตาม OTN) ----------
+insert into public.settings (key, value, updated_at)
+values ('otn_config', jsonb_build_object(
+  'enabled', false,             -- เปิดระบบ (ขอสิทธิ์อัตโนมัติ + ร่าง/ส่งข้อความติดตาม)
+  'mode', 'review',             -- review = AI ร่าง รอแอดมินกดส่ง · auto = AI ร่างแล้วส่งเองทันที
+  'auto_request', true,         -- ส่งการ์ดขอสิทธิ์อัตโนมัติท้ายบทสนทนา
+  'request_title', 'แจ้งเตือนฉันเมื่อสมาชิก Indicator ใกล้หมดอายุ',
+  'request_cooldown_days', 30,  -- ลูกค้าไม่กด → ไม่ขอซ้ำภายในกี่วัน
+  'days_after_expiry', 0,       -- ส่งข้อความติดตามหลังหมดอายุกี่วัน (0 = วันที่หมด)
+  'lookback_days', 14,          -- หมดอายุมาเกินกี่วันแล้วไม่ตามแล้ว
+  'send_start_hour', 9,         -- ส่งเฉพาะช่วงเวลาไทย
+  'send_end_hour', 20,
+  'max_per_run', 20
+), now())
+on conflict (key) do nothing;
+
+-- ---------- งานประจำ (ลงทะเบียนให้เปิด/ปิด/เปลี่ยนเวลาได้จากหน้าตั้งค่า เหมือนงานอื่น) ----------
+-- ตัว cron จริงสร้างผ่าน edge function manage-cron (action "save" key "otn_followup")
+insert into public.scheduled_jobs (key, jobname, label, description, function_name, cron_expr, enabled, body_json)
+values (
+  'otn_followup', 'otn-followup-hourly', 'ติดตามลูกค้าหมดอายุ (OTN)',
+  'ทุกชั่วโมง: ส่งการ์ดขอรับแจ้งเตือนท้ายบทสนทนา · ร่าง/ส่งข้อความติดตามสมาชิกที่หมดอายุด้วย OTN token · ให้ AI สรุปความรู้สึกจากคำตอบลูกค้า (ทำงานเมื่อเปิด otn_config.enabled)',
+  'otn-followup', '15 * * * *', false, '{"action":"run"}'
+)
+on conflict (key) do update set
+  jobname = excluded.jobname, label = excluded.label, description = excluded.description,
+  function_name = excluded.function_name, body_json = excluded.body_json, updated_at = now();
+
+-- เช็ค: select status, count(*) from public.otn_tokens group by 1;
+--       select status, sentiment, count(*) from public.otn_followups group by 1, 2;
+
 -- ============================================================
 -- UTILITY / DIAGNOSTIC / MAINTENANCE SCRIPTS (run ad hoc, not part of the migration order)
 -- ============================================================
