@@ -13,7 +13,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getPromptOverride, withOverride } from "../_shared/ai-prompts.ts";
 import { authorizeRequest } from "../_shared/permissions.ts";
-import { getOpenAIKey } from "../_shared/openai.ts";
+import { claudeJson } from "../_shared/claude.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -177,74 +177,7 @@ function extractJson(text: string) {
 }
 
 async function analyzeWithClaude(brief: Record<string, unknown>, sys: string = SYSTEM_PROMPT) {
-  const resp = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-api-key": Deno.env.get("ANTHROPIC_API_KEY")!,
-      "anthropic-version": "2023-06-01",
-    },
-    body: JSON.stringify({
-      model: "claude-sonnet-5",
-      max_tokens: 8000,
-      system: sys,
-      messages: [{ role: "user", content: `Business brief:\n${JSON.stringify(brief)}` }],
-    }),
-  });
-
-  if (!resp.ok) {
-    const t = await resp.text();
-    throw new Error(`Claude API error: ${resp.status} ${t}`);
-  }
-
-  const data = await resp.json();
-  const rawText = data.content[0].text;
-  try {
-    return extractJson(rawText);
-  } catch {
-    throw new Error("Claude ไม่ได้ตอบเป็น JSON ที่ถูกต้อง: " + rawText.slice(0, 300));
-  }
-}
-
-async function analyzeWithOpenAI(brief: Record<string, unknown>, sys: string = SYSTEM_PROMPT) {
-  const resp = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${await getOpenAIKey()}`,
-    },
-    body: JSON.stringify({
-      model: "gpt-5",
-      // gpt-5 เป็น reasoning model — ต้องใช้ max_completion_tokens (ไม่ใช่ max_tokens)
-      // และต้องเผื่อ budget ให้พอสำหรับ output ที่ยาวขึ้น ไม่งั้นเนื้อหาจะถูกตัด/ว่าง แล้ว parse JSON พัง
-      max_completion_tokens: 12000,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: sys },
-        { role: "user", content: `Business brief:\n${JSON.stringify(brief)}` },
-      ],
-    }),
-  });
-
-  if (!resp.ok) {
-    const t = await resp.text();
-    throw new Error(`OpenAI API error: ${resp.status} ${t}`);
-  }
-
-  const data = await resp.json();
-  const choice = data.choices?.[0];
-  const rawText = choice?.message?.content ?? "";
-  if (!rawText) {
-    throw new Error(
-      `OpenAI ส่งเนื้อหาว่าง (finish_reason=${choice?.finish_reason ?? "?"}). ` +
-        `มักเกิดจาก output ยาวเกิน budget — ลองใหม่อีกครั้ง หรือสลับไปใช้ Claude`
-    );
-  }
-  try {
-    return extractJson(rawText);
-  } catch {
-    throw new Error("OpenAI ไม่ได้ตอบเป็น JSON ที่ถูกต้อง: " + rawText.slice(0, 300));
-  }
+  return await claudeJson({ system: sys, user: `Business brief:\n${JSON.stringify(brief)}`, maxTokens: 32000, effort: "high" });
 }
 
 Deno.serve(async (req) => {
@@ -270,11 +203,11 @@ Deno.serve(async (req) => {
     if (!brief.business_desc) {
       throw new Error("ต้องกรอกคำอธิบายธุรกิจ/สินค้าก่อนให้ AI วิเคราะห์");
     }
-    const textModel = brief.text_model === "claude" ? "claude" : "openai";
+    const textModel = "claude"; // ทั้งระบบใช้ Claude แล้ว (10 ธ.ค. 69)
     const sysPrompt = withOverride(SYSTEM_PROMPT, await getPromptOverride("analyze_settings"));
 
     const parsed =
-      textModel === "openai" ? await analyzeWithOpenAI(brief, sysPrompt) : await analyzeWithClaude(brief, sysPrompt);
+      await analyzeWithClaude(brief, sysPrompt);
 
     // ดึงค่า campaign_defaults เดิม แล้ว merge เฉพาะ field ที่ AI แนะนำ
     // (ไม่แตะ page_id / ad_account_id / pixel_id / audience_id / landing_url ที่เป็นข้อมูลบัญชีจริง ต้องกรอกเองเท่านั้น)

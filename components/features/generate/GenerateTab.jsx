@@ -99,7 +99,7 @@ function GenerateTab({ settings, onGenerated }) {
     image_model: settings.ai_models?.image || "gpt-image-1",
     image_size: aspectRatioToSize(settings.launch_config?.image_aspect_ratio), // ค่าเริ่มต้นตามที่ AI แนะนำ
     copy_length: settings.launch_config?.copy_length || "auto", // ค่าเริ่มต้นตามที่ AI แนะนำ
-    text_model: settings.ai_models?.content_text || "openai",
+    text_model: "claude",
     custom_prompt: "",
     custom_prompt_mode: "merge", // "merge" = ผสมกับ prompt เดิม, "override" = สั่งเองทั้งหมด ไม่ใช้ prompt เดิม
     image_custom_prompt: "",
@@ -401,8 +401,7 @@ function GenerateTab({ settings, onGenerated }) {
               value={form.text_model}
               onChange={(e) => setForm({ ...form, text_model: e.target.value })}
             >
-              <option value="claude">Claude (ต้องมี API key)</option>
-              <option value="openai">OpenAI (GPT-5)</option>
+              <option value="claude">Claude Opus 5.5</option>
             </select>
           </div>
           <div>

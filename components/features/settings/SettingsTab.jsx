@@ -1301,7 +1301,7 @@ function SettingsTab({ settings, onSaved, allowedSettings = null, allowedPages =
     settings.ghost_protection || { enabled: true, exclude_audience_network: true, min_conversations: 10, min_reply_rate: 0.4, action: "alert" }
   );
   const [aiModels, setAiModels] = useState(
-    settings.ai_models || { content_text: "openai", image: "gpt-image-1", analyze_ads: "openai", analyze_settings: "openai" }
+    settings.ai_models || { content_text: "claude", image: "gpt-image-1", analyze_ads: "claude", analyze_settings: "claude" }
   );
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -1506,7 +1506,7 @@ function SettingsTab({ settings, onSaved, allowedSettings = null, allowedPages =
           initialAnalysis={settings.ai_analysis}
           initialLaunchConfig={settings.launch_config}
           onConfigApplied={onSaved}
-          defaultModel={settings.ai_models?.analyze_settings || "openai"}
+          defaultModel={settings.ai_models?.analyze_settings || "claude"}
         />
       )}
 
@@ -1712,8 +1712,7 @@ function SettingsTab({ settings, onSaved, allowedSettings = null, allowedPages =
           <div>
             <label className="text-sm text-[var(--ink-2)]">เขียนคอนเทนต์</label>
             <select className="mt-1 w-full rounded-lg border border-[var(--line-strong)] px-3 py-2 text-sm bg-[var(--surface)]" value={aiModels.content_text} onChange={(e) => setAiModels({ ...aiModels, content_text: e.target.value })}>
-              <option value="claude">Claude (ต้องมี API key)</option>
-              <option value="openai">OpenAI (GPT-5)</option>
+              <option value="claude">Claude Opus 5.5</option>
             </select>
           </div>
           <div>
@@ -1726,15 +1725,13 @@ function SettingsTab({ settings, onSaved, allowedSettings = null, allowedPages =
           <div>
             <label className="text-sm text-[var(--ink-2)]">วิเคราะห์ ads</label>
             <select className="mt-1 w-full rounded-lg border border-[var(--line-strong)] px-3 py-2 text-sm bg-[var(--surface)]" value={aiModels.analyze_ads} onChange={(e) => setAiModels({ ...aiModels, analyze_ads: e.target.value })}>
-              <option value="claude">Claude (ต้องมี API key)</option>
-              <option value="openai">OpenAI (GPT-5)</option>
+              <option value="claude">Claude Opus 5.5</option>
             </select>
           </div>
           <div>
             <label className="text-sm text-[var(--ink-2)]">วิเคราะห์+ตั้งค่าแคมเปญ</label>
             <select className="mt-1 w-full rounded-lg border border-[var(--line-strong)] px-3 py-2 text-sm bg-[var(--surface)]" value={aiModels.analyze_settings} onChange={(e) => setAiModels({ ...aiModels, analyze_settings: e.target.value })}>
-              <option value="claude">Claude (ต้องมี API key)</option>
-              <option value="openai">OpenAI (GPT-5)</option>
+              <option value="claude">Claude Opus 5.5</option>
             </select>
           </div>
         </div>

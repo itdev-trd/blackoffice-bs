@@ -17,7 +17,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getMetaToken, getMetaTokenForNode } from "../_shared/meta.ts";
 import { getPromptOverride, withOverride } from "../_shared/ai-prompts.ts";
 import { authorizeRequest } from "../_shared/permissions.ts";
-import { getOpenAIKey } from "../_shared/openai.ts";
+import { claudeJson } from "../_shared/claude.ts";
 
 let META_TOKEN = "";
 const GRAPH_VERSION = "v22.0"; // อัปจาก v19 (sunset ต้นปี 2026)
@@ -55,49 +55,7 @@ Output ONLY valid JSON, no markdown fences, exactly:
 }`;
 
 async function runClaude(payload: unknown, sys: string = AI_SYSTEM_PROMPT) {
-  const resp = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-api-key": Deno.env.get("ANTHROPIC_API_KEY")!,
-      "anthropic-version": "2023-06-01",
-    },
-    body: JSON.stringify({
-      model: "claude-sonnet-5",
-      max_tokens: 4000,
-      system: sys,
-      messages: [{ role: "user", content: `Campaigns & ads:\n${JSON.stringify(payload)}` }],
-    }),
-  });
-  if (!resp.ok) throw new Error(`Claude API error: ${resp.status} ${await resp.text()}`);
-  const data = await resp.json();
-  return extractJson(data.content?.[0]?.text ?? "");
-}
-
-async function runOpenAI(payload: unknown, sys: string = AI_SYSTEM_PROMPT) {
-  const resp = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${await getOpenAIKey()}`,
-    },
-    body: JSON.stringify({
-      model: "gpt-5",
-      // gpt-5 เป็น reasoning model — ใช้ max_completion_tokens และเผื่อ budget ให้พอ
-      max_completion_tokens: 10000,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: sys },
-        { role: "user", content: `Campaigns & ads:\n${JSON.stringify(payload)}` },
-      ],
-    }),
-  });
-  if (!resp.ok) throw new Error(`OpenAI API error: ${resp.status} ${await resp.text()}`);
-  const data = await resp.json();
-  const choice = data.choices?.[0];
-  const rawText = choice?.message?.content ?? "";
-  if (!rawText) throw new Error(`OpenAI ส่งเนื้อหาว่าง (finish_reason=${choice?.finish_reason ?? "?"})`);
-  return extractJson(rawText);
+  return await claudeJson({ system: sys, user: `Campaigns & ads:\n${JSON.stringify(payload)}`, maxTokens: 32000, effort: "medium" });
 }
 
 function computeVerdict(spend: number, cpa: number | null, cfg: Record<string, number>) {
@@ -175,7 +133,7 @@ Deno.serve(async (req) => {
     } catch {
       body = {};
     }
-    const textModel = body.text_model === "claude" ? "claude" : "openai";
+    const textModel = "claude"; // ทั้งระบบใช้ Claude แล้ว (10 ธ.ค. 69)
     const sysPrompt = withOverride(AI_SYSTEM_PROMPT, await getPromptOverride("analyze_ads"));
     const useAI = body.use_ai !== false; // ค่าเริ่มต้นเปิด AI narrative
 
@@ -329,7 +287,7 @@ Deno.serve(async (req) => {
             })),
           })),
         };
-        const parsed = textModel === "openai" ? await runOpenAI(payload, sysPrompt) : await runClaude(payload, sysPrompt);
+        const parsed = await runClaude(payload, sysPrompt);
         (parsed.ads || []).forEach((x: any) => {
           if (x?.id) aiByAd[x.id] = x;
         });

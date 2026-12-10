@@ -87,7 +87,7 @@ function ReviewTab({ adCopies, adImages, onChanged, brandConfig }) {
   const [launching, setLaunching] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [textModel, setTextModel] = useState("openai");
+  const [textModel, setTextModel] = useState("claude");
   const [suggestion, setSuggestion] = useState(null); // { pairs, suggested_mode, mode_rationale }
   const [mode, setMode] = useState("separate_campaigns");
   const [manualPairs, setManualPairs] = useState([]); // [{copy_id, image_id}] ใช้เมื่อไม่ได้ตาม suggestion
@@ -295,8 +295,7 @@ function ReviewTab({ adCopies, adImages, onChanged, brandConfig }) {
           value={textModel}
           onChange={(e) => setTextModel(e.target.value)}
         >
-          <option value="claude">Claude (ต้องมี API key)</option>
-          <option value="openai">OpenAI (GPT-5)</option>
+          <option value="claude">Claude Opus 5.5</option>
         </select>
         <button
           onClick={handleScore}

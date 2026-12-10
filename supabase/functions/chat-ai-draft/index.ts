@@ -9,7 +9,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { authorizeRequest } from "../_shared/permissions.ts";
 import { readJsonBody } from "../_shared/security.ts";
 import { loadChatPageRules, canSeeChatPage, isReadOnlyChatPage, READ_ONLY_ERROR } from "../_shared/chat-pages.ts";
-import { getOpenAIKey, openAIErrorText } from "../_shared/openai.ts";
+import { claudeJson, claudeErrorText, ClaudeError, CLAUDE_MODEL } from "../_shared/claude.ts";
 import { isSystemText, maskPii, rankPatterns, groundDraft, draftConfidence } from "../_shared/chat-qa.ts";
 import { cacheGet, cacheSet } from "../_shared/meta-cache.ts";
 
@@ -17,12 +17,10 @@ const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
-const FAST_MODEL = "gpt-4.1-mini";
-const FALLBACK_MODEL = "gpt-5";
 const PATTERN_TTL_MS = 10 * 60 * 1000;
 const DRAFT_TTL_MS = 30 * 60 * 1000;     // ร่างเดิมของบทสนทนาชุดเดิม
 const DRAFT_VERSION = "v3";              // เปลี่ยน prompt/กติกา = เปลี่ยนเลขนี้ ไม่งั้นได้ร่างเก่าจากแคช
-const OPENAI_TIMEOUT_MS = 25_000;
+const AI_TIMEOUT_MS = 30_000;
 
 const SYS = `คุณคือผู้ช่วยแอดมินเพจ BeSight (สอนเทรด/อินดิเคเตอร์ TradingView/เปิดบัญชีโบรกเกอร์ XM)
 หน้าที่: ร่าง "ข้อความตอบลูกค้าข้อความถัดไป" ให้แอดมินตรวจก่อนส่ง
@@ -72,7 +70,7 @@ Deno.serve(async (req) => {
     if (!canSeeChatPage(rules, row.page_id, auth.permission?.email ?? null)) return json({ ok: false, error: "ไม่มีสิทธิ์ดูแชทเพจนี้" }, 403);
     if (isReadOnlyChatPage(rules, row.page_id)) return json({ ok: false, error: READ_ONLY_ERROR }, 403);
 
-    // บทสนทนาช่วงท้าย (ข้อความจริงของคน ไม่เอาข้อความระบบ) — ปิดข้อมูลส่วนตัวก่อนส่งให้ OpenAI
+    // บทสนทนาช่วงท้าย (ข้อความจริงของคน ไม่เอาข้อความระบบ) — ปิดข้อมูลส่วนตัวก่อนส่งให้ AI
     const msgs = (Array.isArray(row.transcript) ? row.transcript : [])
       .filter((m: any) => m && (m.w === "u" || m.w === "p") && !m.pending && !m._tmp && String(m.t || "").trim() && !isSystemText(m.t))
       .sort((a: any, b: any) => Date.parse(a.at) - Date.parse(b.at));
@@ -113,55 +111,24 @@ Deno.serve(async (req) => {
       if (hit?.payload?.reply) return json({ ...hit.payload, cached: true });
     }
 
-    const key = await getOpenAIKey();
-    if (!key) return json({ ok: false, error: "ยังไม่ได้ตั้งค่า OpenAI API key ในหน้าตั้งค่า" }, 400);
-    const isReasoning = (m: string) => /^(gpt-5|o\d)/i.test(m);
-    const ask = async (m: string): Promise<Response> => {
-      const payload: Record<string, unknown> = {
-        model: m,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: SYS },
-          { role: "user", content: `คำตอบอ้างอิง:\n${refText}\n\nบทสนทนาล่าสุด (ล่างสุด = ล่าสุด):\n${convo}\n\nร่างข้อความตอบลูกค้าข้อความถัดไป` },
-        ],
-      };
-      // temperature 0 = ถามซ้ำได้คำตอบเดิม (นิ่งกว่า) · รุ่น reasoning ไม่รับ temperature
-      if (isReasoning(m)) { payload.max_completion_tokens = 2000; payload.reasoning_effort = "low"; }
-      else { payload.max_tokens = 900; payload.temperature = 0; }
-      const ctl = new AbortController();
-      const timer = setTimeout(() => ctl.abort(), OPENAI_TIMEOUT_MS);
-      try {
-        return await fetch("https://api.openai.com/v1/chat/completions", {
-          method: "POST",
-          headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-          body: JSON.stringify(payload),
-          signal: ctl.signal,
-        });
-      } catch (e) {
-        // หมดเวลา/เน็ตหลุด → ทำเป็นคำตอบ 504 ให้ตัวลองใหม่ด้านล่างจัดการเหมือน error ชั่วคราว
-        return new Response(JSON.stringify({ error: { message: (e as Error)?.name === "AbortError" ? "timeout" : String(e) } }), { status: 504 });
-      } finally { clearTimeout(timer); }
-    };
-    // ลองใหม่ 1 ครั้งเมื่อ OpenAI สะดุดชั่วคราว (429/5xx/หมดเวลา) หรือได้ JSON ที่ไม่มีร่าง
-    let model = FAST_MODEL;
+    // Claude (ย้ายจาก OpenAI 10 ธ.ค. 69) — SDK ลองซ้ำเองเมื่อสะดุดชั่วคราว ที่นี่ลองใหม่อีกรอบเฉพาะได้ร่างว่าง/อ่านไม่ออก
     let parsed: any = null;
     let lastErr = "";
-    for (let attempt = 0; attempt < 3 && !parsed; attempt++) {
-      if (attempt) await new Promise((r) => setTimeout(r, 1200 * attempt));
-      const resp = await ask(model);
-      if (!resp.ok) {
-        const t = await resp.text();
-        lastErr = openAIErrorText(resp.status, t);
-        if (model !== FALLBACK_MODEL && resp.status < 500 && resp.status !== 429 && /model/i.test(t)) { model = FALLBACK_MODEL; continue; }
-        if (resp.status === 429 || resp.status >= 500) continue;
-        return json({ ok: false, error: lastErr }, 400);   // คีย์ผิด/เครดิตหมด — ลองซ้ำไม่ช่วย
-      }
-      const out = await resp.json().catch(() => null);
+    for (let attempt = 0; attempt < 2 && !parsed; attempt++) {
       try {
-        const p = JSON.parse(out?.choices?.[0]?.message?.content || "{}");
+        const p = await claudeJson({
+          system: SYS,
+          user: `คำตอบอ้างอิง:\n${refText}\n\nบทสนทนาล่าสุด (ล่างสุด = ล่าสุด):\n${convo}\n\nร่างข้อความตอบลูกค้าข้อความถัดไป`,
+          maxTokens: 8000,
+          effort: "low",
+          timeoutMs: AI_TIMEOUT_MS,
+        });
         if (String(p?.reply || "").trim()) parsed = p;
         else lastErr = "AI ตอบกลับว่างเปล่า";
-      } catch { lastErr = "AI ตอบกลับไม่ใช่รูปแบบที่อ่านได้"; }
+      } catch (e) {
+        lastErr = claudeErrorText(e);
+        if (e instanceof ClaudeError && !e.retryable && e.status !== 200) return json({ ok: false, error: lastErr }, 400); // คีย์ผิด/เครดิตหมด — ลองซ้ำไม่ช่วย
+      }
     }
     if (!parsed) return json({ ok: false, error: `${lastErr || "AI ร่างคำตอบไม่สำเร็จ"} — ลองกดใหม่อีกครั้ง` }, 502);
 
@@ -183,7 +150,7 @@ Deno.serve(async (req) => {
       reply: grounded.reply,
       confidence: Math.min(used.size ? 1 : 0.4, draftConfidence(Number(parsed?.confidence), topSim, { removedLinks: grounded.removedLinks.length, adminSpokeLast })),
       note: notes.filter(Boolean).join(" · ").slice(0, 400),
-      model,
+      model: CLAUDE_MODEL,
       sources: refs.map((r, i) => ({ n: i + 1, kind: r.kind, title: r.title, uses: r.kind === "pattern" ? r.uses : null, used: used.has(i + 1), text: r.a_text.slice(0, 160) })),
     };
     cacheSet(cacheKey, row.id, "ai_draft", "-", result).catch(() => {});

@@ -12,7 +12,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getPromptOverride, withOverride } from "../_shared/ai-prompts.ts";
 import { authorizeRequest } from "../_shared/permissions.ts";
-import { getOpenAIKey } from "../_shared/openai.ts";
+import { claudeJson } from "../_shared/claude.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -43,44 +43,7 @@ function extractJson(text: string) {
 }
 
 async function suggestWithClaude(payload: unknown, sys: string = SYSTEM_PROMPT) {
-  const resp = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-api-key": Deno.env.get("ANTHROPIC_API_KEY")!,
-      "anthropic-version": "2023-06-01",
-    },
-    body: JSON.stringify({
-      model: "claude-sonnet-5",
-      max_tokens: 2000,
-      system: sys,
-      messages: [{ role: "user", content: JSON.stringify(payload) }],
-    }),
-  });
-  if (!resp.ok) throw new Error(`Claude API error: ${resp.status} ${await resp.text()}`);
-  const data = await resp.json();
-  return extractJson(data.content[0].text);
-}
-
-async function suggestWithOpenAI(payload: unknown, sys: string = SYSTEM_PROMPT) {
-  const resp = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${await getOpenAIKey()}`,
-    },
-    body: JSON.stringify({
-      model: "gpt-5",
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: sys },
-        { role: "user", content: JSON.stringify(payload) },
-      ],
-    }),
-  });
-  if (!resp.ok) throw new Error(`OpenAI API error: ${resp.status} ${await resp.text()}`);
-  const data = await resp.json();
-  return extractJson(data.choices?.[0]?.message?.content ?? "");
+  return await claudeJson({ system: sys, user: JSON.stringify(payload), maxTokens: 16000, effort: "medium" });
 }
 
 Deno.serve(async (req) => {
@@ -108,7 +71,7 @@ Deno.serve(async (req) => {
     if (!copyIds.length || !imageIds.length) {
       throw new Error("ต้องเลือกอย่างน้อย 1 copy และ 1 รูป ก่อนขอคำแนะนำการจับคู่");
     }
-    const textModel = body.text_model === "claude" ? "claude" : "openai";
+    const textModel = "claude"; // ทั้งระบบใช้ Claude แล้ว (10 ธ.ค. 69)
     const sysPrompt = withOverride(SYSTEM_PROMPT, await getPromptOverride("suggest_pairing"));
 
     const [{ data: copies }, { data: images }] = await Promise.all([
@@ -127,7 +90,7 @@ Deno.serve(async (req) => {
       image_concepts: (images || []).map((im) => ({ id: im.id, image_prompt: im.image_prompt })),
     };
 
-    const result = textModel === "openai" ? await suggestWithOpenAI(payload, sysPrompt) : await suggestWithClaude(payload, sysPrompt);
+    const result = await suggestWithClaude(payload, sysPrompt);
 
     // เก็บคำแนะนำไว้ตรวจสอบย้อนหลัง (ไม่ block response ถ้าบันทึกไม่สำเร็จ)
     const { data: savedRow, error: saveError } = await supabaseAdmin

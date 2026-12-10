@@ -474,7 +474,7 @@ function AdDashboardModal({ ad, ai, onClose, onNavigate }) {
         objective: data.objective,
         overall: data.overall,
         age: data.age, gender: data.gender, region: data.region, placement: data.placement, device: data.device,
-        text_model: "openai",
+        text_model: "claude",
       },
     });
     setAiBusy(false);
@@ -910,7 +910,7 @@ function CompareView({ items, onClose, aiModel }) {
     setAiError("");
     setAiResult(null);
     const payloadItems = rows.filter((r) => r.overall).map((r) => ({ headline: r.item.headline, overall: r.overall }));
-    const { data, error } = await supabase.functions.invoke("analyze-compare", { body: { items: payloadItems, text_model: aiModel || "openai" } });
+    const { data, error } = await supabase.functions.invoke("analyze-compare", { body: { items: payloadItems, text_model: "claude" } });
     setAiBusy(false);
     if (error) { setAiError(await readFunctionErrorMessage(error)); return; }
     if (!data?.ok) { setAiError(data?.error || "วิเคราะห์ไม่สำเร็จ"); return; }
@@ -1213,7 +1213,7 @@ function MetaBrowsePanel({ settings, restricted = false, allowedAccounts = [] })
   const [loadingCamp, setLoadingCamp] = useState(false);
   const [campMeta, setCampMeta] = useState(null);   // { cached, fetched_at } ของรายการแคมเปญ
   const [selected, setSelected] = useState(() => lsGet("meta.selected", [])); // campaign ids
-  const [textModel, setTextModel] = useState(settings.ai_models?.analyze_ads || "openai");
+  const [textModel, setTextModel] = useState("claude");
   // เดิมล็อกไว้ที่ "วันนี้" ทำให้ดึงรายงานมาแล้วเห็น 0 ทุกช่อง เพราะยอดของวันปัจจุบันมักยังไม่เข้า
   // ผู้ใช้อ่านแล้วเข้าใจผิดว่าแคมเปญไม่ทำงาน — เปลี่ยนเป็น 30 วันให้ตรงกับแดชบอร์ดและ Ads Manager
   const [range, setRange] = useState({ preset: "last_30d", since: "", until: "" });
@@ -1773,7 +1773,7 @@ function CampaignOverviewView({ initialResult, campaignIds, range, textModel, on
 }
 
 function AnalyzeTab({ adContent, metricsHistoryByAd, settings, onChanged, restricted = false, allowedAccounts = [] }) {
-  const [textModel, setTextModel] = useState(settings.ai_models?.analyze_ads || "openai");
+  const [textModel, setTextModel] = useState("claude");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [compareSet, setCompareSet] = useState([]); // [{ad_id, headline}]
@@ -1866,8 +1866,7 @@ function AnalyzeTab({ adContent, metricsHistoryByAd, settings, onChanged, restri
               onChange={(e) => setTextModel(e.target.value)}
               disabled={busy}
             >
-              <option value="claude">Claude (ต้องมี API key)</option>
-              <option value="openai">OpenAI (GPT-5)</option>
+              <option value="claude">Claude Opus 5.5</option>
             </select>
             <button
               onClick={handleAnalyzeNow}

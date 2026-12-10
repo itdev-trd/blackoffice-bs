@@ -12,12 +12,10 @@ import { loadChatPageRules, canSeeChatPage } from "../_shared/chat-pages.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { authorizeRequest } from "../_shared/permissions.ts";
 import { readJsonBody } from "../_shared/security.ts";
-import { getOpenAIKey } from "../_shared/openai.ts";
+import { claudeJson, claudeErrorText, ClaudeError, CLAUDE_MODEL } from "../_shared/claude.ts";
 import { cacheGet, cacheSet } from "../_shared/meta-cache.ts";
 import { contentHashOf } from "../_shared/chat-extract.ts";
 
-const FAST_MODEL = "gpt-4.1-mini";                 // งานสกัดข้อมูลใช้โมเดลเร็วพอ
-const FALLBACK_MODEL = "gpt-5";                    // เผื่อคีย์ยังไม่เปิดโมเดลเร็ว
 const EXTRACT_TTL_MS = 24 * 60 * 60 * 1000;        // ผลสแกนของบทสนทนาชุดเดิมใช้ซ้ำได้
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -112,49 +110,20 @@ Deno.serve(async (req) => {
       if (hit?.payload) return json({ ...hit.payload, cached: true });
     }
 
-    const key = await getOpenAIKey();
-    if (!key) return json({ ok: false, error: "ยังไม่ได้ตั้งค่า OpenAI API key ในหน้าตั้งค่า" }, 400);
-
-    // งานนี้คือ "คัดข้อมูลจากข้อความ" ไม่ใช่งานคิดวิเคราะห์ — ใช้โมเดลเร็ว (ไม่ใช่ reasoning model)
-    // เดิมใช้ gpt-5 ซึ่งคิดก่อนตอบทุกครั้ง จึงกิน ~10 วินาทีต่อการสแกน 1 ห้อง
-    // เปลี่ยนพารามิเตอร์ตามตระกูลโมเดลด้วย: reasoning_effort/max_completion_tokens ใช้ได้เฉพาะตระกูล gpt-5/o
-    // ส่วนรุ่นอื่นต้องใช้ max_tokens (ส่งผิดตระกูล = OpenAI ตอบ 400 ทั้งคำขอ)
-    const isReasoning = (m: string) => /^(gpt-5|o\d)/i.test(m);
-    const askOpenAI = async (m: string) => {
-      const payload: Record<string, unknown> = {
-        model: m,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: SYS },
-          { role: "user", content: `ชื่อลูกค้า: ${row.customer_name || "(ไม่ทราบ)"}\n\nบทสนทนา:\n${convo}` },
-        ],
-      };
-      if (isReasoning(m)) { payload.max_completion_tokens = 1200; payload.reasoning_effort = "low"; }
-      else { payload.max_tokens = 600; payload.temperature = 0; }
-      return await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-        body: JSON.stringify(payload),
-      });
-    };
-
-    // รับ model จาก body ได้ แต่เพียงสองตัวที่ระบบรองรับ กันการสั่งชื่อโมเดลแพง ๆ เข้ามาจากหน้าเว็บ
-    const requested = String(body?.model || "");
-    let model = requested === FALLBACK_MODEL ? FALLBACK_MODEL : FAST_MODEL;
-    let resp = await askOpenAI(model);
-    // คีย์ของบางบัญชียังไม่เปิดโมเดลเร็ว → ถอยไปตัวที่ระบบใช้อยู่เดิม ไม่ให้ผู้ใช้เจอ error เฉย ๆ
-    if (!resp.ok && model !== FALLBACK_MODEL) {
-      const t = await resp.text();
-      if (/model/i.test(t)) { model = FALLBACK_MODEL; resp = await askOpenAI(model); }
-      else return json({ ok: false, error: `OpenAI ${resp.status}: ${t.slice(0, 200)}` }, 400);
-    }
-    if (!resp.ok) {
-      const t = await resp.text();
-      return json({ ok: false, error: `OpenAI ${resp.status}: ${t.slice(0, 200)}` }, 400);
-    }
-    const data = await resp.json();
+    // คัดข้อมูลจากข้อความ ไม่ใช่งานคิดวิเคราะห์ — Claude effort ต่ำพอ (ย้ายจาก OpenAI 10 ธ.ค. 69)
+    const model = CLAUDE_MODEL;
     let out: any = {};
-    try { out = JSON.parse(data.choices?.[0]?.message?.content || "{}"); } catch { out = {}; }
+    try {
+      out = await claudeJson({
+        system: SYS,
+        user: `ชื่อลูกค้า: ${row.customer_name || "(ไม่ทราบ)"}\n\nบทสนทนา:\n${convo}`,
+        maxTokens: 4000,
+        effort: "low",
+      });
+    } catch (e) {
+      if (!(e instanceof ClaudeError && e.status === 200)) return json({ ok: false, error: claudeErrorText(e) }, 400);
+      out = {};   // อ่าน JSON ไม่ออก = ถือว่าไม่เจออะไร เหมือนเดิม
+    }
 
     // ตรวจรูปแบบฝั่งเราอีกชั้น — AI ยังหลุดรูปแบบได้ ห้ามส่งค่าที่หน้าตาไม่ใช่ไปให้แอดมินกดบันทึก
     const clean = (v: unknown) => { const s = String(v ?? "").trim(); return s && s.toLowerCase() !== "null" ? s : null; };

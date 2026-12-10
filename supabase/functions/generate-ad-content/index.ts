@@ -15,6 +15,7 @@ import { Image } from "https://deno.land/x/imagescript@1.2.17/mod.ts";
 import { authorizeRequest } from "../_shared/permissions.ts";
 import { readJsonBody } from "../_shared/security.ts";
 import { getOpenAIKey } from "../_shared/openai.ts";
+import { claudeJson } from "../_shared/claude.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -100,64 +101,7 @@ function briefPrompt(brief: Record<string, unknown>, numCopies: number, numImage
 }
 
 async function generateWithClaude(brief: Record<string, unknown>, numCopies: number, numImages: number, systemPrompt: string) {
-  const resp = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-api-key": Deno.env.get("ANTHROPIC_API_KEY")!,
-      "anthropic-version": "2023-06-01",
-    },
-    body: JSON.stringify({
-      model: "claude-sonnet-5",
-      max_tokens: 3000,
-      system: systemPrompt,
-      messages: [{ role: "user", content: briefPrompt(brief, numCopies, numImages) }],
-    }),
-  });
-
-  if (!resp.ok) {
-    const t = await resp.text();
-    throw new Error(`Claude API error: ${resp.status} ${t}`);
-  }
-
-  const data = await resp.json();
-  const rawText = data.content[0].text;
-  try {
-    return extractJson(rawText);
-  } catch {
-    throw new Error("Claude ไม่ได้ตอบเป็น JSON ที่ถูกต้อง: " + rawText.slice(0, 300));
-  }
-}
-
-async function generateWithOpenAI(brief: Record<string, unknown>, numCopies: number, numImages: number, systemPrompt: string) {
-  const resp = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${await getOpenAIKey()}`,
-    },
-    body: JSON.stringify({
-      model: "gpt-5",
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: briefPrompt(brief, numCopies, numImages) },
-      ],
-    }),
-  });
-
-  if (!resp.ok) {
-    const t = await resp.text();
-    throw new Error(`OpenAI API error: ${resp.status} ${t}`);
-  }
-
-  const data = await resp.json();
-  const rawText = data.choices?.[0]?.message?.content ?? "";
-  try {
-    return extractJson(rawText);
-  } catch {
-    throw new Error("OpenAI ไม่ได้ตอบเป็น JSON ที่ถูกต้อง: " + rawText.slice(0, 300));
-  }
+  return await claudeJson({ system: systemPrompt, user: briefPrompt(brief, numCopies, numImages), maxTokens: 32000, effort: "high" });
 }
 
 async function insertCopy(
@@ -498,7 +442,7 @@ Deno.serve(async (req) => {
     // (แต่ยังไม่สร้างรูปที่นี่ — frontend จะวนเรียก mode single_image ทีละรูปเอง)
     const numCopies = Math.max(1, Math.min(10, brief.num_copies || brief.num_variants || 4));
     const numImages = Math.max(0, Math.min(10, brief.num_images ?? numCopies));
-    const textModel = brief.text_model === "claude" ? "claude" : "openai";
+    const textModel = "claude"; // ข้อความใช้ Claude แล้ว (10 ธ.ค. 69) · รูปยังใช้ OpenAI
     const brandId = typeof brief.brand_id === "string" && brief.brand_id.trim() ? brief.brand_id.trim() : null;
 
     // คำสั่งเพิ่มเติมที่แอดมินพิมพ์เองในหน้า "สร้างคอนเทนต์" — merge (ต่อท้าย) หรือ override (แทนที่ทั้งหมด)
@@ -514,9 +458,7 @@ Deno.serve(async (req) => {
     const systemPrompt = buildSystemPrompt(brief.custom_prompt, customPromptMode) + lengthInstruction;
 
     const parsed =
-      textModel === "openai"
-        ? await generateWithOpenAI(brief, numCopies, numImages, systemPrompt)
-        : await generateWithClaude(brief, numCopies, numImages, systemPrompt);
+      await generateWithClaude(brief, numCopies, numImages, systemPrompt);
 
     const variants = (parsed.variants || []).slice(0, numCopies);
     const imagePrompts = (parsed.image_prompts || []).slice(0, numImages);

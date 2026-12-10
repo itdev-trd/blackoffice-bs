@@ -22,7 +22,7 @@ import { readJsonBody } from "../_shared/security.ts";
 import { loadChatPageRules, canSeeChatPage, isReadOnlyChatPage, READ_ONLY_ERROR, type ChatPageRules } from "../_shared/chat-pages.ts";
 import { getMetaMessagingContext } from "../_shared/meta.ts";
 import { getMetaPages } from "../_shared/meta-pages.ts";
-import { getOpenAIKey, openAIErrorText } from "../_shared/openai.ts";
+import { claudeJson, claudeErrorText, ClaudeError, CLAUDE_MODEL } from "../_shared/claude.ts";
 import { isSystemText, maskPii, groundDraft } from "../_shared/chat-qa.ts";
 import {
   OTN_TOPIC, buildOptinMessage, normalizeOtnConfig, insideResponseWindow, readyForAutoOptin, canRequestAgain,
@@ -31,8 +31,8 @@ import {
 } from "../_shared/otn.ts";
 
 const GRAPH_BASE = "https://graph.facebook.com/v22.0";
-const MODEL = "gpt-4.1-mini";
-const OPENAI_TIMEOUT_MS = 25_000;
+const MODEL = CLAUDE_MODEL;
+const AI_TIMEOUT_MS = 45_000;
 const SYSTEM_SENDER = "ระบบติดตาม (OTN)";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -66,36 +66,16 @@ const SENTIMENT_SYS = `คุณคือนักวิเคราะห์ค
  "churn_risk":"low|medium|high (โอกาสที่จะไม่กลับมาต่อ)",
  "needs_human":true/false (ลูกค้าบ่น/ไม่พอใจ/ถามเรื่องที่ต้องให้คนตอบ เช่น เงิน การคืนเงิน ปัญหาใช้งาน)}`;
 
-async function askJson(sys: string, user: string, maxTokens = 600): Promise<any> {
-  const key = await getOpenAIKey();
-  if (!key) throw new Error("ยังไม่ได้ตั้งค่า OpenAI API key ในหน้าตั้งค่า");
+// Claude (ย้ายจาก OpenAI 10 ธ.ค. 69) — SDK ลองซ้ำเองเมื่อสะดุดชั่วคราว · อ่าน JSON ไม่ออกลองใหม่อีก 1 รอบ
+async function askJson(sys: string, user: string, _maxTokens = 600): Promise<any> {
   let lastErr = "";
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt) await new Promise((r) => setTimeout(r, 1200 * attempt));
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), OPENAI_TIMEOUT_MS);
-    let resp: Response;
+  for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      resp = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-        body: JSON.stringify({
-          model: MODEL, temperature: 0.3, max_tokens: maxTokens, response_format: { type: "json_object" },
-          messages: [{ role: "system", content: sys }, { role: "user", content: user }],
-        }),
-        signal: ctl.signal,
-      });
+      return await claudeJson({ system: sys, user, maxTokens: 8000, effort: "medium", timeoutMs: AI_TIMEOUT_MS });
     } catch (e) {
-      lastErr = (e as Error)?.name === "AbortError" ? "OpenAI ตอบช้าเกินไป" : String(e);
-      continue;
-    } finally { clearTimeout(timer); }
-    if (!resp.ok) {
-      lastErr = openAIErrorText(resp.status, await resp.text());
-      if (resp.status === 429 || resp.status >= 500) continue;
-      throw new Error(lastErr);
+      lastErr = claudeErrorText(e);
+      if (!(e instanceof ClaudeError && (e.retryable || e.status === 200))) break;
     }
-    const out = await resp.json().catch(() => null);
-    try { return JSON.parse(out?.choices?.[0]?.message?.content || "{}"); } catch { lastErr = "AI ตอบกลับไม่ใช่รูปแบบที่อ่านได้"; }
   }
   throw new Error(lastErr || "AI ไม่ตอบ");
 }

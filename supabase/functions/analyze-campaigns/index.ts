@@ -9,7 +9,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getMetaTokenForNode } from "../_shared/meta.ts";
 import { getPromptOverride, withOverride } from "../_shared/ai-prompts.ts";
 import { authorizeRequest } from "../_shared/permissions.ts";
-import { getOpenAIKey } from "../_shared/openai.ts";
+import { claudeJson } from "../_shared/claude.ts";
 import { canAccessMetaNodes } from "../_shared/meta-authorization.ts";
 
 const GRAPH_VERSION = "v22.0"; // อัปจาก v19 (sunset ต้นปี 2026)
@@ -52,33 +52,8 @@ Output ONLY valid JSON:
 { "campaigns": [{ "campaign_id": "...", "result_th": "...", "recommendation_th": "...", "recommended_changes": [ ... ] }] }`;
 
 async function runClaude(payload: unknown, sys: string = AI_SYSTEM) {
-  const resp = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-api-key": Deno.env.get("ANTHROPIC_API_KEY")!, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model: "claude-sonnet-5", max_tokens: 5000, system: sys, messages: [{ role: "user", content: JSON.stringify(payload) }] }),
-  });
-  if (!resp.ok) throw new Error(`Claude API error: ${resp.status} ${await resp.text()}`);
-  const data = await resp.json();
-  return extractJson(data.content?.[0]?.text ?? "");
+  return await claudeJson({ system: sys, user: JSON.stringify(payload), maxTokens: 16000, effort: "medium" });
 }
-async function runOpenAI(payload: unknown, sys: string = AI_SYSTEM) {
-  const resp = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${await getOpenAIKey()}` },
-    body: JSON.stringify({
-      model: "gpt-5",
-      max_completion_tokens: 8000,
-      response_format: { type: "json_object" },
-      messages: [{ role: "system", content: sys }, { role: "user", content: JSON.stringify(payload) }],
-    }),
-  });
-  if (!resp.ok) throw new Error(`OpenAI API error: ${resp.status} ${await resp.text()}`);
-  const data = await resp.json();
-  const c = data.choices?.[0];
-  if (!c?.message?.content) throw new Error(`OpenAI ส่งเนื้อหาว่าง (finish_reason=${c?.finish_reason ?? "?"})`);
-  return extractJson(c.message.content);
-}
-
 async function fetchJson(url: string) {
   const resp = await fetch(url);
   const data = await resp.json();
@@ -106,7 +81,6 @@ Deno.serve(async (req) => {
         : `date_preset=${typeof date_preset === "string" ? date_preset : "last_30d"}`;
     const preset = typeof date_preset === "string" ? date_preset : "custom";
     const useAI = use_ai !== false;
-    const model = text_model === "claude" ? "claude" : "openai";
     const sysPrompt = withOverride(AI_SYSTEM, await getPromptOverride("analyze_campaigns"));
 
     const campaigns = await Promise.all(
@@ -170,7 +144,7 @@ Deno.serve(async (req) => {
             adsets: c.adsets,
           })),
         };
-        const parsed = model === "openai" ? await runOpenAI(payload, sysPrompt) : await runClaude(payload, sysPrompt);
+        const parsed = await runClaude(payload, sysPrompt);
         (parsed.campaigns || []).forEach((x: any) => {
           if (x?.campaign_id) aiByCampaign[x.campaign_id] = x;
         });

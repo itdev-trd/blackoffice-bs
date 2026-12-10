@@ -11,7 +11,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getPromptOverride, withOverride } from "../_shared/ai-prompts.ts";
 import { authorizeRequest } from "../_shared/permissions.ts";
-import { getOpenAIKey } from "../_shared/openai.ts";
+import { claudeText } from "../_shared/claude.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -37,62 +37,15 @@ async function fetchImageAsBase64(imageUrl: string) {
 
 async function analyzeWithClaude(imageUrl: string, sys: string = SYSTEM_PROMPT) {
   const { base64, contentType } = await fetchImageAsBase64(imageUrl);
-
-  const resp = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-api-key": Deno.env.get("ANTHROPIC_API_KEY")!,
-      "anthropic-version": "2023-06-01",
-    },
-    body: JSON.stringify({
-      model: "claude-sonnet-5",
-      max_tokens: 500,
-      system: sys,
-      messages: [
-        {
-          role: "user",
-          content: [
-            { type: "image", source: { type: "base64", media_type: contentType, data: base64 } },
-            { type: "text", text: "วิเคราะห์สไตล์ CI ของภาพนี้" },
-          ],
-        },
-      ],
-    }),
+  return await claudeText({
+    system: sys,
+    user: [
+      { type: "image", source: { type: "base64", media_type: contentType as "image/png", data: base64 } },
+      { type: "text", text: "วิเคราะห์สไตล์ CI ของภาพนี้" },
+    ],
+    maxTokens: 8000,
+    effort: "low",
   });
-
-  if (!resp.ok) throw new Error(`Claude API error: ${resp.status} ${await resp.text()}`);
-  const data = await resp.json();
-  return data.content?.[0]?.text?.trim() ?? "";
-}
-
-async function analyzeWithOpenAI(imageUrl: string, sys: string = SYSTEM_PROMPT) {
-  const { base64, contentType } = await fetchImageAsBase64(imageUrl);
-
-  const resp = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${await getOpenAIKey()}`,
-    },
-    body: JSON.stringify({
-      model: "gpt-5",
-      messages: [
-        { role: "system", content: sys },
-        {
-          role: "user",
-          content: [
-            { type: "text", text: "วิเคราะห์สไตล์ CI ของภาพนี้" },
-            { type: "image_url", image_url: { url: `data:${contentType};base64,${base64}` } },
-          ],
-        },
-      ],
-    }),
-  });
-
-  if (!resp.ok) throw new Error(`OpenAI API error: ${resp.status} ${await resp.text()}`);
-  const data = await resp.json();
-  return data.choices?.[0]?.message?.content?.trim() ?? "";
 }
 
 Deno.serve(async (req) => {
@@ -111,13 +64,13 @@ Deno.serve(async (req) => {
 
     const { image_url, text_model } = await req.json();
     if (!image_url) throw new Error("ต้องส่ง image_url ของภาพตัวอย่าง CI ที่อัปโหลดไว้แล้ว");
-    const model = text_model === "claude" ? "claude" : "openai";
+    
     const sysPrompt = withOverride(SYSTEM_PROMPT, await getPromptOverride("analyze_brand_ci"));
 
-    const styleDescription = model === "openai" ? await analyzeWithOpenAI(image_url, sysPrompt) : await analyzeWithClaude(image_url, sysPrompt);
-    if (!styleDescription) throw new Error(`${model === "openai" ? "OpenAI" : "Claude"} ไม่ได้ตอบข้อความสไตล์กลับมา`);
+    const styleDescription = await analyzeWithClaude(image_url, sysPrompt);
+    if (!styleDescription) throw new Error(`Claude ไม่ได้ตอบข้อความสไตล์กลับมา`);
 
-    return new Response(JSON.stringify({ ok: true, style_description: styleDescription, model_used: model }), {
+    return new Response(JSON.stringify({ ok: true, style_description: styleDescription, model_used: "claude" }), {
       headers: { ...corsHeaders, "content-type": "application/json" },
       status: 200,
     });

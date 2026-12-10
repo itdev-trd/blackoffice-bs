@@ -3,7 +3,7 @@
 // ใช้โดย function "chat-ai" (แยกจาก sync-conversations เพื่อไม่แย่งทรัพยากรกับงานซิงก์)
 
 import { stripLinks, evidenceOf, normalizePhone } from "./chat-extract.ts";
-import { getOpenAIKey } from "./openai.ts";
+import { claudeJson, claudeErrorText, ClaudeError } from "./claude.ts";
 
 // prompt ค่าเริ่มต้น (ผู้ใช้ override ได้จากหน้าตั้งค่า → cfg.ai_prompt) — ส่วนนี้คือ "เนื้อหาคำสั่ง" ที่แก้ได้
 export const AI_SYS_DEFAULT = `คุณคือผู้ช่วยวิเคราะห์บทสนทนาแชทเพจ (ฟอเร็กซ์/เทรด)
@@ -86,20 +86,16 @@ export function cleanField(v: any, kind: "phone" | "email" | "trade_id" | "user"
   const m = s.match(/[A-Za-z0-9_.]{3,30}/); return m ? m[0] : null; // user
 }
 
-async function callOpenAi(model: string, sys: string, userContent: string, maxTokens: number, tag: string): Promise<any> {
-  const key = await getOpenAIKey();
-  const resp = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-    body: JSON.stringify({ model, max_completion_tokens: maxTokens, response_format: { type: "json_object" }, messages: [{ role: "system", content: sys }, { role: "user", content: userContent }] }),
-  });
-  if (!resp.ok) throw new Error(`OpenAI${tag} ${resp.status}: ${await resp.text()}`);
-  const data = await resp.json();
-  let parsed: any = {};
-  try { parsed = JSON.parse(data.choices?.[0]?.message?.content || "{}"); } catch { parsed = {}; }
-  // โดนตัดกลางคำตอบ (JSON ไม่ครบ) → แจ้ง caller ให้แบ่ง batch เล็กลงแล้วลองใหม่ แทนที่จะเงียบหาย
-  if ((!parsed.results || !parsed.results.length) && data.choices?.[0]?.finish_reason === "length") throw new Error("AI_TRUNCATED");
-  return parsed;
+// Claude (ย้ายจาก OpenAI 10 ธ.ค. 69) — ชื่อฟังก์ชัน/พารามิเตอร์ model เดิมเก็บไว้ให้ตัวเรียกไม่ต้องแก้
+async function callOpenAi(_model: string, sys: string, userContent: string, maxTokens: number, tag: string): Promise<any> {
+  try {
+    return await claudeJson({ system: sys, user: userContent, maxTokens: Math.max(maxTokens * 4, 8000), effort: "low" });
+  } catch (e) {
+    // โดนตัดกลางคำตอบ → แจ้ง caller ให้แบ่ง batch เล็กลงแล้วลองใหม่ แทนที่จะเงียบหาย
+    if (e instanceof ClaudeError && e.message === "AI_TRUNCATED") throw new Error("AI_TRUNCATED");
+    if (e instanceof ClaudeError && e.status === 200) return {};
+    throw new Error(`Claude${tag}: ${claudeErrorText(e)}`);
+  }
 }
 
 export async function classifyBatch(items: { id: string; convo: { w: string; t: string }[] }[], model: string, sysPrompt?: string): Promise<Record<string, AiResult>> {

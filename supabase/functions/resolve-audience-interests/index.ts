@@ -20,7 +20,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getMetaToken } from "../_shared/meta.ts";
 import { getPromptOverride, withOverride } from "../_shared/ai-prompts.ts";
 import { authorizeRequest } from "../_shared/permissions.ts";
-import { getOpenAIKey } from "../_shared/openai.ts";
+import { claudeJson } from "../_shared/claude.ts";
 
 let META_TOKEN = "";
 const corsHeaders = {
@@ -58,45 +58,7 @@ function extractJson(text: string) {
 }
 
 async function getKeywordsFromClaude(audienceDesc: string, sys: string = KEYWORD_SYSTEM_PROMPT): Promise<{ keywords: string[]; reasoning: string }> {
-  const resp = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-api-key": Deno.env.get("ANTHROPIC_API_KEY")!,
-      "anthropic-version": "2023-06-01",
-    },
-    body: JSON.stringify({
-      model: "claude-sonnet-5",
-      max_tokens: 500,
-      system: sys,
-      messages: [{ role: "user", content: `Audience description (Thai):\n${audienceDesc}` }],
-    }),
-  });
-  if (!resp.ok) throw new Error(`Claude API error: ${resp.status} ${await resp.text()}`);
-  const data = await resp.json();
-  const parsed = extractJson(data.content[0].text);
-  return { keywords: parsed.keywords || [], reasoning: parsed.reasoning || "" };
-}
-
-async function getKeywordsFromOpenAI(audienceDesc: string, sys: string = KEYWORD_SYSTEM_PROMPT): Promise<{ keywords: string[]; reasoning: string }> {
-  const resp = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${await getOpenAIKey()}`,
-    },
-    body: JSON.stringify({
-      model: "gpt-5",
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: sys },
-        { role: "user", content: `Audience description (Thai):\n${audienceDesc}` },
-      ],
-    }),
-  });
-  if (!resp.ok) throw new Error(`OpenAI API error: ${resp.status} ${await resp.text()}`);
-  const data = await resp.json();
-  const parsed = extractJson(data.choices?.[0]?.message?.content ?? "");
+  const parsed = await claudeJson({ system: sys, user: `Audience description (Thai):\n${audienceDesc}`, maxTokens: 8000, effort: "low" });
   return { keywords: parsed.keywords || [], reasoning: parsed.reasoning || "" };
 }
 
@@ -143,12 +105,12 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const audienceDesc = String(body.target_audience_desc || "").trim();
     if (!audienceDesc) throw new Error("ต้องส่ง target_audience_desc มาด้วย");
-    const textModel = body.text_model === "claude" ? "claude" : "openai";
+    const textModel = "claude"; // ทั้งระบบใช้ Claude แล้ว (10 ธ.ค. 69)
     const sysPrompt = withOverride(KEYWORD_SYSTEM_PROMPT, await getPromptOverride("resolve_audience_interests"));
 
     // ขั้นที่ 1: ให้ AI แปลเป็นคำค้นภาษาอังกฤษ — AI เป็นผู้ตัดสินใจเองว่าควรใช้กี่คำ ตามความกว้าง/แคบของกลุ่มเป้าหมายที่อธิบายมา
     const { keywords, reasoning } =
-      textModel === "openai" ? await getKeywordsFromOpenAI(audienceDesc, sysPrompt) : await getKeywordsFromClaude(audienceDesc, sysPrompt);
+      await getKeywordsFromClaude(audienceDesc, sysPrompt);
     if (!keywords.length) throw new Error("AI ไม่ได้แนะนำคำค้นกลับมาเลย");
 
     // ขั้นที่ 2: ยิง Meta targetingsearch จริงทีละคำ (ขนานกันได้ เพราะเป็นแค่ GET request เบาๆ)

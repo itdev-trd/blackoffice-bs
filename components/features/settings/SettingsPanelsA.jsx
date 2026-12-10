@@ -130,7 +130,7 @@ const PREF_OPTIONS = {
 
 export function AiAssistPanel({ onApplied, initialAnalysis, initialLaunchConfig, onConfigApplied, defaultModel }) {
   const [businessDesc, setBusinessDesc] = useState(initialAnalysis?.business_desc || "");
-  const [textModel, setTextModel] = useState(defaultModel || "openai");
+  const [textModel, setTextModel] = useState("claude");
   const [prefs, setPrefs] = useState({
     campaign_style: initialAnalysis?.preferences?.campaign_style || "auto",
     creative_format: initialAnalysis?.preferences?.creative_format || "auto",
@@ -211,8 +211,7 @@ export function AiAssistPanel({ onApplied, initialAnalysis, initialLaunchConfig,
             value={textModel}
             onChange={(e) => setTextModel(e.target.value)}
           >
-            <option value="claude">Claude (ต้องมี API key)</option>
-            <option value="openai">OpenAI (GPT-5)</option>
+            <option value="claude">Claude Opus 5.5</option>
           </select>
         </div>
         {error && <div className="text-sm text-rose-600 bg-rose-50 rounded-lg px-3 py-2">{error}</div>}
@@ -340,7 +339,7 @@ export function CiStyleUploader({ assets, setAssets }) {
   const [uploading, setUploading] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState("");
-  const [textModel, setTextModel] = useState("openai");
+  const [textModel, setTextModel] = useState("claude");
 
   async function handleFileChange(e) {
     const file = e.target.files?.[0];
@@ -411,8 +410,7 @@ export function CiStyleUploader({ assets, setAssets }) {
             value={textModel}
             onChange={(e) => setTextModel(e.target.value)}
           >
-            <option value="claude">Claude (ต้องมี API key)</option>
-            <option value="openai">OpenAI (GPT-5)</option>
+            <option value="claude">Claude Opus 5.5</option>
           </select>
           <button
             type="button"
