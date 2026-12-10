@@ -1018,10 +1018,9 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
       return { ...s, transcript: keepTr, unread: data.unread, awaiting_reply: data.awaiting_reply };
     });
     if (grew) {
-      if (cur.source !== "line") {
-        const { data: tr } = await supabase.functions.invoke("messenger-reply", { body: { action: "translate", id } });
-        if (tr?.ok) setTranslations(tr.translations || {});
-      }
+      // ทุกช่องทางรวม LINE แปลข้อความใหม่ (ข้อความไทยฝั่ง server ข้ามเองไม่เสียค่า AI)
+      const { data: tr } = await supabase.functions.invoke("messenger-reply", { body: { action: "translate", id } });
+      if (tr?.ok) setTranslations(tr.translations || {});
       // มีข้อความใหม่ในแชทที่เปิดอยู่ = ถือว่าอ่านแล้ว (เราเห็นอยู่)
       markReadLocally(id);
       supabase.functions.invoke("messenger-reply", { body: { action: "mark_seen", id, was_unread: true } });
@@ -1379,9 +1378,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
             transcriptRefreshTimerRef.current = setTimeout(() => refreshOpenTranscript(row.id), 250);
           }
           if (grew) {
-            if (row.source !== "line") {
-              supabase.functions.invoke("messenger-reply", { body: { action: "translate", id: row.id } }).then(({ data: tr }) => { if (tr?.ok) setTranslations(tr.translations || {}); });
-            }
+            supabase.functions.invoke("messenger-reply", { body: { action: "translate", id: row.id } }).then(({ data: tr }) => { if (tr?.ok) setTranslations(tr.translations || {}); });
             markReadLocally(row.id);
             supabase.functions.invoke("messenger-reply", { body: { action: "mark_seen", id: row.id, was_unread: true } });
           }
@@ -1627,9 +1624,9 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
     setSelected(preloaded || { ...item, transcript: null });
     logActivity("open_chat", { id: item.id, customer_name: item.customer_name, page_id: item.page_id });
     setTranslations({}); setReply(""); setSendPreview(null); setSendMsg(""); setFailedText(""); setAdSources([]); setAdLoading(false); setSavedReplies([]); setSavedOpen(false); setPatternMode(false); setPatternPick([]); setPatternName(null); setKnowledgeOpen(false); setKnowledgeResults([]); setAiDraft(null); setReplyTo(null); setMessageMenu(null); setKnowledgeCapture(null); setKnowledgeCaptureMsg(""); setEmojiOpen(false); setInfoOpen(false); setComposeMode("reply"); setLabelMsg(null); setQuickFillState({}); setAddressDraft(null);
-    setForceLang(item.source === "line" ? "Thai" : lsGet(`ui.forceLang.${item.id}`, "auto"));   // LINE เป็นภาษาไทย ไม่ต้องแปล
-    // LINE OA ใช้ภาษาไทย ไม่ต้องเรียกตัวแปลหรือสร้างคำแปลใต้ข้อความ
-    const translationPromise = item.source === "line" ? null : supabase.functions.invoke("messenger-reply", { body: { action: "translate", id: item.id } });
+    // LINE แปลได้เหมือนช่องทางอื่น (10 ธ.ค. 69) — "อัตโนมัติ" ของ LINE ที่ยังไม่รู้ภาษา = ส่งไทย (ตัดสินฝั่ง server)
+    setForceLang(lsGet(`ui.forceLang.${item.id}`, "auto"));
+    const translationPromise = supabase.functions.invoke("messenger-reply", { body: { action: "translate", id: item.id } });
     setTranslating(!!translationPromise);
     // ต้องดึงบทสนทนาทุกช่องทาง — เดิมบล็อกนี้ถูกครอบด้วย if (translationPromise) ซึ่งเป็น null เสมอสำหรับ LINE
     // ผลคือเปิดแชท LINE แล้วไม่ยิง query เลย ต้องรอ poll รอบถัดไป (ทุก 10 วิ) ถึงจะเห็นข้อความ
@@ -1769,7 +1766,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
     try {
       const { data, error } = await supabase.functions.invoke("messenger-reply", { body: {
         action: "preview", id: selected.id, text_th: reply.trim(),
-        force_lang: selected.source !== "line" && forceLang !== "auto" ? forceLang : undefined,
+        force_lang: forceLang !== "auto" ? forceLang : undefined,
       } });
       if (error) { setSendMsg("สร้างตัวอย่างไม่สำเร็จ: " + (await readFunctionErrorMessage(error))); return; }
       if (!data?.ok) { setSendMsg("สร้างตัวอย่างไม่สำเร็จ: " + (data?.error || "")); return; }
@@ -1873,7 +1870,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
           reply_to_text: approved.replyTo?.text || null, reply_to_mid: approved.replyTo?.mid || null,
           reply_to_img: approved.replyTo?.img || null, reply_to_at: approved.replyTo?.at || null,
           reply_to_quote_token: approved.replyTo?.quoteToken || null,
-          force_lang: selected.source !== "line" && forceLang !== "auto" ? forceLang : undefined,
+          force_lang: forceLang !== "auto" ? forceLang : undefined,
           comment_reply_mode: isCommentChat(selected) ? "public" : undefined,
         } });
         if (error) { rollbackOptimistic(); setFailedText(approved.text || sourceText); setSendMsg("ส่งไม่สำเร็จ: " + (await readFunctionErrorMessage(error))); return; }
@@ -1972,7 +1969,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
         const body = st.kind === "img"
           ? { action: "send_attachment", id: chat.id, url: st.url, type: "image", filename: "saved-image", by: myEmail }
           : { action: "send", id: chat.id, text_th: st.text, by: myEmail,
-              force_lang: chat.source !== "line" && forceLang !== "auto" ? forceLang : undefined,
+              force_lang: forceLang !== "auto" ? forceLang : undefined,
               comment_reply_mode: comment ? "public" : undefined };
         const { data, error } = await supabase.functions.invoke("messenger-reply", { body });
         if (error || !data?.ok) {
@@ -2823,7 +2820,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   const hashText = (s) => { let h = 5381; const str = String(s || ""); for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0; return (h >>> 0).toString(16); };
   const thOf = (m) => translations[hashText(String(m?.t || ""))];   // คำแปลของ "ข้อความนี้" (จับด้วย hash)
   // ควรโชว์บรรทัดคำแปลใต้ข้อความนี้ไหม
-  const showTh = (m) => selected?.source !== "line" && (!!thOf(m) || (translating && !isThaiText(m.t)));
+  const showTh = (m) => !!thOf(m) || (translating && !isThaiText(m.t));
   const srcLabel = (r) => (r?.source === "line" ? "LINE OA" : r?.source === "instagram" ? "Instagram" : r?.entry_ad_id ? `#${r.entry_ad_id}` : r?.source === "ad" ? "โฆษณา (ไม่ทราบ id)" : r?.source === "organic" ? "ออร์แกนิก" : "ไม่ทราบ");
 
   const activeIds = pageSel.mode === "single" ? (pageSel.single ? [pageSel.single] : []) : pageSel.multi;
@@ -3602,7 +3599,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                   </div>
                 )}
                 {activeCompose === "reply" && !selectedReadOnly && (<>
-                {selected.source !== "line" && (
+                {(
                   <div className="chat-compose-guide flex items-center gap-2 mb-2 flex-wrap rounded-xl px-3 py-2">
                     <div className="text-[11px] font-medium">✦ พิมพ์ไทย — ระบบแปลแล้วส่ง <span className="opacity-60">(Ctrl/⌘+Enter = ส่ง)</span></div>
                     <label className="chat-language-control text-[11px] flex items-center gap-1.5 ml-auto rounded-lg px-2 py-1">

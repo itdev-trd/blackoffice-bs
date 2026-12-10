@@ -503,9 +503,10 @@ Deno.serve(async (req) => {
         replyText = stripLegacyMediaReplyPrefix(approvedText);
         if (!replyText) throw new Error("ยังไม่มีข้อความจะส่ง");
         lang = body?.approved_lang ? String(body.approved_lang) : (targetLang || "Thai");
-      } else if (row.source === "line" || targetLang === "Thai" || (!targetLang && isMostlyThai(lastUserText))) {
-        // LINE OA ลูกค้าเกือบทั้งหมดเป็นคนไทย ไม่ต้องแปล — ห้ามใช้ heuristic ตรวจสัดส่วนอักษรของข้อความล่าสุด
-        // เพราะข้อความลูกค้าที่มีเลข/อีเมล/คำอังกฤษปนจะหลุด isMostlyThai แล้วโดนแปลเป็นภาษาอื่นทั้งที่เป็นแชทไทย
+      } else if (targetLang === "Thai" || (!targetLang && (row.source === "line" || isMostlyThai(lastUserText)))) {
+        // LINE OA แปลได้เหมือนช่องทางอื่นแล้ว (10 ธ.ค. 69) — แปลเมื่อแอดมินเลือกภาษาเอง หรือหัวแชทตรวจได้ว่าไม่ใช่ไทย
+        // แต่ LINE ที่ยังไม่รู้ภาษา (ไม่มี cust_lang) = ส่งไทยเสมอ ห้ามเดาจากสัดส่วนอักษรของข้อความล่าสุด
+        // เพราะลูกค้า LINE เกือบทั้งหมดเป็นคนไทย ข้อความที่มีเลข/อีเมล/คำอังกฤษปนจะหลุด isMostlyThai แล้วโดนแปลผิด
         // ภาษาที่บันทึกไว้เป็นไทย (หรือยังไม่มีค่าและข้อความล่าสุดเป็นไทย) → ส่งไทยตรง ๆ
         replyText = textTh; lang = "Thai";
       } else {
