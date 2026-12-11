@@ -22,7 +22,7 @@ import { readJsonBody } from "../_shared/security.ts";
 import { loadChatPageRules, canSeeChatPage, isReadOnlyChatPage, READ_ONLY_ERROR, type ChatPageRules } from "../_shared/chat-pages.ts";
 import { getMetaMessagingContext } from "../_shared/meta.ts";
 import { getMetaPages } from "../_shared/meta-pages.ts";
-import { claudeJson, claudeErrorText, ClaudeError, CLAUDE_MODEL } from "../_shared/claude.ts";
+import { claudeJson, claudeErrorText, ClaudeError, CLAUDE_OTN_MODEL } from "../_shared/claude.ts";
 import { isSystemText, maskPii, groundDraft } from "../_shared/chat-qa.ts";
 import {
   OTN_TOPIC, buildOptinMessage, normalizeOtnConfig, insideResponseWindow, readyForAutoOptin, canRequestAgain,
@@ -31,7 +31,7 @@ import {
 } from "../_shared/otn.ts";
 
 const GRAPH_BASE = "https://graph.facebook.com/v22.0";
-const MODEL = CLAUDE_MODEL;
+const MODEL = CLAUDE_OTN_MODEL;
 const AI_TIMEOUT_MS = 45_000;
 const SYSTEM_SENDER = "ระบบติดตาม (OTN)";
 const corsHeaders = {
@@ -71,7 +71,7 @@ async function askJson(sys: string, user: string, _maxTokens = 600): Promise<any
   let lastErr = "";
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      return await claudeJson({ system: sys, user, maxTokens: 8000, effort: "medium", timeoutMs: AI_TIMEOUT_MS });
+      return await claudeJson({ system: sys, user, model: MODEL, maxTokens: 8000, effort: "medium", timeoutMs: AI_TIMEOUT_MS });
     } catch (e) {
       lastErr = claudeErrorText(e);
       if (!(e instanceof ClaudeError && (e.retryable || e.status === 200))) break;
