@@ -48,7 +48,12 @@ export class ClaudeError extends Error {
 function toClaudeError(e: unknown): ClaudeError {
   if (e instanceof ClaudeError) return e;
   if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
-    return new ClaudeError("คีย์ Claude (Anthropic) ใช้ไม่ได้ — ตั้งใหม่ที่ secret ANTHROPIC_API_KEY ของ Supabase", e.status, false);
+    // 12 ธ.ค. 69 คีย์หมดอายุ (ตั้งวันหมดอายุไว้ใน Console) แต่ข้อความเดิมไม่บอกสาเหตุ เลยต้องไล่หานาน
+    // → แนบเหตุผลจาก Anthropic มาด้วย และชี้ให้ไปดูสถานะคีย์ใน Console ก่อน
+    // deno-lint-ignore no-explicit-any
+    const why = String((e as any)?.error?.error?.message || "").slice(0, 120);
+    const head = /expire/i.test(why) ? "คีย์ Claude (Anthropic) หมดอายุแล้ว" : `คีย์ Claude (Anthropic) ใช้ไม่ได้ (${e.status}${why ? `: ${why}` : ""})`;
+    return new ClaudeError(`${head} — ดูสถานะคีย์ที่ platform.claude.com/keys (Expired/ถูกปิด?) แล้วใส่คีย์ใหม่ที่ secret ANTHROPIC_API_KEY ของ Supabase`, e.status, false);
   }
   if (e instanceof Anthropic.RateLimitError) return new ClaudeError("Claude ถูกเรียกถี่เกินไป ลองใหม่อีกครั้งในไม่กี่วินาที", 429, true);
   if (e instanceof Anthropic.BadRequestError) {
