@@ -23,9 +23,36 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-async function fetchJson(url: string, init?: RequestInit) {
-  const r = await fetch(url, { ...init, signal: init?.signal || AbortSignal.timeout(12_000) });
+async function fetchJson(url: string, init?: RequestInit, timeoutMs = 12_000) {
+  const r = await fetch(url, { ...init, signal: init?.signal || AbortSignal.timeout(timeoutMs) });
   return await r.json().catch(() => ({}));
+}
+
+// คำขอที่ "ส่งของถึงลูกค้า" (ข้อความ/รูป/ตอบคอมเมนต์) — เดิมใช้เพดาน 12 วิเท่ากับคำขออ่านข้อมูล
+// แต่ Meta ตอบการส่งช้ากว่านั้นได้ (โดยเฉพาะรูป) แอดมินเห็น "Signal timed out." (14 ธ.ค. 69) ทั้งที่ Meta อาจส่งไปแล้ว
+// ถ้ากดส่งซ้ำลูกค้าจะได้สองรอบ → ให้เวลา 30 วิ และถ้ายังหมดเวลา บอกตรง ๆ ว่าอาจส่งไปแล้ว
+// ห้ามลองยิงซ้ำเองหลังหมดเวลา — ไม่รู้ว่ารอบแรกถึงลูกค้าหรือยัง
+const SEND_TIMEOUT_MS = 30_000;
+const SLOW_SEND_HINT = "Meta ตอบช้าเกิน 30 วินาที — ข้อความ/รูปนี้อาจถึงลูกค้าแล้ว รอประมาณ 1 นาทีให้แชทซิงก์ แล้วเช็คในห้องแชทก่อนกดส่งซ้ำ";
+const SLOW_LINE_HINT = "LINE ตอบช้าเกิน 30 วินาที — ข้อความ/รูปนี้อาจถึงลูกค้าแล้ว เช็คใน LINE OA Manager ก่อนกดส่งซ้ำ";
+async function linePush(accessToken: string, to: string, messages: unknown[]) {
+  try {
+    return await lineApi("/v2/bot/message/push", accessToken, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ to, messages }), signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+    });
+  } catch (e) {
+    if ((e as Error)?.name === "TimeoutError") throw new Error(SLOW_LINE_HINT);
+    throw e;
+  }
+}
+async function postSend(url: string, body: unknown) {
+  try {
+    return await fetchJson(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, SEND_TIMEOUT_MS);
+  } catch (e) {
+    if ((e as Error)?.name === "TimeoutError") throw new Error(SLOW_SEND_HINT);
+    throw e;
+  }
 }
 
 // แอป Meta ที่ยังไม่ผ่าน App Review (Standard Access ของ pages_messaging) ส่งข้อความได้เฉพาะบัญชี
@@ -57,7 +84,7 @@ const isOutsideWindow = (...errs: any[]) => errs.some((e) =>
 // message = object ของ Send API (เช่น { text } หรือ { attachment })
 async function sendMessage(pageId: string, pageTok: string, psid: string, message: any, version: string, preferHumanAgent = false, extra: Record<string, unknown> = {}) {
   const url = `https://graph.facebook.com/${version}/${pageId}/messages?access_token=${pageTok}`;
-  const post = (body: any) => fetchJson(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const post = (body: any) => postSend(url, body);
   // รู้อยู่แล้วว่าเกิน 24 ชม. → ส่ง HUMAN_AGENT ตรง ไม่เสียเวลายิง RESPONSE ที่ Meta ต้องปฏิเสธก่อน
   let res = preferHumanAgent
     ? await post({ recipient: { id: psid }, messaging_type: "MESSAGE_TAG", tag: "HUMAN_AGENT", message, ...extra })
@@ -97,10 +124,8 @@ async function sendMessage(pageId: string, pageTok: string, psid: string, messag
 // Facebook Login flow ใช้ Page access token และส่งผ่าน /{PAGE_ID}/messages;
 // recipient เป็น IGSID แล้ว Meta จะ route ไปยัง Instagram ที่เชื่อมกับเพจเอง
 async function sendInstagramMessage(pageId: string, pageTok: string, igsid: string, message: any, extra: Record<string, unknown> = {}) {
-  const res = await fetchJson(`${GRAPH_BASE}/${pageId}/messages?access_token=${pageTok}`, {
-    method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ recipient: { id: igsid }, messaging_type: "RESPONSE", message, ...extra }),
-  });
+  const res = await postSend(`${GRAPH_BASE}/${pageId}/messages?access_token=${pageTok}`,
+    { recipient: { id: igsid }, messaging_type: "RESPONSE", message, ...extra });
   if (res?.error) {
     if (isAppReviewBlock(res.error)) throw new Error(APP_REVIEW_HINT);
     throw new Error(res.error.error_user_msg || res.error.message || "ส่ง Instagram DM ไม่สำเร็จ");
@@ -522,10 +547,7 @@ Deno.serve(async (req) => {
       if (row.source === "line") {
         const cfg = await getLineConfig();
         if (!cfg.accessToken) throw new Error("ยังไม่ได้ตั้งค่า LINE Channel access token");
-        send = await lineApi("/v2/bot/message/push", cfg.accessToken, {
-          method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ to: row.psid, messages: [{ type: "text", text: outText, ...(replyToQuoteToken ? { quoteToken: replyToQuoteToken } : {}) }] }),
-        });
+        send = await linePush(cfg.accessToken, row.psid, [{ type: "text", text: outText, ...(replyToQuoteToken ? { quoteToken: replyToQuoteToken } : {}) }]);
         send = { ...send, message_id: send?.sentMessages?.[0]?.id || null, quote_token: send?.sentMessages?.[0]?.quoteToken || null, _delivery_mode: "line_push" };
       } else {
         // ช่องทาง Meta เท่านั้นจึงต้องดึง Page access token
@@ -543,10 +565,7 @@ Deno.serve(async (req) => {
         if (isInstagramComment && commentReplyMode === "public") {
         // Instagram comment moderation uses /{ig-comment-id}/replies.
         const commentId = id.replace(/^igc_/, "");
-        const cr = await fetchJson(`${GRAPH_BASE}/${commentId}/replies?access_token=${pageTok}`, {
-          method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ message: outText }),
-        });
+        const cr = await postSend(`${GRAPH_BASE}/${commentId}/replies?access_token=${pageTok}`, { message: outText });
         if (cr?.error) throw new Error(cr.error.error_user_msg || cr.error.message || "ตอบใต้คอมเมนต์ Instagram ไม่สำเร็จ (ตรวจสิทธิ์ instagram_manage_comments)");
         send = { message_id: cr?.id || null };
       } else if (isComment && commentReplyMode === "public") {
@@ -554,23 +573,17 @@ Deno.serve(async (req) => {
         // แท็ก @[user_id] นำหน้าเพื่อให้ขึ้นชื่อผู้คอมเมนต์เป็น mention สีน้ำเงิน เหมือนตอบผ่านเพจเองโดยตรง
         const commentId = id.replace(/^fbc_/, "");
         const tagged = row.comment_from_id ? `@[${row.comment_from_id}] ${outText}` : outText;
-        const cr = await fetchJson(`${GRAPH_BASE}/${commentId}/comments?access_token=${pageTok}`, {
-          method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ message: tagged }),
-        });
+        const cr = await postSend(`${GRAPH_BASE}/${commentId}/comments?access_token=${pageTok}`, { message: tagged });
         if (cr?.error) throw new Error(cr.error.error_user_msg || cr.error.message || "ตอบใต้คอมเมนต์ไม่สำเร็จ (ตรวจสิทธิ์ pages_manage_engagement)");
         send = { message_id: cr?.id || null };
       } else if (!row.psid && isComment) {
         // Facebook Page Private Reply ต้องส่งผ่าน Send API โดยใช้ recipient.comment_id
         // (endpoint /{comment-id}/private_replies ใช้ไม่ได้กับ Facebook Page comment รูปแบบนี้)
         const commentId = id.replace(/^fbc_/, "");
-        const pr = await fetchJson(`${GRAPH_BASE}/${row.page_id}/messages?access_token=${pageTok}`, {
-          method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            recipient: { comment_id: commentId },
-            messaging_type: "RESPONSE",
-            message: { text: outText },
-          }),
+        const pr = await postSend(`${GRAPH_BASE}/${row.page_id}/messages?access_token=${pageTok}`, {
+          recipient: { comment_id: commentId },
+          messaging_type: "RESPONSE",
+          message: { text: outText },
         });
         if (pr?.error) throw new Error(pr.error.error_user_msg || pr.error.message || "ส่งข้อความส่วนตัว (private reply) ไม่สำเร็จ — คอมเมนต์อาจเก่าเกินกรอบเวลา หรือเคยตอบไปแล้ว");
         send = { message_id: pr?.id || pr?.message_id || null };
@@ -736,7 +749,7 @@ Deno.serve(async (req) => {
           : type === "video"
             ? { type: "video", originalContentUrl: url, previewImageUrl: url }
             : { type: "audio", originalContentUrl: url, duration: Number(body?.duration || 1000) };
-        send = await lineApi("/v2/bot/message/push", cfg.accessToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ to: row.psid, messages: [lineMessage] }) });
+        send = await linePush(cfg.accessToken, row.psid, [lineMessage]);
         send = { ...send, message_id: send?.sentMessages?.[0]?.id || null };
       } else {
         const meta = await getMetaMessagingContext();
@@ -757,8 +770,11 @@ Deno.serve(async (req) => {
           const upload = async () => {
             try { return await uploadMetaAttachment({ pageId: row.page_id, pageTok, url, type, filename, graphBase: GRAPH_BASE }); }
             catch (e1) {
-              // โหลดไม่ครบมักเป็นชั่วคราว — ลองโหลดใหม่อีกรอบก่อน
-              console.warn("[attachment upload retry]", String((e1 as Error)?.message || e1));
+              const m1 = String((e1 as Error)?.message || e1);
+              // ลองซ้ำเฉพาะ "โหลดไม่ครบ" (มักเป็นชั่วคราวและเร็ว) — หมดเวลา/Meta ปฏิเสธ ลองซ้ำก็รอนานเท่าเดิมอีกรอบ
+              // (เดิมลองซ้ำทุกกรณี รอได้ถึง ~3 นาทีจนเกินเวลาของ function → ขึ้น "Signal timed out.")
+              if (!/ไม่ครบ|ไม่สมบูรณ์/.test(m1)) throw e1;
+              console.warn("[attachment upload retry]", m1);
               return await uploadMetaAttachment({ pageId: row.page_id, pageTok, url, type, filename, graphBase: GRAPH_BASE });
             }
           };
@@ -775,7 +791,8 @@ Deno.serve(async (req) => {
           try {
             send = await sendMessage(row.page_id, pageTok, row.psid, up ? idAttachment(up.attachment_id) : urlAttachment, GRAPH_VERSION);
           } catch (e) {
-            if (!up?.cached) throw e;
+            // หมดเวลา = ไม่รู้ว่าถึงลูกค้าหรือยัง ห้ามส่งซ้ำ · ลองใหม่เฉพาะ attachment_id ที่จำไว้ถูก Meta ปฏิเสธ
+            if (!up?.cached || String((e as Error)?.message) === SLOW_SEND_HINT) throw e;
             // attachment_id ที่จำไว้อาจใช้ไม่ได้แล้ว — ลืมแล้วอัปใหม่หนึ่งรอบ
             forgetAttachment(row.page_id, url);
             up = await upload();

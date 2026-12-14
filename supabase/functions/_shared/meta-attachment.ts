@@ -42,7 +42,8 @@ export async function uploadMetaAttachment(o: UploadOpts): Promise<{ attachment_
   const hit = cache.get(key);
   if (hit) return { attachment_id: hit, cached: true, bytes: 0 };
 
-  const r = await f(o.url, { signal: AbortSignal.timeout(25_000) });
+  // เพดานเวลารวมต้องเหลือพอให้ส่งข้อความต่อได้ (ส่ง 30 วิ) — รวมแล้วไม่เกิน ~75 วิ
+  const r = await f(o.url, { signal: AbortSignal.timeout(15_000) });
   if (!r.ok) throw new Error(`โหลดไฟล์ต้นทางไม่ได้ (${r.status})`);
   const bytes = new Uint8Array(await r.arrayBuffer());
   const declared = Number(r.headers.get("content-length") || 0);
@@ -56,7 +57,7 @@ export async function uploadMetaAttachment(o: UploadOpts): Promise<{ attachment_
   const name = o.filename || String(o.url.split("?")[0].split("/").pop() || "file");
   form.append("filedata", new Blob([bytes], { type: contentType }), name);
   const up = await f(`${o.graphBase}/${o.pageId}/message_attachments?access_token=${encodeURIComponent(o.pageTok)}`, {
-    method: "POST", body: form, signal: AbortSignal.timeout(60_000),
+    method: "POST", body: form, signal: AbortSignal.timeout(30_000),
   });
   const j = await up.json().catch(() => ({}));
   if (!up.ok || !j?.attachment_id) throw new Error(`อัปโหลดขึ้น Meta ไม่สำเร็จ: ${j?.error?.message || up.status}`);
