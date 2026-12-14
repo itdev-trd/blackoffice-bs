@@ -634,3 +634,20 @@ html.dark .ai-suggest-warn { background: rgb(163 66 23 / .25); color: #FDBA8C; }
   .ai-suggest-row { padding: 14px 16px; border-radius: 22px; }
   .ai-suggest-text { font-size: 15.5px; }
 }
+
+/* ---------- วิดีโอในแชท: ภาพตัวอย่าง + ปุ่มเล่น กดแล้วเล่นเต็มจอ ---------- */
+.chat-video-thumb {
+  position: relative; display: block; width: 220px; max-width: 100%; aspect-ratio: 4 / 5; max-height: 280px;
+  overflow: hidden; border-radius: 18px; background: #111; cursor: pointer;
+}
+.chat-video-thumb video { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.chat-video-play {
+  position: absolute; inset: 0; margin: auto; width: 52px; height: 52px; border-radius: 999px;
+  display: grid; place-items: center; padding-left: 3px; color: #fff;
+  background: rgb(0 0 0 / .45); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  transition: transform .3s var(--ui-spring), background-color .15s ease;
+}
+.chat-video-thumb:hover .chat-video-play { background: rgb(0 0 0 / .6); }
+.chat-video-thumb:active .chat-video-play { transform: scale(.9); }
+.chat-video-thumb:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.chat-video-fallback { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; gap: 6px; padding-bottom: 18px; color: rgb(255 255 255 / .75); font-size: 13px; font-weight: 600; }

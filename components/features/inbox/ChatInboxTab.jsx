@@ -4,6 +4,8 @@ import React, { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import {
   CheckCircle2,
+  Play,
+  Film,
   RefreshCw,
   CornerDownRight,
   Info,
@@ -67,6 +69,40 @@ const INBOX_LINE_OA_ENABLED = true; // เปิดใช้งาน LINE OA �
 // ทุกคนที่มีสิทธิ์แท็บตอบแชทเห็นแชท LINE ได้เท่ากัน (RLS ฝั่งฐานข้อมูลคุมไว้ตรงกัน)
 const isLinePage = (id) => String(id || "").startsWith("line:");
 // ตัดข้อความรอบคำค้นและเน้นคำที่พบ เหมือนผลค้นหาข้อความของ LINE
+// วิดีโอในแชท — ระบบเก็บ URL วิดีโอไว้ในช่อง img เหมือนรูป (ป้าย "[วิดีโอ]" / LINE ใส่ media_kind) เดิมเลยโชว์เป็นรูปเสีย
+const VIDEO_EXT = /\.(mp4|mov|m4v|webm|3gp)(\?|#|$)/i;
+const isVideoMsg = (m) => !!m?.img && (m.media_kind === "video" || m.t === "[วิดีโอ]" || String(m.media_mime || "").startsWith("video/") || VIDEO_EXT.test(m.img));
+// เฟรมแรกเป็นภาพตัวอย่าง (#t=0.1 ให้ Safari มือถือวาดเฟรม) · ลิงก์ Meta หมดอายุ = กล่อง "วิดีโอ" แทนรูปแตก
+function ChatVideoThumb({ url, onOpen }) {
+  const [failed, setFailed] = useState(false);
+  const src = /^https?:/i.test(url) && !url.includes("#") ? `${url}#t=0.1` : url;
+  return (
+    <button type="button" onClick={onOpen} className="chat-video-thumb" aria-label="เล่นวิดีโอ">
+      {failed
+        ? <span className="chat-video-fallback"><Film size={22} aria-hidden="true" /> วิดีโอ</span>
+        : <video src={src} preload="metadata" muted playsInline tabIndex={-1} onError={() => setFailed(true)} />}
+      <span className="chat-video-play" aria-hidden="true"><Play size={22} fill="currentColor" /></span>
+    </button>
+  );
+}
+
+function LightboxVideo({ url }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return (
+    <div onClick={(e) => e.stopPropagation()} className="rounded-2xl bg-night-surface px-6 py-5 text-center text-sm text-night-ink max-w-xs">
+      <Film size={28} className="mx-auto mb-2 text-night-ink-3" />
+      เล่นวิดีโอนี้ในเว็บไม่ได้ — ลิงก์จาก Meta อาจหมดอายุแล้ว หรือไฟล์เป็นแบบที่เบราว์เซอร์ไม่รองรับ
+      <a href={url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1 font-semibold text-night-accent">
+        <ExternalLink size={14} /> ลองเปิดในแท็บใหม่
+      </a>
+    </div>
+  );
+  return (
+    <video src={url} controls autoPlay playsInline onClick={(e) => e.stopPropagation()} onError={() => setFailed(true)}
+      className="max-w-full max-h-[85vh] rounded-lg shadow-2xl bg-black" />
+  );
+}
+
 function HighlightSnippet({ text, term }) {
   const value = String(text || "").replace(/\s+/g, " ");
   const index = term ? value.toLocaleLowerCase().indexOf(term.toLocaleLowerCase()) : -1;
@@ -170,7 +206,9 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   const [knowledgeLoading, setKnowledgeLoading] = useState(false);
   const [knowledgeErr, setKnowledgeErr] = useState("");
   const [messageMenu, setMessageMenu] = useState(null); // { index, text, img, mid, at, quoteToken, side } เมนูเมื่อคลิกข้อความลูกค้าหรือแอดมิน
-  const [lightbox, setLightbox] = useState(null);       // URL รูปที่กดดูแบบขยายเต็มจอ (คลิกรูปในแชท)
+  const [lightbox, setLightbox] = useState(null);       // URL รูปที่กดดูแบบขยายเต็มจอ (คลิกรูปในแชท) · วิดีโอ = { url, video: true }
+  const lightboxUrl = typeof lightbox === "string" ? lightbox : lightbox?.url;
+  const lightboxVideo = !!lightbox?.video;
   const [knowledgeCapture, setKnowledgeCapture] = useState(null); // { step, question, answer, answerIndex }
   const [knowledgeCaptureSaving, setKnowledgeCaptureSaving] = useState(false);
   const [knowledgeCaptureMsg, setKnowledgeCaptureMsg] = useState("");
@@ -3013,14 +3051,16 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
             <X size={26} />
           </button>
           {/* คลิกที่รูปไม่ปิด (กันปิดตอนจะคลิกขวา Save) — คลิกพื้นดำรอบ ๆ ถึงจะปิด */}
-          <img
-            src={lightbox}
-            alt="รูปขยาย"
-            onClick={(e) => e.stopPropagation()}
-            className="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl"
-          />
+          {lightboxVideo
+            ? <LightboxVideo url={lightboxUrl} />
+            : <img
+                src={lightboxUrl}
+                alt="รูปขยาย"
+                onClick={(e) => e.stopPropagation()}
+                className="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl"
+              />}
           <a
-            href={lightbox}
+            href={lightboxUrl}
             download
             target="_blank"
             rel="noopener noreferrer"
@@ -3028,7 +3068,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
             style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 20px)" }}
             className="fixed left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-night-surface text-night-ink text-sm font-medium shadow-lg hover:bg-night-surface2 z-20"
           >
-            ⬇︎ บันทึกรูป
+            ⬇︎ {lightboxVideo ? "บันทึกวิดีโอ" : "บันทึกรูป"}
           </a>
         </div>
       )}
@@ -3577,7 +3617,9 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                             </span>
                           </button>
                         )}
-                        {m.img
+                        {m.img && isVideoMsg(m)
+                          ? <ChatVideoThumb url={m.img} onOpen={() => setLightbox({ url: m.img, video: true })} />
+                          : m.img
                           ? <button type="button" onClick={() => setLightbox(m.img)} className="block rounded-2xl focus:outline-none focus:ring-2 focus:ring-amber-300 cursor-zoom-in" aria-label="ดูรูปขยาย">
                               {(m.sticker || m.t === "[สติกเกอร์]")
                                 ? <img src={m.img} alt="สติกเกอร์" className="w-40 max-w-full object-contain" />
@@ -3640,7 +3682,9 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                         </div>
                       )}
                       <div className={`relative max-w-[80%] ${isHl(m) ? "ring-2 ring-amber-400 rounded-2xl" : ""}`}>
-                        {m.img
+                        {m.img && isVideoMsg(m)
+                          ? <ChatVideoThumb url={m.img} onOpen={() => setLightbox({ url: m.img, video: true })} />
+                          : m.img
                           ? <button type="button" onClick={() => setLightbox(m.img)} className="block rounded-2xl focus:outline-none focus:ring-2 focus:ring-brand-500 cursor-zoom-in" aria-label="ดูรูปขยาย">
                               {(m.sticker || m.t === "[สติกเกอร์]")
                                 ? <img src={m.img} alt="สติกเกอร์" className="w-40 max-w-full object-contain" />
@@ -3996,7 +4040,9 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                 {replyTo && (
                   <div className="flex items-start justify-between gap-2 bg-night-surface2 rounded-lg px-3 py-2 mb-1 text-xs">
                     <div className="min-w-0 flex items-start gap-2">
-                      {replyTo.img && <img src={replyTo.img} alt="รูปที่อ้างอิง" className="h-10 w-10 shrink-0 rounded-md object-cover" />}
+                      {replyTo.img && (isVideoMsg(replyTo)
+                        ? <video src={replyTo.img} preload="metadata" muted playsInline className="h-10 w-10 shrink-0 rounded-md object-cover bg-black" />
+                        : <img src={replyTo.img} alt="รูปที่อ้างอิง" className="h-10 w-10 shrink-0 rounded-md object-cover" />)}
                       <span className="text-night-ink-2 whitespace-pre-wrap break-words line-clamp-3">↩︎ ตอบกลับ: {String(replyTo.text)}</span>
                     </div>
                     <button onClick={() => setReplyTo(null)} className="text-night-ink-3 hover:text-night-ink shrink-0"><X size={14} /></button>
@@ -4148,7 +4194,9 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                       <div className="rounded-xl border border-night-accent/40 bg-night-accent/15/80 px-3 py-2.5">
                         <div className="mb-1 text-xs font-semibold text-night-accent-light">↩︎ ข้อความที่ตอบกลับ</div>
                         <div className="flex items-start gap-2">
-                          {sendPreview.replyTo.img && <img src={sendPreview.replyTo.img} alt="รูปที่ตอบกลับ" className="h-16 w-16 shrink-0 rounded-lg object-cover" />}
+                          {sendPreview.replyTo.img && (isVideoMsg(sendPreview.replyTo)
+                            ? <video src={sendPreview.replyTo.img} preload="metadata" muted playsInline className="h-16 w-16 shrink-0 rounded-lg object-cover bg-black" />
+                            : <img src={sendPreview.replyTo.img} alt="รูปที่ตอบกลับ" className="h-16 w-16 shrink-0 rounded-lg object-cover" />)}
                           <div className="max-h-48 min-w-0 flex-1 overflow-y-auto whitespace-pre-wrap break-words text-xs leading-relaxed text-night-ink">{sendPreview.replyTo.text}</div>
                         </div>
                       </div>
