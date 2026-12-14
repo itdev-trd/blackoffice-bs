@@ -308,6 +308,53 @@ Deno.serve(async (req) => {
       return json({ ok: true, period: periodArg, cells: out, staff, range: { start: new Date(startMs).toISOString(), end: new Date(endMs).toISOString() } });
     }
 
+    // หลักฐาน "ตอบช้า" ของคนหนึ่ง (owner) — รอบตอบแชทเรียงจากรอช้าที่สุด ให้กดเปิดแชทตรวจได้ว่าช้าจริงไหม
+    //   scope: period "YYYY-MM" หรือ "all" · กรองเพิ่มด้วย date (YYYY-MM-DD) หรือ month (YYYY-MM ตอนดูทั้งหมด) ได้
+    //   ช่วงวัน/เดือนนับตาม occurred_at เวลาไทย ตรงกับกราฟในหน้าวิเคราะห์
+    if (action === "slow_replies") {
+      const deny = ownerOnly(); if (deny) return deny;
+      const staff = String(body?.staff || "").toLowerCase().trim();
+      if (!staff) return json({ ok: false, error: "ต้องระบุพนักงาน" }, 400);
+      const allTime = body?.period === "all";
+      const date = DATE_RE.test(String(body?.date || "")) ? String(body.date) : null;
+      const month = PERIOD_RE.test(String(body?.month || "")) ? String(body.month) : null;
+      const TZ = 7 * 3600e3;
+      let from: number | null = null, to: number | null = null;
+      if (date) { const [y, m, d] = date.split("-").map(Number); from = Date.UTC(y, m - 1, d) - TZ; to = from + 86400e3; }
+      else if (month) { const r = periodRange(month); from = r.startMs; to = r.endMs; }
+      const rows = await fetchAll((a, b) => {
+        let q = admin.from("point_events")
+          .select("id, kind, points, occurred_at, conversation_id, page_id, evidence")
+          .eq("staff_email", staff).in("kind", ["reply_office", "reply_offhours"]).order("id").range(a, b);
+        if (!allTime) q = q.eq("period", periodArg);
+        if (from !== null) q = q.gte("occurred_at", new Date(from).toISOString()).lt("occurred_at", new Date(to!).toISOString());
+        return q;
+      }, 1000, 30);
+      const list = rows
+        .filter((r: any) => !r.evidence?.refund_of && !r.evidence?.regrade_of && r.evidence?.msg_at && r.evidence?.reply_at)
+        .map((r: any) => {
+          const e = r.evidence || {};
+          const sec = Math.round((new Date(e.reply_at).getTime() - new Date(e.msg_at).getTime()) / 1000);
+          return {
+            id: r.id, kind: r.kind, points: Number(r.points), occurred_at: r.occurred_at, conversation_id: r.conversation_id, page_id: r.page_id,
+            customer_name: e.customer_name || null, page_name: e.page_name || null, msg_at: e.msg_at, reply_at: e.reply_at, sec,
+            in_time: e.in_time ?? null, slow_min: e.slow_min ?? null, slot: e.used === "msg" ? e.slot_msg : e.slot_reply, via: e.via || e.source || null,
+          };
+        })
+        .filter((r: any) => Number.isFinite(r.sec) && r.sec >= 0);
+      const summarize = (k: string) => {
+        const xs = list.filter((r: any) => r.kind === k);
+        return {
+          total: xs.length,
+          over_5m: xs.filter((r: any) => r.sec > 300).length,
+          over_1h: xs.filter((r: any) => r.sec > 3600).length,
+          over_24h: xs.filter((r: any) => r.sec > 86400).length,
+          slowest: xs.sort((a: any, b: any) => b.sec - a.sec).slice(0, 30),
+        };
+      };
+      return json({ ok: true, staff, office: summarize("reply_office"), off: summarize("reply_offhours") });
+    }
+
     // เพิ่ม/แก้ชื่อ/ยกเลิกวันหยุด — ถ้าเป็นวันที่ผ่านมาแล้ว คิดแต้มของวันนั้นใหม่ให้อัตโนมัติ
     // (แต้มบันทึกตามวันหยุด ณ ตอนตอบ ถ้าตั้งวันหยุดย้อนหลังโดยไม่คิดใหม่ คนที่ทำงานวันนั้นจะเสียแต้ม)
     if (action === "holidays_update") {

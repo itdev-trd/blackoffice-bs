@@ -4,8 +4,8 @@
 //   ต่อวัน: แต้มรวม · แต้มในเวลา · แต้มนอกเวลา · ตอบในเวลา/นอกเวลา เฉลี่ยกี่วินาที
 //   กรองรายคนได้ · กดแท่งในกราฟ = ดูวันนั้นแยกรายคน
 // สีกราฟ: ในเวลา = ฟ้า, นอกเวลา = ส้ม (คู่ที่ผ่านการเช็คตาบอดสีแล้ว) — ตัวเลขทุกตัวมีในตารางด้วย
-import { useEffect, useMemo, useState } from "react";
-import { Loader2, Clock, Moon, Sun, Trophy, X } from "lucide-react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { Loader2, Clock, Moon, Sun, Trophy, X, ChevronDown, MessageSquare } from "lucide-react";
 import { callPoints, fmtPts, shortName, periodLabel } from "@/components/features/leaderboard/PointsPanels";
 
 const sum = (rows, k) => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0);
@@ -51,8 +51,72 @@ function aggregate(cells) {
   };
 }
 
+const fmtWhen = (iso, withDay = true) => (iso ? new Date(iso).toLocaleString("th-TH", {
+  timeZone: "Asia/Bangkok", ...(withDay ? { day: "numeric", month: "short" } : {}), hour: "2-digit", minute: "2-digit", second: "2-digit",
+}) : "—");
+const thaiDate = (iso) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" });
+const sameThaiDay = (a, b) => !!a && !!b && thaiDate(a) === thaiDate(b);
+
+// หลักฐานรอบที่ตอบช้า ของคนหนึ่ง — เรียงจากรอนานสุด กดเปิดแชทดูได้ว่าช้าจริงหรือไม่
+function SlowReplies({ staff, scope, period, bucket, allTime, onOpenChat }) {
+  const [res, setRes] = useState(null);
+  const [err, setErr] = useState("");
+  const [tab, setTab] = useState("office");
+  useEffect(() => {
+    let stop = false;
+    setRes(null); setErr("");
+    const body = { action: "slow_replies", staff, period: scope === "all" ? "all" : period };
+    if (bucket) { if (allTime) body.month = bucket; else body.date = bucket; }
+    callPoints(body)
+      .then((d) => { if (!stop) { setRes(d); if (!d.office?.total && d.off?.total) setTab("off"); } })
+      .catch((e) => { if (!stop) setErr(e.message || "โหลดหลักฐานไม่สำเร็จ"); });
+    return () => { stop = true; };
+  }, [staff, scope, period, bucket, allTime]);
+
+  if (err) return <div className="pa-error">{err}</div>;
+  if (!res) return <div className="pa-loading"><Loader2 className="animate-spin" size={16} /> กำลังหารอบที่ตอบช้า…</div>;
+  const g = res[tab] || { total: 0, slowest: [] };
+  return (
+    <div className="pa-slow">
+      <div className="pa-slow-head">
+        <div className="pa-seg-toggle" role="tablist" aria-label="ประเภทรอบ">
+          <button type="button" className={tab === "office" ? "is-on" : ""} onClick={() => setTab("office")}><i className="pa-key is-office" /> ในเวลา ({res.office?.total || 0})</button>
+          <button type="button" className={tab === "off" ? "is-on" : ""} onClick={() => setTab("off")}><i className="pa-key is-off" /> นอกเวลา ({res.off?.total || 0})</button>
+        </div>
+        <div className="pa-slow-sum">
+          <span>เกิน 5 นาที <b>{g.over_5m || 0}</b></span>
+          <span>เกิน 1 ชม. <b>{g.over_1h || 0}</b></span>
+          <span>เกิน 24 ชม. <b>{g.over_24h || 0}</b> <small>(ไม่นับในเฉลี่ย)</small></span>
+        </div>
+      </div>
+      {!g.slowest?.length ? <div className="pa-empty">ไม่มีรอบ{tab === "office" ? "ในเวลา" : "นอกเวลา"}ในช่วงนี้</div> : (
+        <ol className="pa-slow-list">
+          {g.slowest.map((r) => (
+            <li key={r.id} className={r.sec > 86400 ? "is-excluded" : r.sec > 3600 ? "is-bad" : r.sec > 300 ? "is-warn" : ""}>
+              <div className="pa-slow-wait"><SecText value={r.sec} /></div>
+              <div className="pa-slow-body">
+                <div className="pa-slow-name">{r.customer_name || r.conversation_id || "ไม่ทราบชื่อ"}{r.page_name && <span> · {r.page_name}</span>}</div>
+                <div className="pa-slow-time">
+                  ลูกค้าทัก <b>{fmtWhen(r.msg_at)}</b> → ตอบ <b>{fmtWhen(r.reply_at, !sameThaiDay(r.msg_at, r.reply_at))}</b>
+                  {r.slot && <span> · {r.slot}</span>}
+                  <span> · {fmtPts(r.points)} แต้ม</span>
+                  {r.sec > 86400 && <span className="pa-slow-tag">ไม่นับในเฉลี่ย</span>}
+                </div>
+              </div>
+              {r.conversation_id && onOpenChat && (
+                <button type="button" className="pa-chip" onClick={() => onOpenChat(r.conversation_id)}><MessageSquare size={12} /> เปิดแชท</button>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+      {g.total > (g.slowest?.length || 0) && <div className="pa-slow-more">แสดง {g.slowest.length} รอบที่ช้าที่สุด จาก {g.total.toLocaleString()} รอบ</div>}
+    </div>
+  );
+}
+
 // scope "month" = รายวันในเดือนที่เลือก · "all" = ทุกเดือนรวมกัน แท่งละเดือน
-export default function PointsAnalytics({ period, periods = [], onPeriod }) {
+export default function PointsAnalytics({ period, periods = [], onPeriod, onOpenChat }) {
   const [scope, setScope] = useState("month");
   const [res, setRes] = useState(null);
   const [err, setErr] = useState("");
@@ -60,6 +124,7 @@ export default function PointsAnalytics({ period, periods = [], onPeriod }) {
   const [who, setWho] = useState("");        // "" = ทุกคน
   const [day, setDay] = useState("");        // วัน (หรือเดือน ถ้าดูทั้งหมด) ที่เลือกจากกราฟ/ตาราง
   const [hover, setHover] = useState(null);  // { date, x }
+  const [openStaff, setOpenStaff] = useState(""); // แถวคนที่กางหลักฐานตอบช้าอยู่
 
   useEffect(() => {
     if (!period) return;
@@ -199,7 +264,7 @@ export default function PointsAnalytics({ period, periods = [], onPeriod }) {
 
       <section className="pa-card">
         <div className="pa-card-head">
-          <h4>{day ? `รายคน · ${label(day, true)}` : allTime ? "รายคน · ทั้งหมด" : "รายคน · ทั้งเดือน"}</h4>
+          <h4>{day ? `รายคน · ${label(day, true)}` : allTime ? "รายคน · ทั้งหมด" : "รายคน · ทั้งเดือน"} <small className="pa-hint">กดชื่อเพื่อดูหลักฐานรอบที่ตอบช้า</small></h4>
           {day && <button type="button" className="pa-chip" onClick={() => setDay("")}>{allTime ? "ดูทั้งหมด" : "ดูทั้งเดือน"} <X size={12} /></button>}
         </div>
         {staffRows.length === 0 ? <div className="pa-empty">ไม่มีแต้มในช่วงนี้</div> : (
@@ -211,14 +276,23 @@ export default function PointsAnalytics({ period, periods = [], onPeriod }) {
               </tr></thead>
               <tbody>
                 {staffRows.map((r) => (
-                  <tr key={r.email}>
-                    <td>{nameOf(r.email)}</td>
+                  <Fragment key={r.email}>
+                  <tr className={`pa-row-btn ${openStaff === r.email ? "is-open" : ""}`} onClick={() => setOpenStaff((cur) => (cur === r.email ? "" : r.email))}
+                    tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpenStaff((cur) => (cur === r.email ? "" : r.email)); } }}
+                    aria-expanded={openStaff === r.email}>
+                    <td><span className="pa-row-name"><ChevronDown size={14} className="pa-row-caret" /> {nameOf(r.email)}</span></td>
                     <td className="num"><b>{fmtPts(r.pts)}</b></td>
                     <td className="num">{fmtPts(r.pts_office)} <small>· {r.n_office} รอบ</small></td>
                     <td className="num">{fmtPts(r.pts_off)} <small>· {r.n_off} รอบ</small></td>
                     <td className="num"><SecText value={r.avg_office} /></td>
                     <td className="num"><SecText value={r.avg_off} /></td>
                   </tr>
+                  {openStaff === r.email && (
+                    <tr className="pa-ev-row"><td colSpan={6}>
+                      <SlowReplies staff={r.email} scope={allTime ? "all" : "month"} period={period} bucket={day} allTime={allTime} onOpenChat={onOpenChat} />
+                    </td></tr>
+                  )}
+                  </Fragment>
                 ))}
               </tbody>
             </table>

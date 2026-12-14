@@ -299,7 +299,7 @@ export default function LeaderboardTab({ active = true }) {
       {view === "disputes" && period && <div style={{ padding: `20px ${PAD} 12px` }}><DisputesPanel period={period} isOwner={!!res?.is_owner} onChanged={() => load()} /></div>}
       {view === "rules" && res && <div style={{ padding: `20px ${PAD} 12px` }}><RulesPanel rules={res.rules} isOwner={!!res.is_owner} onChanged={() => load()} /></div>}
       {view === "holidays" && res && <div style={{ padding: `20px ${PAD} 12px` }}><HolidayCalendar isOwner={!!res.is_owner} onChanged={() => load()} /></div>}
-      {view === "analytics" && res?.is_owner && period && <div style={{ padding: `20px ${PAD} 12px` }}><PointsAnalytics period={period} periods={res?.periods || []} onPeriod={setPeriod} /></div>}
+      {view === "analytics" && res?.is_owner && period && <div style={{ padding: `20px ${PAD} 12px` }}><PointsAnalytics period={period} periods={res?.periods || []} onPeriod={setPeriod} onOpenChat={(id) => goToChat({ id })} /></div>}
       {view === "owner" && res?.is_owner && <div style={{ padding: `20px ${PAD} 12px` }}><OwnerTools overview={res} onChanged={() => load()} /></div>}
 
       <div style={{ padding: `10px ${PAD} 32px` }}>
