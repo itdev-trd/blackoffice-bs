@@ -136,6 +136,13 @@ async function sendInstagramMessage(pageId: string, pageTok: string, igsid: stri
 // ปลุกทุกอุปกรณ์ให้ล้าง notification/จุดแดงหลังมีคนอ่านหรือตอบจากเครื่องใดเครื่องหนึ่ง
 // งานหลังส่งที่แอดมินไม่ต้องรอ (ล้างสถานะยังไม่อ่านของแถวซ้ำ ฯลฯ) — ให้ทำต่อหลังตอบหน้าเว็บแล้ว
 // พลาดก็แค่ log ห้ามทำให้การส่งดูเหมือนล้ม
+// รูปตัวอย่างวิดีโอของ LINE — ต้องเป็น https และอยู่ในที่เก็บไฟล์ของเราเอง (กันส่งลิงก์แปลกจาก body ไปให้ลูกค้า)
+function lineVideoPreview(raw: unknown): string {
+  const u = String(raw || "");
+  if (!/^https:\/\/[^/]+\/storage\/v1\/object\/public\/chat-media\//.test(u)) throw new Error("ส่งวิดีโอเข้า LINE ต้องมีรูปตัวอย่าง — รีเฟรชหน้าแล้วลองส่งใหม่");
+  return u;
+}
+
 function inBackground(task: Promise<unknown>, label: string) {
   const safe = task.catch((e) => console.warn(`[background ${label}]`, String((e as Error)?.message || e)));
   // deno-lint-ignore no-explicit-any
@@ -745,7 +752,7 @@ Deno.serve(async (req) => {
       return json({ ok: true, profile_pic: pic, name: prof?.name || null });
     }
 
-    // ---------- ส่งไฟล์/รูปภาพเข้า Messenger (รับเป็น URL ที่อัปโหลดไว้แล้ว) ----------
+    // ---------- ส่งไฟล์/รูปภาพ/วิดีโอเข้า Messenger/IG/LINE (รับเป็น URL ที่อัปโหลดไว้แล้ว) ----------
     if (action === "send_attachment") {
       if (!row.psid) throw new Error("บทสนทนานี้ไม่มี PSID ส่งไม่ได้");
       const url = String(body?.url || "");
@@ -760,7 +767,8 @@ Deno.serve(async (req) => {
         const lineMessage = type === "image"
           ? { type: "image", originalContentUrl: url, previewImageUrl: url }
           : type === "video"
-            ? { type: "video", originalContentUrl: url, previewImageUrl: url }
+            // LINE ต้องการรูปตัวอย่าง (JPEG/PNG https) แยกจากไฟล์วิดีโอ — หน้าเว็บทำจากเฟรมแรกแล้วส่ง preview_url มา
+            ? { type: "video", originalContentUrl: url, previewImageUrl: lineVideoPreview(body?.preview_url) }
             : { type: "audio", originalContentUrl: url, duration: Number(body?.duration || 1000) };
         send = await linePush(cfg.accessToken, row.psid, [lineMessage]);
         send = { ...send, message_id: send?.sentMessages?.[0]?.id || null };

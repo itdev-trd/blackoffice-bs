@@ -35,7 +35,7 @@ import { lsGet, lsSet } from "@/lib/utils/storage";
 import { logActivity, getDeviceId } from "@/lib/utils/activity";
 import { readFunctionErrorMessage } from "@/lib/utils/errors";
 import { serviceWorkerReady } from "@/lib/utils/service-worker";
-import { compressImage, STORAGE_CACHE_SECONDS } from "@/lib/utils/image";
+import { compressImage, videoPoster, STORAGE_CACHE_SECONDS } from "@/lib/utils/image";
 import { mergeTopPage, appendUnique, mergeSearchResults } from "@/lib/inbox/list";
 import { dedupeTranscript } from "@/lib/inbox/transcript";
 import Spinner from "@/components/shared/Spinner";
@@ -1822,26 +1822,55 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
     onDragEnter: (e) => { if (!isFileDrag(e) || !canDropFiles()) return; e.preventDefault(); dragDepthRef.current++; setDropActive(true); },
     onDragOver: (e) => { if (!isFileDrag(e) || !canDropFiles()) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; },
     onDragLeave: (e) => { if (!isFileDrag(e)) return; dragDepthRef.current = Math.max(0, dragDepthRef.current - 1); if (!dragDepthRef.current) setDropActive(false); },
+    onPaste: onPasteFiles,
     onDrop: (e) => {
       if (!isFileDrag(e)) return;
       e.preventDefault(); dragDepthRef.current = 0; setDropActive(false);
       if (!canDropFiles()) return;
       const files = Array.from(e.dataTransfer.files || []).filter((f) => /^(image|video)\//.test(f.type) || f.type === "application/pdf");
       if (!files.length) { setSendMsg("ลากมาได้เฉพาะรูป วิดีโอ หรือ PDF"); return; }
-      setComposeMode("reply");
       addFiles(files);
     },
   };
+  // เพดาน: วิดีโอ 25MB (Messenger รับได้เท่านี้ · LINE รับได้มากกว่าแต่ใช้เพดานเดียวกันให้จำง่าย) · อื่น ๆ 20MB
+  const VIDEO_MAX_MB = 25;
   function addFiles(files) {
     if (!files.length) return;
-    const ok = files.filter((f) => f.size <= 20 * 1024 * 1024);
-    if (ok.length < files.length) setSendMsg("บางไฟล์ใหญ่เกิน 20MB ถูกข้าม");
+    const maxOf = (f) => (f.type.startsWith("video/") ? VIDEO_MAX_MB : 20) * 1024 * 1024;
+    const ok = files.filter((f) => f.size <= maxOf(f));
+    const big = files.filter((f) => f.size > maxOf(f));
+    if (big.length) setSendMsg(big.some((f) => f.type.startsWith("video/"))
+      ? `วิดีโอใหญ่เกิน ${VIDEO_MAX_MB}MB ส่งไม่ได้ (${big.map((f) => `${f.name} ${Math.round(f.size / 1048576)}MB`).join(", ")}) — ตัดให้สั้นลงหรือลดความละเอียดก่อน`
+      : "บางไฟล์ใหญ่เกิน 20MB ถูกข้าม");
     const staged = ok.map((f) => ({
       file: f, name: f.name,
       type: f.type.startsWith("image/") ? "image" : f.type.startsWith("video/") ? "video" : f.type.startsWith("audio/") ? "audio" : "file",
-      preview: f.type.startsWith("image/") ? URL.createObjectURL(f) : null,
+      preview: f.type.startsWith("image/") || f.type.startsWith("video/") ? URL.createObjectURL(f) : null,
     }));
+    if (!staged.length) return;
+    setComposeMode("reply");
     setPendingFiles((p) => [...p, ...staged]);
+  }
+  // วางรูป/วิดีโอจากคลิปบอร์ด (Ctrl/Cmd+V) ในห้องแชท = แนบรอส่ง — เช่น แคปหน้าจอแล้ววางได้เลย ไม่ต้องเซฟเป็นไฟล์ก่อน
+  //   มีแต่ข้อความในคลิปบอร์ด = ปล่อยให้วางลงช่องพิมพ์ตามปกติ
+  function onPasteFiles(e) {
+    if (!canDropFiles()) return;
+    // ก๊อปจาก Excel/Word ได้ทั้งข้อความและรูปตาราง — มีข้อความหลายบรรทัด/คอลัมน์ = ตั้งใจวางข้อความ
+    const text = e.clipboardData?.getData("text/plain") || "";
+    if (/[\t\n]/.test(text.trim())) return;
+    const files = Array.from(e.clipboardData?.items || [])
+      .filter((it) => it.kind === "file" && /^(image|video)\//.test(it.type))
+      .map((it) => it.getAsFile()).filter(Boolean)
+      .map((f, i) => {
+        // แคปหน้าจอได้ชื่อ "image.png" ทุกครั้ง — ตั้งชื่อใหม่ให้ไม่ซ้ำ
+        if (f.name && !/^image\.\w+$/i.test(f.name)) return f;
+        const ext = (f.type.split("/")[1] || "png").replace("jpeg", "jpg");
+        return new File([f], `paste-${Date.now()}-${i}.${ext}`, { type: f.type });
+      });
+    if (!files.length) return;
+    e.preventDefault();
+    addFiles(files);
+    setSendMsg(`วางไฟล์แล้ว ${files.length} ไฟล์ — กดส่งเมื่อพร้อม`);
   }
   function removePending(idx) {
     setPendingFiles((p) => { const c = [...p]; const [rm] = c.splice(idx, 1); if (rm?.preview && String(rm.preview).startsWith("blob:")) URL.revokeObjectURL(rm.preview); return c; });
@@ -1947,17 +1976,25 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
       // อัปโหลดขึ้น storage (ถ้ายังไม่มี URL) แล้วส่งทีละไฟล์
       let prepared;
       try {
-        prepared = await Promise.all(fileTemps.map(async (f) => ({
-          ...f,
-          url: f.pf.url || await uploadToStorage(await compressImage(f.pf.file)),
-        })));
+        const isLine = selected.source === "line";
+        prepared = await Promise.all(fileTemps.map(async (f) => {
+          const url = f.pf.url || await uploadToStorage(await compressImage(f.pf.file));
+          // LINE ต้องมีรูปตัวอย่างของวิดีโอแยก (ส่ง URL วิดีโอเป็นรูปตัวอย่าง = LINE ปฏิเสธ)
+          let previewUrl = null;
+          if (isLine && f.pf.type === "video" && f.pf.file) {
+            const poster = await videoPoster(f.pf.file);
+            if (!poster) throw new Error("ทำรูปตัวอย่างของวิดีโอนี้ไม่ได้ (LINE ต้องมี) — ลองแปลงเป็น .mp4 แล้วส่งใหม่");
+            previewUrl = await uploadToStorage(poster);
+          }
+          return { ...f, url, previewUrl };
+        }));
       } catch (er) {
         restoreFiles(); rollbackOptimistic();
         setSendMsg("อัปโหลดไฟล์ไม่สำเร็จ: " + (er?.message || er));
         return;
       }
-      for (const { pf, tmp, url } of prepared) {
-        const { data, error } = await supabase.functions.invoke("messenger-reply", { body: { action: "send_attachment", id: selected.id, url, type: pf.type, filename: pf.name, by: myEmail } });
+      for (const { pf, tmp, url, previewUrl } of prepared) {
+        const { data, error } = await supabase.functions.invoke("messenger-reply", { body: { action: "send_attachment", id: selected.id, url, type: pf.type, filename: pf.name, by: myEmail, preview_url: previewUrl || undefined } });
         if (error) { restoreFiles(); rollbackOptimistic(); setSendMsg("ส่งไฟล์ไม่สำเร็จ: " + (await readFunctionErrorMessage(error))); return; }
         if (!data?.ok) { restoreFiles(); rollbackOptimistic(); setSendMsg("ส่งไฟล์ไม่สำเร็จ: " + (data?.error || "")); return; }
         // reconcile: แทนบับเบิลชั่วคราวด้วยผลจริง (URL จาก storage + message_id)
@@ -4055,7 +4092,12 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                   <div className="flex flex-wrap gap-2 mb-2 max-h-24 overflow-y-auto overscroll-contain">
                     {pendingFiles.map((pf, idx) => (
                       <div key={idx} className="relative group">
-                        {pf.preview
+                        {pf.preview && pf.type === "video"
+                          ? <div className="relative w-16 h-16 rounded-lg overflow-hidden border border-night-border bg-black">
+                              <video src={pf.preview} muted playsInline preload="metadata" className="w-full h-full object-cover" />
+                              <span className="absolute inset-0 grid place-items-center text-white"><Play size={16} fill="currentColor" /></span>
+                            </div>
+                          : pf.preview
                           ? <img src={pf.preview} alt="" className="w-16 h-16 rounded-lg object-cover border border-night-border" />
                           : <div className="w-16 h-16 rounded-lg border border-night-border bg-night-surface2 flex items-center justify-center text-[9px] text-night-ink-2 text-center p-1 break-all">{pf.name}</div>}
                         <button onClick={() => removePending(idx)} className="absolute -top-1.5 -right-1.5 bg-rose-500 text-white rounded-full w-5 h-5 flex items-center justify-center shadow" title="ลบ"><X size={12} /></button>
