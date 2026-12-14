@@ -1,0 +1,636 @@
+/* =====================================================================
+   ภาษาดีไซน์ทั้งเว็บ (14 ธ.ค. 69) — ต่อยอดจากต้นแบบ "วันนี้ · แชท · ข้อมูลลูกค้า"
+   ใช้ทั้งจอคอมและมือถือ · โหลดหลัง mobile.css (ไฟล์สุดท้าย)
+
+   หลัก:
+   - พื้นหลังเขียวเทาอ่อน · การ์ดขาวมน 20 ขอบบาง ไม่มีเงาหนัก
+   - หัวหน้า: บรรทัดเล็กสีจาง + ชื่อหน้าตัวใหญ่หนา ไม่มีเส้นคั่น
+   - ปุ่ม/ชิป/ป้าย = แคปซูล · ตัวที่เลือกอยู่ = เขียวทึบ (ชิป) หรือดำทึบ (สวิตช์แบ่งส่วน)
+   - ช่องกรอกมน 14 พื้นเทาอ่อน · ตัวเลขใหญ่เป็น mono
+   - การ์ดตัวเลขหลักใบแรก = เขียวเข้มแบบการ์ด "ต้องรีบตอบ"
+   prefix html เพื่อชนะกฎ .nova-main ใน nova.css/studio.css ที่โหลดก่อน
+   ===================================================================== */
+:root {
+  --d-ground: #F4F6F4;
+  --d-hero: #123824;
+  --d-hero-ink: #A8D8B8;
+  --d-segment-on: #17211B;
+  /* สีเน้นเดิม (เขียวมะนาว #d8ff78) ทั้งเว็บ → เขียวเข้มของการ์ด "ต้องรีบตอบ" */
+  --studio-highlight: #123824;
+  --studio-highlight-ink: #ffffff;
+}
+html.dark {
+  --d-ground: var(--ground);
+  --d-hero: #0F3A24;
+  --d-hero-ink: #8FD3AA;
+  --d-segment-on: #E6EDF3;
+}
+
+/* ---------- พื้นหลัง + เนื้อหา ---------- */
+html .nova-shell { background: var(--d-ground); }
+html .nova-main { background: var(--d-ground); }
+@media (min-width: 1024px) { html .nova-main:not(.nova-chat-main) { padding-top: 28px; } }
+@media (max-width: 1023px) { html .nova-main { padding-top: 14px; } }
+/* ป้าย "หน้า 01 / 12" แบบ mono — ไม่ช่วยอะไรผู้ใช้ */
+html .nova-page-meta { display: none !important; }
+
+/* ---------- แถบบน + เมนูหลัก (จอคอม) ---------- */
+html .nova-topbar { background: rgb(var(--n-surface) / .9); border-bottom-color: var(--line); }
+html .nova-page-label span { display: none; }
+html .nova-page-label strong { font-size: 15px; font-weight: 700; }
+html .nova-icon-button { border-radius: 999px; width: 40px; height: 40px; }
+html .nova-icon-button:hover { background: rgb(var(--n-surface2)); }
+html .nova-user { width: 40px; height: 40px; background: #2F6B47; font-size: 15px; }
+
+@media (min-width: 1024px) {
+  html .nova-workspace-nav {
+    min-height: 60px; align-items: center; gap: 4px; padding: 0 32px;
+    background: rgb(var(--n-surface) / .82); border-bottom-color: var(--line);
+  }
+  html .nova-nav-group { padding: 0; margin: 0; border: 0; gap: 4px; }
+  /* ชื่อกลุ่มแนวตั้งแบบ mono เอาออก — ใช้จุดคั่นกลุ่มแทน */
+  html .nova-nav-group > span { display: none; }
+  html .nova-nav-group + .nova-nav-group::before {
+    content: ""; width: 4px; height: 4px; margin: 0 10px; border-radius: 99px; background: rgb(var(--n-border));
+  }
+  html .nova-workspace-nav .nova-nav-link {
+    min-height: 40px; padding: 0 14px; border-radius: 999px; font-size: 13.5px; color: var(--ink-2);
+    transition: transform .3s var(--ui-spring), background-color .15s ease, color .15s ease;
+  }
+  html .nova-workspace-nav .nova-nav-link:hover { background: rgb(var(--n-surface2)); color: var(--ink); }
+  html .nova-workspace-nav .nova-nav-link:active { transform: scale(.95); }
+  html .nova-workspace-nav .nova-nav-link.is-active { background: var(--brand-soft); color: var(--brand); }
+}
+
+/* ---------- หัวหน้าเพจ ---------- */
+html .nova-main .ds-section-title { margin-bottom: 20px; padding: 2px 4px 0; border-bottom: 0; gap: 12px; align-items: flex-end; }
+html .nova-main .ds-eyebrow,
+html .nova-main[data-page] .ds-eyebrow {
+  font-family: inherit; font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none;
+  color: var(--ink-3); margin-bottom: 2px;
+}
+html .nova-main .ds-section-title h2 { font-size: clamp(28px, 2.6vw, 34px); line-height: 1.25; font-weight: 700; letter-spacing: 0; }
+html .nova-main .ds-section-title p { font-size: 14px; color: var(--ink-3); margin-top: 4px; }
+html .nova-main[data-page="settings"] .settings-page > .ds-section-title { background: transparent; border: 0; box-shadow: none; padding: 2px 4px 0; }
+@media (max-width: 1023px) {
+  html .nova-main .ds-section-title { margin-bottom: 14px; align-items: flex-start; }
+  html .nova-main .ds-section-title h2 { font-size: 28px; }
+  html .nova-main .ds-section-title p { font-size: 13.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  html .nova-main .ds-section-actions { width: 100%; display: flex; gap: 8px; flex-wrap: wrap; }
+}
+
+/* ---------- การ์ด ---------- */
+html .nova-main :is(.ds-card, .ds-card-glass, .bg-white.rounded-2xl, .bg-white.rounded-xl, .bg-white.rounded-lg) {
+  border-radius: 20px; border: 1px solid var(--line); box-shadow: none;
+}
+html .nova-main .ds-card > .border-b:first-child { padding: 14px 18px; border-color: var(--line); }
+html .nova-main .ds-card > .border-b:first-child .ds-title { font-size: 16px; }
+html .nova-main .ds-stat { border-radius: 20px; padding: 18px; }
+html .nova-main .ds-stat .ds-figure { font-size: 30px; }
+@media (max-width: 1023px) { html .nova-main .ds-stat { padding: 16px; } html .nova-main .ds-stat .ds-figure { font-size: 28px; } }
+
+/* ---------- ช่องกรอก ---------- */
+html .nova-main:not(.nova-chat-main) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), select, textarea) {
+  border-radius: 14px; border-color: var(--line);
+}
+html .nova-main:not(.nova-chat-main) :is(.ui-field, input.rounded-control, select.rounded-control, textarea.rounded-control, select) {
+  background-color: rgb(var(--n-surface2)); border-color: transparent;
+}
+html .nova-main:not(.nova-chat-main) :is(.ui-field, input.rounded-control, select.rounded-control, textarea.rounded-control, select):focus {
+  background-color: var(--surface); border-color: var(--brand);
+}
+html .nova-main .rounded-full.ui-field { border-radius: 999px; }
+
+/* ---------- ปุ่ม / ป้าย ---------- */
+html .nova-main .ui-badge { border-radius: 999px; }
+html .nova-main:not(.nova-chat-main) .ds-btn { border-radius: 999px; padding-inline: 18px; }
+/* ปุ่ม ds-btn ที่เขียนเองโดยไม่มีคลาส display — ไอคอนกับข้อความต้องอยู่บรรทัดเดียวกัน */
+html .nova-main button.ds-btn:not([class*="hidden"]):not([class*="block"]):not([class*="flex"]):not([class*="grid"]) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+}
+/* ปุ่มขอบ/ปุ่มทึบทรงสี่เหลี่ยมมนที่เขียนเอง → แคปซูล (ยกเว้นปุ่มเต็มแถว ที่มักเป็นแถวรายการ/การ์ดกดได้) */
+html .nova-main:not(.nova-chat-main) button:is(.border, [class*="bg-brand-"], [class*="bg-emerald-6"], [class*="bg-rose-6"], [class*="bg-slate-9"]):is(.rounded-lg, .rounded-xl, .rounded-md, .rounded-control):not(.w-full):not([role="tab"]) {
+  border-radius: 999px;
+}
+/* กล่องแจ้งเตือนในหน้า ให้มนเข้าชุด */
+html .nova-main:not(.nova-chat-main) :is(.bg-rose-50, .bg-amber-50, .bg-emerald-50, .bg-sky-50):is(.rounded-lg, .rounded-xl, .rounded-md) { border-radius: 14px; }
+html .nova-main .ui-empty-icon { border-radius: 999px; }
+
+/* ---------- แท็บย่อยของหน้า = ชิปแคปซูล (เลือกอยู่ = เขียวทึบ) ---------- */
+html .nova-main .studio-mode-tabs { gap: 8px; padding: 2px 0 4px; border: 0; border-radius: 0; background: transparent; }
+html .nova-main .studio-mode-tabs button {
+  flex: 0 0 auto; min-height: 40px; padding: 0 16px; gap: 7px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
+  font-size: 13.5px; font-weight: 600; white-space: nowrap;
+  transition: transform .3s var(--ui-spring), background-color .15s ease, color .15s ease;
+}
+html .nova-main .studio-mode-tabs button:hover { border-color: var(--line-strong); }
+html .nova-main .studio-mode-tabs button:active { transform: scale(.94); }
+html .nova-main .studio-mode-tabs button[aria-selected="true"] {
+  background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: 0 4px 12px -4px rgb(22 113 68 / .55);
+}
+html.dark .nova-main .studio-mode-tabs button[aria-selected="true"] { color: #052e1c; }
+@media (max-width: 1023px) {
+  html .nova-main .studio-mode-tabs {
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 2px 16px 4px; margin-inline: -16px;
+    scroll-snap-type: x proximity; scroll-padding-inline: 16px;
+  }
+  html .nova-main .studio-mode-tabs::-webkit-scrollbar { display: none; }
+  html .nova-main .studio-mode-tabs button { scroll-snap-align: start; }
+}
+
+/* สวิตช์แบ่งส่วน (ds-tabs) = แคปซูลขาว ตัวที่เลือกเป็นแคปซูลดำ — แบบ "ทั้งหมด · FB · IG · LINE" ในต้นแบบ */
+html .nova-main .ds-tabs {
+  display: inline-flex; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
+  max-width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+}
+html .nova-main .ds-tabs > * { flex-shrink: 0; }
+html .nova-main .ds-tab, html .nova-main .ds-tabs button { min-height: 36px; padding: 0 16px; border-radius: 999px; font-weight: 600; color: var(--ink-2); }
+html .nova-main .ds-tab.is-active, html .nova-main .ds-tabs button[aria-selected="true"] {
+  background: var(--d-segment-on) !important; color: var(--surface) !important; box-shadow: none;
+}
+
+/* ปุ่มกลุ่มช่วงเวลา (studio-segment) — studio.css บังคับมุม 4px ทับ rounded-full ไว้ */
+html .nova-main .studio-segment { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+html .nova-main .studio-segment button { border-radius: 999px; min-height: 38px; flex-shrink: 0; }
+html .nova-main .studio-segment button.bg-brand-600 { box-shadow: 0 4px 12px -4px rgb(22 113 68 / .55); }
+
+/* ---------- การ์ดตัวเลข "แอดไหนได้ลูกค้า" ---------- */
+html .nova-main .attribution-metrics { gap: 12px; border: 0; background: transparent; }
+html .nova-main .attribution-metric { border: 1px solid var(--line) !important; border-radius: 20px; background: var(--surface); padding: 18px; }
+html .nova-main .attribution-metric:first-child { background: var(--d-hero); border-color: var(--d-hero) !important; box-shadow: 0 18px 36px -22px rgb(18 56 36 / .8); }
+html .nova-main .attribution-metric:first-child > div { color: #fff !important; }
+html .nova-main .attribution-metric:first-child > div:first-child { color: var(--d-hero-ink) !important; }
+html .nova-main .attribution-metric > div:last-child { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 30px; font-weight: 600; margin-top: 6px; }
+
+/* ---------- หน้าวิเคราะห์ ---------- */
+html .nova-main :is(.analysis-scanner, .analysis-explorer) { border: 1px solid var(--line) !important; border-radius: 20px !important; box-shadow: none !important; }
+html .nova-main .analysis-scanner-form { padding: 16px; border: 0; border-radius: 16px; background: rgb(var(--n-surface2)); }
+html .nova-main .analysis-scanner-form :is(input, select, textarea) { background: var(--surface) !important; width: 100%; }
+html .nova-main .analysis-step { border-radius: 999px; background: var(--brand-soft); color: var(--brand); font-family: inherit; font-size: 12px; }
+html .nova-main .studio-library-search, html .nova-main .studio-brief-settings { border: 1px solid var(--line); border-radius: 20px; }
+@media (max-width: 1023px) {
+  html .nova-main :is(.analysis-scanner, .analysis-explorer) { padding: 16px !important; }
+  html .nova-main .analysis-scanner-form { padding: 14px; }
+  html .nova-main .analysis-scanner-form .ds-btn { width: 100%; }
+}
+
+/* ---------- กระดานแต้ม ---------- */
+html .nova-main .leaderboard-shell { font-family: inherit !important; border-radius: 24px; border: 1px solid var(--line); }
+html .nova-main .lb-total-label { letter-spacing: 0 !important; font-family: inherit !important; font-size: 13px !important; font-weight: 500 !important; }
+@media (max-width: 1023px) { html .nova-main .lb-podium-score { font-size: clamp(18px, 5.6vw, 26px) !important; white-space: nowrap; } }
+
+/* ---------- เมนูรวม (palette) บนจอคอม: ไทล์แคปซูลเหมือนบนมือถือ ---------- */
+@media (min-width: 1024px) {
+  html .nova-palette { border-radius: 24px; border-color: var(--line); }
+  html .nova-palette-search input { min-height: 44px; padding: 0 16px; border-radius: 999px; background: rgb(var(--n-surface2)); }
+  html .nova-palette-results .nova-nav-link { border-radius: 14px; min-height: 44px; font-size: 14px; }
+}
+
+/* ---------- มือถือ: ขนาดกดง่าย ---------- */
+@media (max-width: 1023px) {
+  /* ฟอนต์ 16px กัน iOS ซูมจอตอนแตะช่องกรอก · สูงอย่างน้อย 44px (ไม่แตะหน้าแชท) */
+  .nova-main:not(.nova-chat-main) :is(input[type="text"], input[type="search"], input[type="email"], input[type="number"], input[type="tel"], input:not([type]), select, textarea) { font-size: 16px; }
+  .nova-main:not(.nova-chat-main) :is(input[type="text"], input[type="search"], input[type="email"], input[type="number"], input[type="tel"], input:not([type]), select) { min-height: 44px; }
+  .nova-main:not(.nova-chat-main) .ds-btn { min-height: 44px; }
+}
+
+/* ---------- หน้า "วันนี้" บนจอคอม: กริด 12 คอลัมน์ ----------
+   แถวบน: การ์ดเขียว "ต้องรีบตอบ" (7) + สนใจมาก/ทักใหม่ (5)
+   แถวล่าง: ลูกค้าน่าปิดการขาย (7) + โฆษณา/สิทธิ์ใกล้หมด (5) */
+@media (min-width: 1024px) {
+  html .nova-main .today {
+    max-width: none; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; margin-bottom: 36px;
+  }
+  html .nova-main .today > :is(.today-head, .today-error) { grid-column: 1 / -1; }
+  html .nova-main .today-head h1 { font-size: 34px; }
+  html .nova-main .today-hero { grid-column: span 7; padding: 26px 28px; gap: 18px; border-radius: 28px; }
+  html .nova-main .today-hero-figure strong { font-size: 76px; }
+  html .nova-main .today-hero-figure span { font-size: 17px; }
+  html .nova-main .today-hero-cta { min-height: 48px; padding: 0 24px; }
+  html .nova-main .today-hero-cta:hover { transform: translateY(-2px); }
+  html .nova-main .today-grid { grid-column: span 5; gap: 16px; }
+  html .nova-main .today-grid-a .today-stat { justify-content: center; padding: 22px; }
+  html .nova-main .today-grid-a .today-stat strong { font-size: 44px; }
+  html .nova-main .today-hot { grid-column: span 7; }
+  html .nova-main .today-card-head { padding: 10px 22px 4px; }
+  html .nova-main .today-list { padding: 0 22px 10px; }
+  html .nova-main .today-row { padding: 12px 8px; margin-inline: -8px; border-radius: 14px; }
+  html .nova-main .today-row:hover { background: rgb(var(--n-surface2)); }
+  html .nova-main .today-grid-b { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  html .nova-main .today-grid-b .today-stat { padding: 20px 22px; }
+  html .nova-main a.today-card:hover { border-color: var(--line-strong); transform: translateY(-2px); }
+}
+
+/* ---------- หน้าภาพรวมเดิม (ต่อท้ายหน้า "วันนี้" บนจอคอม) ---------- */
+html .nova-main .nova-dashboard-intro { min-height: 0; padding: 8px 4px 0; border: 0; border-radius: 0; background: transparent; }
+html .nova-main .nova-dashboard-intro h1 { font-size: 26px; margin: 2px 0 4px; }
+html .nova-main :is(.nova-kicker, .nova-zone-heading > div > span) { font-family: inherit; font-size: 13px; font-weight: 500; line-height: 1.3; letter-spacing: 0; color: var(--ink-3); }
+html .nova-main :is(.nova-dashboard-zone, .nova-workbench) { border-radius: 24px; border-color: var(--line); box-shadow: none; }
+html .nova-main .nova-zone-heading h2 { font-size: 18px; }
+/* แถบตัวเลขต่อกันเป็นแผ่นเดียว → การ์ดแยกใบ ใบแรกเขียวเข้ม */
+html .nova-main .nova-dashboard :is(.overview-live, .nova-media-stats) { gap: 12px; overflow: visible; border: 0; background: transparent; }
+html .nova-main .nova-dashboard :is(.overview-live, .nova-media-stats) > * { border: 1px solid var(--line) !important; border-radius: 20px !important; }
+html .nova-main .nova-dashboard :is(.overview-live, .nova-media-stats) > *:hover { background: var(--surface); border-color: var(--line-strong) !important; }
+html .nova-main .overview-live .ds-stat:first-child { background: var(--d-hero) !important; border-color: var(--d-hero) !important; box-shadow: 0 18px 36px -22px rgb(18 56 36 / .8) !important; }
+html .nova-main .overview-live .ds-stat:first-child * { color: #fff; }
+html .nova-main .overview-live .ds-stat:first-child > div:first-child > div:first-child { color: var(--d-hero-ink); }
+html .nova-main .nova-dashboard .overview-work-grid > .ds-card { border-radius: 20px; }
+html .nova-main .overview-live .ds-stat:first-child :is(span, div)[class*="bg-"] { background: rgb(255 255 255 / .12) !important; }
+
+/* ---------- รายการแชท (ทุกขนาดจอ) ---------- */
+/* สวิตช์ช่องทาง: แคปซูลขาว ตัวที่เลือกเป็นแคปซูลทึบ */
+.chat-channel-seg {
+  display: flex; gap: 2px; padding: 4px; width: fit-content; max-width: 100%;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
+  overflow-x: auto; scrollbar-width: none;
+}
+.chat-channel-seg::-webkit-scrollbar { display: none; }
+.chat-channel-btn {
+  position: relative; flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px;
+  min-height: 32px; padding: 0 12px; border-radius: 999px; white-space: nowrap;
+  font-size: 12.5px; font-weight: 600; color: var(--ink-2);
+  transition: background-color .15s ease, color .15s ease, transform .3s var(--ui-spring);
+}
+.chat-channel-btn:hover { color: var(--ink); background: rgb(var(--n-surface2)); }
+.chat-channel-btn:active { transform: scale(.95); }
+.chat-channel-btn.is-on { background: var(--d-segment-on); color: var(--surface); }
+.chat-channel-btn.is-on > span:first-child { box-shadow: 0 0 0 2px rgb(255 255 255 / .5); }
+@media (max-width: 1023px) { .chat-channel-btn { min-height: 38px; padding: 0 14px; font-size: 13.5px; } }
+
+/* จอคอม: ชิปกรองเล็กลงให้พอดีคอลัมน์รายการ */
+@media (min-width: 1024px) {
+  .m-chip-row { margin-inline: -10px; padding: 0 10px 2px; gap: 6px; }
+  .m-chip { min-height: 32px; padding: 0 12px; font-size: 12.5px; }
+}
+/* แถวรายการ: hover/เลือกอยู่เป็นสีเขียวอ่อนแบบต้นแบบ */
+.nova-inbox .chat-inbox-list .swipe-row-content > button:hover { background: rgb(var(--n-surface2)); }
+/* ห้องแชทที่ยังไม่เลือก: พื้นเดียวกับห้องแชท */
+.nova-inbox .chat-conversation-panel { background: var(--chat-ground); }
+@media (min-width: 1024px) {
+  html .nova-main.nova-chat-main .chat-shell { border-radius: 24px; border-color: var(--line); box-shadow: none; }
+  html .nova-main.nova-chat-main .chat-list-filters { padding: 12px; }
+}
+
+/* ---------- กล่องพิมพ์ในห้องแชท บนจอคอม: แบบเดียวกับต้นแบบ (ปุ่มส่งเป็นแคปซูลเขียวมีคำว่า "ส่ง") ---------- */
+@media (min-width: 1024px) {
+  .nova-inbox .chat-composer { border-top-color: var(--line); }
+  .nova-inbox .chat-input-box {
+    border: 1px solid transparent !important; border-radius: 22px !important; padding: 6px !important;
+    background: rgb(var(--n-surface2)) !important; align-items: flex-end;
+    transition: border-color .15s ease, background-color .15s ease;
+  }
+  .nova-inbox .chat-input-box:focus-within { border-color: var(--brand) !important; background: var(--surface) !important; }
+  .nova-inbox .chat-input-box textarea { line-height: 1.5; padding: 8px 8px 8px 12px !important; background: transparent !important; }
+  .nova-inbox .chat-send-btn {
+    min-height: 42px; padding: 0 18px !important; border-radius: 999px !important;
+    box-shadow: 0 6px 14px -6px rgb(22 113 68 / .7); transition: transform .3s var(--ui-spring);
+  }
+  .nova-inbox .chat-send-btn:active:not(:disabled) { transform: scale(.95); }
+  .nova-inbox .chat-compose-guide { border-radius: 16px !important; border-color: var(--line) !important; }
+  .nova-inbox .chat-language-control { background: var(--brand-soft) !important; border: 0 !important; border-radius: 999px !important; color: var(--brand) !important; }
+  .nova-inbox .chat-language-control select { background: transparent !important; color: var(--brand) !important; font-weight: 600; border: 0 !important; }
+  .nova-inbox .chat-tool-button { border-radius: 999px !important; padding-inline: 12px !important; }
+  /* แผงข้อมูลลูกค้าด้านขวา: ช่องกรอกมนเข้าชุด */
+  .nova-inbox :is(input:not([type="checkbox"]):not([type="radio"]), select) { border-radius: 12px; }
+}
+
+/* =====================================================================
+   รอบ 2 (14 ธ.ค. 69): ให้ตรงต้นแบบ — ฟอนต์ · แถบบน/ล่างบนมือถือ
+   ===================================================================== */
+body { font-family: var(--font-plex-thai), var(--font-noto-sans-thai), system-ui, sans-serif; }
+.nova-palette-tools { display: inline-flex; gap: 4px; margin-left: auto; }
+
+@media (max-width: 1023px) {
+  /* ต้นแบบไม่มีแถบโลโก้ด้านบน — แต่ละหน้ามีหัวของตัวเอง (ค้นหา/โปรไฟล์/ธีม/รีเฟรช อยู่ในเมนู "เพิ่มเติม") */
+  html .nova-topbar { display: none; }
+  html .nova-shell { padding-top: var(--nova-safe-top); }
+  html .nova-main { padding-top: 18px; }
+
+  /* แถบล่าง: แผ่นขาวเต็มกว้างติดขอบล่าง ปุ่มที่เลือกอยู่เป็นแคปซูลเขียวอ่อน
+     ความสูงรวมคงเดิม 76px + safe-area (หน้าแชทเผื่อที่ไว้เท่านี้) */
+  html .nova-mobile-dock {
+    left: 0; right: 0; bottom: 0; gap: 4px;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    border: 0; border-top: 1px solid var(--line); border-radius: 0;
+    background: rgb(var(--n-surface) / .97); box-shadow: none;
+  }
+  html .nova-mobile-dock > * { min-height: 60px; border-radius: 18px; font-size: 12px; font-weight: 600; gap: 4px; color: var(--ink-2); }
+  html .nova-mobile-dock > .nova-nav-link.is-active { background: var(--brand-soft); color: var(--brand); }
+  html .m-dock-badge {
+    top: 4px; margin-left: 4px; min-width: 22px; height: 22px; font-size: 11.5px;
+    box-shadow: 0 0 0 2px rgb(var(--n-surface));
+  }
+}
+
+/* ---------- วงกลมตัวอักษรย่อสีพาสเทล (avatarTone) ---------- */
+.tone-0 { --tone-bg: #EBCBB0; --tone-ink: #5A3418; }
+.tone-1 { --tone-bg: #CFDDF2; --tone-ink: #1E3A66; }
+.tone-2 { --tone-bg: #DDEBDD; --tone-ink: #1F4D2E; }
+.tone-3 { --tone-bg: #F0D5E3; --tone-ink: #5B2343; }
+.tone-4 { --tone-bg: #E2DEF3; --tone-ink: #3A2F66; }
+.tone-5 { --tone-bg: #DCE3EA; --tone-ink: #2B3A48; }
+html.dark .tone-0 { --tone-bg: #4A3424; --tone-ink: #F3D3B8; }
+html.dark .tone-1 { --tone-bg: #22324A; --tone-ink: #C9DAF5; }
+html.dark .tone-2 { --tone-bg: #1F3A2A; --tone-ink: #CBE6CF; }
+html.dark .tone-3 { --tone-bg: #452638; --tone-ink: #F2CFE1; }
+html.dark .tone-4 { --tone-bg: #2F2A4A; --tone-ink: #DCD6F5; }
+html.dark .tone-5 { --tone-bg: #2A333D; --tone-ink: #D5DEE8; }
+.today-avatar[class*="tone-"] { background: var(--tone-bg); color: var(--tone-ink); }
+
+/* ---------- หน้า "วันนี้" ให้ตรงต้นแบบ ---------- */
+.today-head { align-items: center; }
+.today-head h1 { font-size: 34px; }
+.today-head-actions { display: flex; gap: 10px; }
+.today-icon-btn { width: 48px; height: 48px; background: var(--surface); color: var(--ink); }
+.today-me {
+  width: 48px; height: 48px; border-radius: 999px; background: #2F6B47; color: #fff;
+  font-size: 18px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
+  transition: transform .3s var(--ui-spring);
+}
+.today-me:active { transform: scale(.92); }
+.today-hero { background: var(--d-hero); padding: 22px 22px 20px; border-radius: 26px; }
+.today-hero-top { color: var(--d-hero-ink); font-size: 14px; }
+.today-hero-pill { font-size: 13px; padding: 6px 12px; }
+/* ตัวเลขใหญ่ใช้ฟอนต์เดียวกับเนื้อหา ตัวหนา (ต้นแบบ) แทน mono */
+.today-hero-figure strong { font-family: inherit; font-weight: 700; font-size: 64px; letter-spacing: -.02em; }
+.today-hero-figure span { font-size: 16px; }
+.today-faces .today-avatar { width: 40px; height: 40px; border-color: var(--d-hero); font-size: 14px; }
+.today-faces .today-avatar + .today-avatar { margin-left: -8px; }
+.today-hero-cta { min-height: 48px; padding: 0 22px; font-size: 16px; color: var(--d-hero); }
+.today-stat { padding: 18px; gap: 4px; }
+.today-stat strong { font-family: inherit; font-weight: 700; font-size: 34px; letter-spacing: -.01em; }
+.today-stat strong.today-money { font-size: 24px; }
+.today-stat-label { font-size: 14px; }
+.today-stat-label.is-hot { color: #B5481E; }
+.today-stat-label.is-hot .today-dot { background: #D9622B; }
+.today-dot { width: 9px; height: 9px; }
+.today-muted { font-size: 13px; }
+.today-card-head { padding: 10px 18px 4px; }
+.today-card-head h2 { font-size: 17px; }
+.today-list { padding: 0 18px 6px; }
+.today-row { padding: 12px 0; gap: 14px; }
+.today-row .today-avatar { width: 48px; height: 48px; font-size: 17px; }
+.today-row-text b { font-size: 16px; }
+.today-row-text span { font-size: 14px; }
+.today-when { font-size: 13px; padding: 6px 12px; }
+.today-when.is-waiting { color: #A34217; background: #FCEBDF; }
+.today-when.is-waiting svg { display: none; }
+html.dark .today-when.is-waiting { color: #F6B48E; background: rgb(217 98 43 / .18); }
+@media (min-width: 1024px) {
+  html .nova-main .today-head-actions { display: none; }
+  html .nova-main .today-hero-figure strong { font-size: 80px; }
+}
+
+/* =====================================================================
+   รายการแชทตามต้นแบบ (ทุกขนาดจอ · มือถือใหญ่กว่า)
+   ===================================================================== */
+.chat-list-h1 { display: none; }
+.chat-search-row { display: flex; align-items: center; gap: 8px; }
+.chat-search-row > :first-child { flex: 1; min-width: 0; }
+.chat-filter-icon {
+  position: relative; flex-shrink: 0; width: 48px; height: 48px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink-2);
+  transition: transform .3s var(--ui-spring);
+}
+.chat-filter-icon:active { transform: scale(.92); }
+.chat-filter-icon.is-open { background: var(--brand-soft); color: var(--brand); border-color: transparent; }
+.chat-filter-icon b { position: absolute; top: 10px; right: 10px; width: 9px; height: 9px; border-radius: 99px; background: var(--brand); box-shadow: 0 0 0 2px var(--surface); }
+.chat-channel-short { display: none; }
+
+/* แถว */
+.nova-inbox .chat-row { gap: 14px; padding: 14px 16px; align-items: flex-start; transition: background-color .15s ease; }
+.nova-inbox .chat-row.is-unread { background: color-mix(in srgb, var(--brand-soft) 55%, var(--surface)); }
+.nova-inbox .chat-row.is-unread:hover { background: var(--brand-soft); }
+.nova-inbox .chat-row-unread-dot { display: none; }
+.nova-inbox .chat-row-av { width: 48px; height: 48px; font-size: 18px; font-weight: 700; }
+.nova-inbox .chat-row-av[class*="tone-"] { background: var(--tone-bg); color: var(--tone-ink); }
+.nova-inbox .chat-row-av ~ img { display: none; } /* รูปเพจเล็กที่มุม → ใช้ป้ายช่องทางแทน */
+.chat-row-channel {
+  position: absolute; right: -4px; bottom: -3px; min-width: 24px; height: 18px; padding: 0 5px;
+  display: inline-flex; align-items: center; justify-content: center; border-radius: 99px;
+  font-size: 9.5px; font-weight: 700; letter-spacing: .02em; color: #fff; box-shadow: 0 0 0 2px var(--surface);
+}
+.chat-row-channel.is-fb { background: #2F6BE0; }
+.chat-row-channel.is-line { background: #3E9B4F; }
+.chat-row-channel.is-ig { background: #B5397A; }
+.nova-inbox .chat-row-name { font-size: 15px; }
+.nova-inbox .chat-row-time { font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.nova-inbox .chat-row.is-unread .chat-row-time { color: var(--brand); font-weight: 700; }
+.nova-inbox .chat-row-preview { font-size: 13.5px; color: var(--ink-2); margin-top: 2px; }
+.nova-inbox .chat-row-by { color: var(--ink-3); font-weight: 500; }
+.nova-inbox .chat-row-tags { gap: 6px; margin-top: 6px; }
+.nova-inbox .chat-row-tags > * { border-radius: 999px !important; }
+
+/* ป้ายระดับความสนใจ/รอตอบ (ต้นแบบ) — ใช้ทั้งในแถวและหัวห้องแชท */
+.lead-pill { display: inline-flex; align-items: center; padding: 3px 10px !important; border-radius: 999px; font-size: 12px !important; font-weight: 600; box-shadow: none !important; }
+.lead-hot { background: #FCEBDF; color: #A34217; }
+.lead-warm { background: #FBF1D6; color: #7A5A12; }
+.lead-unclear { background: #EEEFEE; color: #4A524C; }
+.lead-cold { background: #E4ECF4; color: #34506B; }
+html.dark .lead-hot { background: rgb(217 98 43 / .18); color: #F6B48E; }
+html.dark .lead-warm { background: rgb(234 179 8 / .16); color: #F2D27A; }
+html.dark .lead-unclear { background: rgb(148 163 184 / .16); color: #CBD5E1; }
+html.dark .lead-cold { background: rgb(56 189 248 / .14); color: #A5D8F3; }
+.wait-pill { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #FBE7E4; color: #9A2A1F; }
+html.dark .wait-pill { background: rgb(244 63 94 / .16); color: #FCA5A5; }
+
+@media (min-width: 1024px) {
+  .nova-inbox .chat-row { padding: 12px 14px; }
+  .nova-inbox .chat-row-av { width: 44px; height: 44px; font-size: 16px; }
+  .nova-inbox .chat-row-extra { font-size: 11px !important; padding: 2px 8px !important; }
+}
+
+@media (max-width: 1023px) {
+  /* หัว: "แชท" ตัวใหญ่ · รูปเพจ (กดเลือกเพจ) · สวิตช์ช่องทาง FB/IG/LINE */
+  .nova-inbox .chat-list-header { display: flex; align-items: center; gap: 8px; padding: 6px 16px 10px; border: 0; background: var(--ground); }
+  .nova-inbox .chat-list-h1 { display: block; margin: 0; font-size: 32px; line-height: 1.2; font-weight: 700; color: var(--ink); }
+  .nova-inbox .chat-page-btn { width: auto; padding: 2px; border-radius: 999px; gap: 0; }
+  .nova-inbox .chat-page-btn .chat-list-title { display: none; }
+  .nova-inbox .chat-page-btn .chat-list-avatar { width: 30px; height: 30px; }
+  .nova-inbox .chat-page-btn > svg { width: 14px; height: 14px; }
+  .nova-inbox .chat-list-header .chat-channel-seg { margin-left: auto; }
+  .chat-channel-long { display: none; }
+  .chat-channel-short { display: inline; }
+  .chat-channel-dot { display: none; }
+  .nova-inbox .chat-channel-btn { min-height: 40px; padding: 0 13px; font-size: 14px; font-weight: 700; }
+
+  .nova-inbox .chat-list-filters { padding: 0 16px 10px; border: 0; background: var(--ground); }
+  .nova-inbox .chat-list-filters > * + * { margin-top: 10px; }
+  .nova-inbox .chat-search-row input { min-height: 52px; border-radius: 999px !important; background: var(--surface) !important; border-color: var(--line) !important; font-size: 16px; }
+  .nova-inbox .m-chip { min-height: 44px; padding: 0 18px; font-size: 15px; font-weight: 600; background: var(--surface); }
+  .nova-inbox .m-chip.is-on { background: #2F6B47; border-color: #2F6B47; }
+  /* แจ้งเตือนเปิดสิทธิ์: บรรทัดเดียวเล็ก ๆ (กดดูวิธีเปิดได้เหมือนเดิม) */
+  .nova-inbox .chat-list-filters > button[title^="ต้องอนุญาต"] {
+    padding: 8px 14px !important; border-radius: 999px !important; font-size: 12.5px !important;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .nova-inbox .chat-inbox-list { background: var(--ground); }
+  .nova-inbox .chat-inbox-list > .flex-1 { background: var(--surface); border-top: 1px solid var(--line); }
+  .nova-inbox .chat-row { padding: 16px; }
+  .nova-inbox .chat-row-av { width: 56px; height: 56px; font-size: 20px; }
+  .nova-inbox .chat-row-name { font-size: 17px; }
+  .nova-inbox .chat-row-time { font-size: 13px; }
+  .nova-inbox .chat-row-preview { font-size: 15px; }
+  .nova-inbox .chat-row-extra, .nova-inbox .chat-row-page:not(.is-readonly) { display: none !important; }
+}
+
+/* =====================================================================
+   ห้องแชทตามต้นแบบ
+   ===================================================================== */
+.chat-head-av[class*="tone-"] { background: var(--tone-bg) !important; color: var(--tone-ink) !important; }
+.m-plus-btn, .m-lang-label { display: none; }
+@media (max-width: 1023px) {
+  /* หัวห้อง: ‹ · รูป 46 · ชื่อตัวหนา / ระดับ + ที่มา · ปุ่ม ⓘ วงกลมเทา */
+  .nova-inbox .chat-head { gap: 10px; padding: 10px 12px 10px 6px; border-bottom-color: var(--line); }
+  .nova-inbox .chat-head-av { width: 46px; height: 46px; font-size: 18px; font-weight: 700; }
+  .nova-inbox .chat-head-name { font-size: 18px; font-weight: 700; }
+  .nova-inbox .chat-head-src { font-size: 13px; color: var(--ink-3); }
+  .nova-inbox .chat-head .m-head-btn { width: 48px; height: 48px; border-radius: 999px; background: rgb(var(--n-surface2)); color: var(--ink); border: 0; }
+  /* แถบ LINE OA: บรรทัดเดียวเล็ก ๆ */
+  .nova-inbox .chat-line-strip { flex-wrap: nowrap; padding: 6px 14px; font-size: 12px; overflow: hidden; }
+  .nova-inbox .chat-line-strip > :last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nova-inbox .chat-ai-bar { padding: 10px 16px; font-size: 14px; }
+
+  /* กล่องพิมพ์: [+] [ป้ายภาษา/ช่องพิมพ์] [ส่ง] — ปุ่มกลมอยู่นอกช่อง */
+  .nova-inbox .chat-input-box { background: transparent !important; padding: 0 !important; gap: 8px; align-items: flex-end; overflow: visible !important; border-radius: 0 !important; }
+  .nova-inbox .chat-field { background: rgb(var(--n-surface2)); border-radius: 24px; padding: 8px 6px 4px; border: 1px solid transparent; transition: border-color .15s ease, background-color .15s ease; }
+  .nova-inbox .chat-field:focus-within { border-color: var(--brand); background: var(--surface); }
+  .nova-inbox .chat-input-box textarea { padding: 2px 10px 6px !important; min-height: 30px !important; }
+  .nova-inbox .m-plus-btn {
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    width: 48px; height: 48px; border-radius: 999px; background: rgb(var(--n-surface2)); color: var(--ink);
+    transition: transform .3s var(--ui-spring), background-color .15s ease;
+  }
+  .nova-inbox .m-plus-btn svg { transition: transform .3s var(--ui-spring); }
+  .nova-inbox .m-plus-btn.is-open { background: var(--brand-soft); color: var(--brand); }
+  .nova-inbox .m-plus-btn.is-open svg { transform: rotate(45deg); }
+  .nova-inbox .m-lang-label {
+    position: relative; display: inline-flex; align-items: center; gap: 4px; align-self: flex-start;
+    margin: 0 10px 2px; font-size: 12px; font-weight: 700; color: var(--brand);
+  }
+  .nova-inbox .m-lang-label select { position: absolute; inset: 0; opacity: 0; font-size: 16px; }
+  .nova-inbox .chat-send-btn { width: 48px !important; height: 48px; background: #2F6B47 !important; }
+  /* แถวเครื่องมือซ่อนจนกว่าจะกด + */
+  .nova-inbox .chat-composer .chat-tool-row { display: none; }
+  .nova-inbox .chat-composer .chat-tool-row.is-open { display: flex; animation: ui-pop-in .3s var(--ui-spring); }
+  .nova-inbox .m-quick-chip { min-height: 40px; padding: 0 16px; font-size: 14px; font-weight: 600; }
+}
+@media (max-width: 1023px) {
+  .nova-inbox .chat-line-strip > * { white-space: nowrap; flex-shrink: 0; }
+  .nova-inbox .chat-line-strip > :nth-child(2) { display: none; } /* "บัญชี: BeSight" — มีที่ป้ายช่องทางแล้ว */
+  .nova-inbox .chat-line-strip > :last-child { flex-shrink: 1; }
+}
+@media (min-width: 1024px) { .chat-filter-icon { display: none; } }
+
+/* ---------- แผงตัวกรองแชท (กด ⚙ ข้างช่องค้นหา) ---------- */
+.nova-inbox .chat-filter-strip { scrollbar-width: none; }
+.nova-inbox .chat-filter-strip::-webkit-scrollbar { display: none; }
+.nova-inbox .chat-filter-selects select {
+  appearance: none; -webkit-appearance: none; cursor: pointer;
+  padding-right: 34px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center;
+}
+@media (max-width: 1023px) {
+  .nova-inbox .chat-filter-strip { gap: 8px; margin-inline: -16px; padding: 0 16px; scroll-padding-inline: 16px; }
+  .nova-inbox .chat-filter-strip > * {
+    min-height: 40px; padding: 0 16px !important; border-radius: 999px !important; font-size: 14px !important; font-weight: 600;
+    background: var(--surface); border: 1px solid var(--line); color: var(--ink-2); box-shadow: none;
+  }
+  .nova-inbox .chat-filter-strip > [class*="bg-night-accent"],
+  .nova-inbox .chat-filter-strip > [aria-pressed="true"] { background: #2F6B47 !important; border-color: #2F6B47 !important; color: #fff !important; }
+  .nova-inbox .chat-filter-selects { gap: 8px; flex-wrap: nowrap; }
+  .nova-inbox .chat-filter-selects select {
+    min-height: 44px; padding-left: 16px !important; border-radius: 999px !important; font-size: 15px !important; font-weight: 600;
+    text-overflow: ellipsis; white-space: nowrap;
+  }
+  .nova-inbox .chat-filter-selects select:not([class*="bg-night-accent"]) { background-color: var(--surface) !important; border-color: var(--line) !important; color: var(--ink) !important; }
+  .nova-inbox .chat-filter-selects > button { min-height: 44px; padding: 0 14px !important; font-size: 14px !important; }
+}
+@media (max-width: 1023px) {
+  .nova-inbox .chat-filter-strip > [aria-pressed="false"] { background: var(--surface) !important; border-color: var(--line) !important; color: var(--ink-2) !important; }
+}
+
+/* ---------- เมนูรวม / "เพิ่มเติม" ---------- */
+html .nova-palette-results > div > span { letter-spacing: 0; font-size: 13px; font-weight: 600; color: var(--ink-3); text-transform: none; }
+html .nova-palette-footer { background: rgb(var(--n-surface2)); border-top-color: var(--line); }
+html .nova-palette-footer button { border-radius: 999px; min-height: 40px; padding: 0 14px; font-size: 13.5px; }
+html .nova-palette-tools :is(button, a) { width: 40px; height: 40px; padding: 0 !important; justify-content: center; border-radius: 999px !important; background: var(--surface); border: 1px solid var(--line); }
+@media (max-width: 1023px) {
+  /* ช่องค้นหาติดด้านบนของแผ่น ไม่เลื่อนหายใต้ขอบ */
+  html .nova-palette::before { position: sticky; top: 0; z-index: 3; margin: 0 auto; border-top: 10px solid var(--surface); box-sizing: content-box; }
+  html .nova-palette-search { position: sticky; top: 15px; z-index: 2; background: var(--surface); padding: 12px 16px 12px; gap: 8px; }
+  html .nova-palette-search > svg { display: none; }
+  html .nova-palette-search input {
+    min-height: 48px; padding: 0 16px 0 44px !important; border-radius: 999px; font-size: 16px;
+    background: rgb(var(--n-surface2)) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 16px center;
+  }
+  html .nova-palette-search .nova-icon-button { width: 44px; height: 44px; flex-shrink: 0; }
+  /* แถบล่าง: อีเมลเต็มบรรทัด / [รีเฟรช][ธีม] ......... [เปลี่ยนรหัสผ่าน][ออกจากระบบ] */
+  html .nova-palette-footer {
+    position: sticky; bottom: 0; flex-wrap: wrap; gap: 10px 8px;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  }
+  html .nova-palette-footer > span:first-child { flex: 1 0 100%; font-size: 13px; color: var(--ink-3); }
+  html .nova-palette-tools { margin-left: 0; margin-right: auto; }
+  html .nova-palette-footer > button { background: var(--surface); border: 1px solid var(--line); color: var(--ink-2); }
+}
+
+
+html .nova-palette-tools { display: inline-flex; gap: 8px; flex-shrink: 0; }
+html .nova-palette-tools > * { flex: 0 0 40px; min-width: 40px; }
+/* nova.css ตั้ง .nova-palette-footer > span ให้ยืด/ตัดล้น (ไว้สำหรับอีเมล) — กล่องปุ่มต้องไม่โดนด้วย */
+html .nova-palette-footer > .nova-palette-tools { flex: 0 0 auto; min-width: max-content; overflow: visible; }
+@media (max-width: 1023px) {
+  /* ที่จับแผ่น + ช่องค้นหาเป็นก้อนเดียวติดบน — ไม่ให้หัวข้อหมวดลอดขึ้นมาเหนือช่องค้นหา */
+  html .nova-palette::before { position: static; border-top: 0; }
+  html .nova-palette-search { top: 0; padding-top: 14px; box-shadow: 0 -24px 0 var(--surface); }
+  html .nova-palette-footer { gap: 10px 6px; }
+  html .nova-palette-footer > button { padding: 0 12px; font-size: 13px; white-space: nowrap; }
+  .nova-palette-footer .nova-hide-mobile { display: none; }
+}
+
+/* ---------- AI ร่างคำตอบ: รายการแนวตั้ง แถวละคำตอบ (เหนือช่องพิมพ์) ---------- */
+.ai-suggest { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.ai-suggest-head { display: flex; align-items: center; gap: 6px; padding: 0 4px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.ai-suggest-head > svg:first-child { color: var(--brand); }
+.ai-suggest-sub { font-weight: 500; color: var(--ink-3); margin-right: auto; }
+.ai-suggest-head button {
+  display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 999px; color: var(--ink-3);
+}
+.ai-suggest-head button:hover { background: rgb(var(--n-surface2)); color: var(--ink); }
+.ai-suggest-row {
+  display: flex; align-items: center; gap: 14px; width: 100%; text-align: left;
+  padding: 14px 18px; border-radius: 20px; background: rgb(var(--n-surface2)); border: 1.5px solid transparent;
+  color: var(--ink); transition: transform .3s var(--ui-spring), background-color .15s ease, border-color .15s ease;
+}
+.ai-suggest-row > svg { flex-shrink: 0; color: var(--ink-3); }
+.ai-suggest-row:hover { background: color-mix(in srgb, rgb(var(--n-surface2)) 70%, var(--ink) 6%); }
+.ai-suggest-row:active { transform: scale(.98); }
+.ai-suggest-row.is-picked { border-color: var(--brand); background: var(--brand-soft); }
+.ai-suggest-row.is-picked > svg { color: var(--brand); }
+.ai-suggest-text {
+  flex: 1; min-width: 0; font-size: 14.5px; line-height: 1.5; white-space: pre-wrap;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.ai-suggest-warn { flex-shrink: 0; align-self: flex-start; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #FCEBDF; color: #A34217; }
+html.dark .ai-suggest-warn { background: rgb(163 66 23 / .25); color: #FDBA8C; }
+.ai-suggest-note { padding: 0 6px; font-size: 12px; color: var(--ink-3); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.ai-suggest-row.is-skeleton { pointer-events: none; }
+.ai-suggest-row.is-skeleton > span { flex: 1; height: 14px; border-radius: 999px; background: linear-gradient(90deg, var(--line) 25%, rgb(var(--n-surface2)) 50%, var(--line) 75%); background-size: 200% 100%; animation: ai-shimmer 1.2s linear infinite; }
+.ai-suggest-row.is-skeleton:nth-child(3) > span { max-width: 75%; } .ai-suggest-row.is-skeleton:nth-child(4) > span { max-width: 55%; }
+@keyframes ai-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .ai-suggest-row.is-skeleton > span { animation: none; } }
+.ai-suggest-cta {
+  display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; margin-bottom: 8px; padding: 8px 14px; border-radius: 999px;
+  background: rgb(var(--n-surface2)); color: var(--ink-2); font-size: 13px; font-weight: 700; transition: transform .3s var(--ui-spring);
+}
+.ai-suggest-cta > svg { color: var(--brand); }
+.ai-suggest-cta:active { transform: scale(.96); }
+.ai-suggest-cta:disabled { opacity: .5; }
+@media (max-width: 1023px) {
+  .ai-suggest-row { padding: 14px 16px; border-radius: 22px; }
+  .ai-suggest-text { font-size: 15.5px; }
+}

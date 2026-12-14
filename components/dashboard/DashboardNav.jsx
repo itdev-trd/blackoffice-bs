@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ExternalLink, KeyRound, LogOut, Menu, RefreshCw, Search, X } from "lucide-react";
+import { ExternalLink, KeyRound, LogOut, Megaphone, MessageCircle, MoreHorizontal, RefreshCw, Search, Sun, UsersRound, X } from "lucide-react";
 import ThemeToggle from "@/components/shared/ThemeToggle";
 import { supabase } from "@/lib/supabase/client";
 import { logActivity } from "@/lib/utils/activity";
@@ -11,6 +11,7 @@ import { clearCustomerDatabaseCaches } from "@/lib/customerdb-cache";
 import { useDashboard, ROUTE_PATH } from "@/components/dashboard/DashboardContext";
 import BrandMark from "@/components/shared/BrandMark";
 import ChangePasswordDialog from "@/components/shared/ChangePasswordDialog";
+import { useWaitingChatCount } from "@/lib/hooks/useWaitingChatCount";
 
 const GROUPS = [
   { label: "ภาพรวม", keys: ["overview"] },
@@ -18,7 +19,13 @@ const GROUPS = [
   { label: "ลูกค้า", keys: ["inbox", "ad_chats", "customerdb", "customer_list"] },
   { label: "ระบบ", keys: ["leaderboard", "settings"] },
 ];
-const MOBILE_KEYS = ["overview", "campaigns", "inbox", "customerdb"];
+// แถบล่างบนมือถือ (รีโนเวท 14 ธ.ค. 69 ตามต้นแบบ) — ชื่อสั้นให้อ่านออกในปุ่มเล็ก · หน้าอื่นอยู่ใน "เพิ่มเติม"
+const MOBILE_ITEMS = [
+  { key: "overview", short: "วันนี้", icon: Sun },
+  { key: "inbox", short: "แชท", icon: MessageCircle },
+  { key: "customerdb", short: "ลูกค้า", icon: UsersRound },
+  { key: "campaigns", short: "โฆษณา", icon: Megaphone },
+];
 
 export default function DashboardNav({ children }) {
   const { perm, visibleTabs = [], loadAll, tab } = useDashboard();
@@ -31,15 +38,24 @@ export default function DashboardNav({ children }) {
   const menuRef = useRef(null);
   const isInboxRoute = pathname.startsWith(ROUTE_PATH.inbox);
   const currentTab = visibleTabs.find((item) => item.key === tab);
+  // ตัวเลขแชทรอตอบบนปุ่ม "แชท" — นับเฉพาะตอนอยู่หน้าอื่น (หน้าแชทมีตัวนับของตัวเองอยู่แล้ว)
+  const waiting = useWaitingChatCount(!isInboxRoute && visibleTabs.some((item) => item.key === "inbox"));
   const groups = GROUPS.map((group) => ({ ...group, tabs: visibleTabs.filter((item) => group.keys.includes(item.key) && item.label.toLowerCase().includes(query.trim().toLowerCase())) })).filter((group) => group.tabs.length);
 
   useEffect(() => { setMenuOpen(false); }, [pathname]);
+  // หัวหน้าเพจบนมือถือ (ปุ่มค้นหา/รูปโปรไฟล์ในหน้า "วันนี้") เปิดเมนูรวมผ่านอีเวนต์นี้ — แถบบนซ่อนบนมือถือแล้ว
+  useEffect(() => {
+    const open = () => { setQuery(""); setMenuOpen(true); };
+    window.addEventListener("nova:open-menu", open);
+    return () => window.removeEventListener("nova:open-menu", open);
+  }, []);
   useEffect(() => {
     if (!menuOpen) return;
     const opener = document.activeElement;
     const oldOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    requestAnimationFrame(() => menuRef.current?.querySelector("input")?.focus());
+    // มือถือ: ไม่โฟกัสช่องค้นหาเอง — คีย์บอร์ดเด้งขึ้นมาบังเมนูครึ่งจอ (เปิดเมนูส่วนใหญ่เพื่อกดไปหน้าอื่น ไม่ได้จะพิมพ์ค้นหา)
+    if (!window.matchMedia("(max-width: 1023px)").matches) requestAnimationFrame(() => menuRef.current?.querySelector("input")?.focus());
     const onKeyDown = (event) => { if (event.key === "Escape") setMenuOpen(false); };
     document.addEventListener("keydown", onKeyDown);
     return () => { document.body.style.overflow = oldOverflow; document.removeEventListener("keydown", onKeyDown); opener?.focus?.(); };
@@ -100,12 +116,25 @@ export default function DashboardNav({ children }) {
         {!isInboxRoute && <div className="nova-page-meta"><span>{currentTab?.label || "ภาพรวม"}</span><span>{String(Math.max(0, visibleTabs.findIndex((item) => item.key === tab)) + 1).padStart(2, "0")} / {String(visibleTabs.length).padStart(2, "0")}</span></div>}
         {children}
       </main>
-      <nav className="nova-mobile-dock" aria-label="เมนูบนมือถือ">{MOBILE_KEYS.map((key) => visibleTabs.find((item) => item.key === key)).filter(Boolean).map((item) => navLink(item, true))}<button className="nova-nav-link is-compact" onClick={() => { setQuery(""); setMenuOpen(true); }} aria-label="เมนูทั้งหมด"><Menu size={20} /><span>เพิ่มเติม</span></button></nav>
+      <nav className="nova-mobile-dock" aria-label="เมนูบนมือถือ">
+        {MOBILE_ITEMS.filter((m) => visibleTabs.some((item) => item.key === m.key)).map((m) => {
+          const activeTab = tab === m.key;
+          const Icon = m.icon;
+          return (
+            <Link key={m.key} href={ROUTE_PATH[m.key]} className={`nova-nav-link is-compact ${activeTab ? "is-active" : ""}`} aria-current={activeTab ? "page" : undefined}>
+              <Icon size={21} strokeWidth={activeTab ? 2.3 : 2} />
+              <span>{m.short}</span>
+              {m.key === "inbox" && waiting > 0 && <b className="m-dock-badge" aria-label={`แชทรอตอบ ${waiting}`}>{waiting > 99 ? "99+" : waiting}</b>}
+            </Link>
+          );
+        })}
+        <button className="nova-nav-link is-compact" onClick={() => { setQuery(""); setMenuOpen(true); }} aria-label="เมนูทั้งหมด"><MoreHorizontal size={21} /><span>เพิ่มเติม</span></button>
+      </nav>
       {menuOpen && <div className="nova-palette-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setMenuOpen(false); }}>
         <section ref={menuRef} className="nova-palette" role="dialog" aria-modal="true" aria-label="เมนูและคำสั่ง">
           <div className="nova-palette-search"><Search size={20} /><input aria-label="ค้นหาเมนู" placeholder="ไปที่หน้า..." value={query} onChange={(event) => setQuery(event.target.value)} /><button className="nova-icon-button" aria-label="ปิดเมนู" onClick={() => setMenuOpen(false)}><X size={19} /></button></div>
           <div className="nova-palette-results">{groups.map((group) => <div key={group.label}><span>{group.label}</span>{group.tabs.map((item) => navLink(item))}</div>)}{groups.length === 0 && <p>ไม่พบเมนู</p>}</div>
-          <footer className="nova-palette-footer"><span>{perm?.email}</span><button onClick={() => { setMenuOpen(false); setPwOpen(true); }}><KeyRound size={16} /> เปลี่ยนรหัสผ่าน</button><button onClick={handleLogout}><LogOut size={16} /> ออกจากระบบ</button></footer>
+          <footer className="nova-palette-footer"><span>{perm?.email}</span><span className="nova-palette-tools"><button className="nova-icon-button" title="รีเฟรชข้อมูล" aria-label="รีเฟรชข้อมูล" disabled={refreshing} onClick={refresh}><RefreshCw size={18} className={refreshing ? "animate-spin" : ""} /></button><ThemeToggle icon /></span><button onClick={() => { setMenuOpen(false); setPwOpen(true); }}><KeyRound size={16} /> <span className="nova-hide-mobile">เปลี่ยน</span>รหัสผ่าน</button><button onClick={handleLogout}><LogOut size={16} /> ออกจากระบบ</button></footer>
         </section>
       </div>}
       <ChangePasswordDialog open={pwOpen} email={perm?.email} onClose={() => setPwOpen(false)} />

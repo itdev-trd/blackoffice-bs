@@ -2,7 +2,10 @@ import "./globals.css";
 import "./studio.css";
 import "./nova.css";
 import "./settings-pro.css";
-import { Fira_Code, Fira_Sans, Noto_Sans_Thai, Roboto } from "next/font/google";
+import "./ui-refresh.css";
+import "./mobile.css";
+import "./design.css";
+import { Fira_Code, Fira_Sans, IBM_Plex_Sans_Thai, Noto_Sans_Thai, Roboto } from "next/font/google";
 import UpdateBanner from "@/components/shared/UpdateBanner";
 import KeyboardViewport from "@/components/shared/KeyboardViewport";
 import NumberWheelGuard from "@/components/shared/NumberWheelGuard";
@@ -12,6 +15,14 @@ import ServiceWorkerRegistrar from "@/components/shared/ServiceWorkerRegistrar";
 const notoSansThai = Noto_Sans_Thai({
   variable: "--font-noto-sans-thai",
   subsets: ["thai"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+});
+
+// ฟอนต์หลักของภาษาดีไซน์ใหม่ (14 ธ.ค. 69 ตามต้นแบบ) — มีทั้งไทยและละตินในตัวเดียว ไทยกับอังกฤษจึงเข้าชุดกัน
+const plexThai = IBM_Plex_Sans_Thai({
+  variable: "--font-plex-thai",
+  subsets: ["thai", "latin"],
   weight: ["400", "500", "600", "700"],
   display: "swap",
 });
@@ -70,7 +81,7 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="th" suppressHydrationWarning className={`${notoSansThai.variable} ${roboto.variable} ${firaSans.variable} ${firaCode.variable}`}>
+    <html lang="th" suppressHydrationWarning className={`${plexThai.variable} ${notoSansThai.variable} ${roboto.variable} ${firaSans.variable} ${firaCode.variable}`}>
       <head>
         {/* ทาคลาสธีมก่อนหน้าจอวาด — ไม่งั้นเห็นจอขาวแวบก่อนกลายเป็นมืด
             ต้องเป็น inline script เพราะ React hydrate ทีหลังเสมอ */}

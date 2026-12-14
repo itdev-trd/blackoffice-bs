@@ -305,12 +305,13 @@ export default function AdsTable() {
           >
             {accBusy ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} ดึงบัญชีเพิ่ม
           </button>
-          <div className="flex flex-wrap gap-1 rounded-control border border-slate-200 bg-slate-100 p-1">
+          {/* มือถือ: แถวเดียวปัดซ้ายขวา (เดิมตกบรรทัด "ทั้งหมด" ไปแถวสอง) */}
+          <div className="flex max-w-full flex-nowrap gap-1 overflow-x-auto rounded-control border border-slate-200 bg-slate-100 p-1 [scrollbar-width:none] md:flex-wrap">
             {RANGES.map(([v, l]) => (
               <button
                 key={v}
                 onClick={() => setRange(v)}
-                className={`rounded-control px-2.5 py-1 text-[12.5px] font-medium transition ${
+                className={`shrink-0 whitespace-nowrap rounded-control px-2.5 py-1 text-[12.5px] font-medium transition ${
                   range === v ? "bg-brand-600 text-white" : "text-slate-500 hover:text-slate-700"
                 }`}
               >

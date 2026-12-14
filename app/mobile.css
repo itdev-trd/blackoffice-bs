@@ -1,0 +1,346 @@
+/* =====================================================================
+   รีโนเวทมือถือ (14 ธ.ค. 69) — ตามต้นแบบ "วันนี้ · แชท · ข้อมูลลูกค้า"
+   หลัก: ใช้มือเดียว นิ้วโป้งเอื้อมถึง · ปุ่มสูง ≥ 44px · ทรงแคปซูล · กดแล้วยุบเด้ง
+   โหลดหลัง ui-refresh.css · สีใช้ตัวแปรธีม (สว่าง/มืดเปลี่ยนตามเอง)
+   ห้ามเปลี่ยนความสูงรวมของแถบล่าง (10 + 66px + safe-area) — หน้าแชทมือถือคำนวณเผื่อไว้ 76px (nova.css)
+   ===================================================================== */
+
+@media (max-width: 1023px) {
+  /* ---- แถบเมนูล่าง ---- */
+  .nova-mobile-dock {
+    padding: 6px;
+    gap: 2px;
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    background: rgb(var(--n-surface) / .94);
+    box-shadow: 0 16px 40px -14px rgb(16 24 40 / .28), 0 2px 6px rgb(16 24 40 / .06);
+  }
+  .nova-mobile-dock > * {
+    position: relative;
+    min-height: 52px;
+    border-radius: 18px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-3);
+    transition: transform .3s var(--ui-spring), background-color .2s ease, color .2s ease;
+  }
+  .nova-mobile-dock > *:active { transform: scale(.92); transition-duration: .08s; }
+  .nova-mobile-dock > .nova-nav-link.is-active { color: var(--brand); background: var(--brand-soft); }
+  .m-dock-badge {
+    position: absolute; top: 3px; left: 50%; margin-left: 5px;
+    min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 99px; background: #D0362A; color: #fff;
+    font-size: 10.5px; font-weight: 700; line-height: 1;
+    box-shadow: 0 0 0 2px rgb(var(--n-surface));
+  }
+  /* ป้าย "หน้า 01 / 12" ไว้สำหรับจอคอม — บนมือถือกินที่หัวหน้าเปล่า ๆ */
+  .nova-page-meta { display: none !important; }
+}
+
+/* =====================================================================
+   หน้า "วันนี้" (TodayMobile)
+   ===================================================================== */
+.today { display: flex; flex-direction: column; gap: 12px; max-width: 560px; margin-inline: auto; color: var(--ink); }
+.today-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 2px 4px 4px; }
+.today-head p { margin: 0; font-size: 13px; font-weight: 500; color: var(--ink-3); }
+.today-head h1 { margin: 2px 0 0; font-size: 30px; line-height: 1.2; font-weight: 700; color: var(--ink); }
+.today-icon-btn {
+  width: 44px; height: 44px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface);
+  display: flex; align-items: center; justify-content: center; color: var(--ink-2);
+  transition: transform .3s var(--ui-spring);
+}
+.today-icon-btn:active { transform: scale(.92); }
+.today-error { margin: 0; padding: 10px 14px; border-radius: 14px; background: #FDEDEC; color: #9A2A1F; font-size: 13px; }
+
+.today-hero { background: #123824; color: #fff; border-radius: 24px; padding: 20px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 18px 36px -22px rgb(18 56 36 / .8); }
+.today-hero-top { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; color: #A8D8B8; }
+.today-hero-pill { font-size: 12px; font-weight: 500; color: #fff; background: rgb(255 255 255 / .12); padding: 4px 10px; border-radius: 999px; }
+.today-hero-figure { display: flex; align-items: flex-end; gap: 12px; }
+.today-hero-figure strong { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 56px; line-height: 1; font-weight: 600; }
+.today-hero-figure span { font-size: 15px; line-height: 1.45; padding-bottom: 6px; }
+.today-hero-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.today-faces { display: flex; min-height: 34px; }
+.today-faces .today-avatar { width: 34px; height: 34px; border: 2px solid #123824; font-size: 13px; }
+.today-faces .today-avatar + .today-avatar { margin-left: -10px; }
+.today-hero-cta {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 18px; border-radius: 999px;
+  background: #fff; color: #123824; font-weight: 700; font-size: 15px;
+  transition: transform .3s var(--ui-spring);
+}
+.today-hero-cta:active { transform: scale(.95); }
+
+.today-avatar {
+  position: relative; flex-shrink: 0; width: 40px; height: 40px; border-radius: 999px; overflow: hidden;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--brand-soft); color: var(--brand); font-weight: 700;
+}
+.today-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+.today-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.today-card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; }
+a.today-card { transition: transform .3s var(--ui-spring), box-shadow .2s ease; }
+a.today-card:active { transform: scale(.97); }
+.today-stat { padding: 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; color: var(--ink); }
+.today-stat strong { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 30px; font-weight: 600; line-height: 1.1; }
+.today-stat strong.today-money { font-size: 22px; line-height: 1.5; overflow-wrap: anywhere; }
+.today-stat-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--brand); }
+.today-stat-label.is-hot { color: #C2410C; }
+.today-stat-label.is-warn { color: #B45309; }
+html.dark .today-stat-label.is-hot { color: #FB923C; }
+html.dark .today-stat-label.is-warn { color: #FBBF24; }
+.today-dot { width: 8px; height: 8px; border-radius: 99px; background: var(--brand); }
+.today-muted { font-size: 12px; color: var(--ink-3); line-height: 1.45; }
+.today-pad { margin: 0; padding: 4px 16px 16px; }
+
+.today-card-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 16px 0; }
+.today-card-head h2 { margin: 0; font-size: 16px; font-weight: 700; color: var(--ink); }
+.today-card-head a { min-height: 44px; display: flex; align-items: center; font-size: 13px; font-weight: 600; color: var(--brand); }
+.today-list { list-style: none; margin: 0; padding: 0 16px 6px; }
+.today-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); color: var(--ink); transition: transform .3s var(--ui-spring); }
+.today-row:active { transform: scale(.98); }
+.today-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.today-row-text b { font-size: 15px; font-weight: 600; }
+.today-row-text span { font-size: 13px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.today-when { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--ink-3); background: rgb(var(--n-surface2)); padding: 4px 10px; border-radius: 999px; }
+.today-when.is-waiting { color: #9A2A1F; background: #FDECEA; }
+html.dark .today-when.is-waiting { color: #FCA5A5; background: rgb(244 63 94 / .16); }
+
+/* =====================================================================
+   หน้าแชท (ChatInboxTab) — ชิปกรอง · แถวปัดซ้าย · แผ่นข้อมูลลูกค้า · ชิปตอบด่วน
+   ===================================================================== */
+.m-chip-row, .m-quick-row {
+  display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
+  margin-inline: -10px; padding: 2px 10px 4px;
+  scroll-padding-inline: 10px;
+}
+.m-chip-row::-webkit-scrollbar, .m-quick-row::-webkit-scrollbar { display: none; }
+.m-chip {
+  flex-shrink: 0; min-height: 36px; padding: 0 14px; border-radius: 999px; white-space: nowrap;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink-2);
+  font-size: 13px; font-weight: 600;
+  transition: transform .3s var(--ui-spring), background-color .15s ease, color .15s ease, border-color .15s ease;
+}
+.m-chip:active { transform: scale(.94); }
+.m-chip.is-on { background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: 0 4px 12px -4px rgb(22 113 68 / .55); }
+html.dark .m-chip.is-on { color: #052e1c; }
+
+/* แถวปัดซ้าย */
+.swipe-row { position: relative; overflow: hidden; }
+.swipe-row-actions { position: absolute; inset: 0 0 0 auto; display: flex; }
+.swipe-row-action {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  font-size: 12px; font-weight: 700; color: #fff;
+}
+.swipe-row-icon { font-size: 17px; line-height: 1; }
+.swipe-row-action.is-read { background: #167144; }
+.swipe-row-action.is-unread { background: #475569; }
+.swipe-row-action.is-hot { background: #C2410C; }
+.swipe-row-action.is-muted { background: #78716C; }
+.swipe-row-content { position: relative; background: rgb(var(--n-surface)); transition: transform .32s var(--ui-spring); touch-action: pan-y; }
+.swipe-row-content.is-dragging { transition: none; }
+
+/* แผ่นเลื่อนจากด้านล่าง */
+.m-sheet-backdrop {
+  position: fixed; inset: 0; z-index: 80; display: flex; align-items: flex-end; justify-content: center;
+  background: rgb(10 20 14 / .42); backdrop-filter: blur(3px);
+  animation: m-fade .2s ease;
+}
+.m-sheet {
+  width: min(640px, 100%); max-height: 88dvh; display: flex; flex-direction: column;
+  background: rgb(var(--n-surface)); color: var(--ink);
+  border-radius: 28px 28px 0 0; box-shadow: 0 -12px 40px rgb(0 0 0 / .18);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  animation: m-sheet-in .38s var(--ui-spring);
+  transition: transform .25s var(--ui-spring);
+}
+.m-sheet.is-dragging { transition: none; }
+.m-sheet-grab { touch-action: none; padding: 8px 16px 6px; cursor: grab; }
+.m-sheet-grabber { display: block; width: 40px; height: 5px; margin: 0 auto 8px; border-radius: 99px; background: rgb(var(--n-border)); }
+.m-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.m-sheet-head h2 { margin: 0; font-size: 18px; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-sheet-close {
+  flex-shrink: 0; width: 40px; height: 40px; border-radius: 999px; display: flex; align-items: center; justify-content: center;
+  background: rgb(var(--n-surface2)); color: var(--ink-2);
+}
+.m-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 16px 20px; }
+@keyframes m-sheet-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes m-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* ปุ่มกลมในหัวแชท (ข้อมูลลูกค้า) */
+.m-head-btn {
+  flex-shrink: 0; width: 44px; height: 44px; border-radius: 999px; display: flex; align-items: center; justify-content: center;
+  background: rgb(var(--n-surface2)); color: var(--ink-2);
+  transition: transform .3s var(--ui-spring);
+}
+.m-head-btn:active { transform: scale(.9); }
+
+/* ชิปข้อความตอบด่วนเหนือช่องพิมพ์ */
+.m-quick-row { margin-inline: -12px; padding: 0 12px 8px; }
+.m-quick-chip {
+  flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 13px;
+  border-radius: 999px; border: 1px solid rgb(22 113 68 / .28); background: var(--brand-soft); color: var(--brand);
+  font-size: 13px; font-weight: 600; white-space: nowrap;
+  transition: transform .3s var(--ui-spring);
+}
+.m-quick-chip:active { transform: scale(.94); }
+
+@media (max-width: 1023px) {
+  /* แถวรายชื่อ: แตะง่ายขึ้น รูปใหญ่ขึ้น */
+  /* (ขนาดแถว/รูปย้ายไปไว้ที่ .chat-row ใน design.css) */
+  .chat-inbox-list .swipe-row + .swipe-row { border-top: 1px solid rgb(var(--n-border) / .6); }
+  /* ช่องค้นหา: แคปซูลสูง 44 */
+  .chat-list-filters .ui-field input, .chat-list-filters input[type="search"] { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-sheet, .m-sheet-backdrop { animation: none; }
+  .swipe-row-content { transition: none; }
+}
+@media (max-width: 1023px) {
+  /* แถวเครื่องมือใต้ช่องพิมพ์: แถวเดียวปัดซ้ายขวา แทนการขึ้นสองบรรทัดเบียดพื้นที่อ่านแชท */
+  .nova-inbox .chat-composer .chat-tool-row {
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+    margin-inline: -12px; padding-inline: 12px;
+  }
+  .nova-inbox .chat-composer .chat-tool-row::-webkit-scrollbar { display: none; }
+  .nova-inbox .chat-composer .chat-tool-row > * { flex-shrink: 0; }
+}
+
+/* =====================================================================
+   หน้าอื่น ๆ บนมือถือ
+   ===================================================================== */
+@media (max-width: 1023px) {
+  /* แท็บย่อยของหน้า (ลูกค้า/แคมเปญ ฯลฯ): ชิปแถวเดียวปัดซ้ายขวา แทนกริดหลายแถวที่กินครึ่งจอ */
+  .nova-main .studio-mode-tabs {
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 8px;
+    padding: 2px 16px 4px; margin-inline: -16px; border: 0; border-radius: 0; background: transparent;
+    scroll-snap-type: x proximity; scroll-padding-inline: 16px;
+  }
+  .nova-main .studio-mode-tabs::-webkit-scrollbar { display: none; }
+  .nova-main .studio-mode-tabs button {
+    flex: 0 0 auto; min-height: 40px; padding: 0 16px; gap: 7px; scroll-snap-align: start;
+    border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
+    font-size: 13.5px; font-weight: 600; white-space: nowrap;
+    transition: transform .3s var(--ui-spring), background-color .15s ease, color .15s ease;
+  }
+  .nova-main .studio-mode-tabs button:active { transform: scale(.94); }
+  .nova-main .studio-mode-tabs button[aria-selected="true"] {
+    background: var(--brand); border-color: var(--brand); color: #fff;
+    box-shadow: 0 4px 12px -4px rgb(22 113 68 / .55);
+  }
+  html.dark .nova-main .studio-mode-tabs button[aria-selected="true"] { color: #052e1c; }
+
+  /* ตัวกรองแบบแท็บ (ds-tabs) ก็ปัดได้ ไม่ตกบรรทัด */
+  .nova-main .ds-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .nova-main .ds-tabs > * { flex-shrink: 0; }
+
+  /* ช่องกรอก/ปุ่มกดง่าย: สูงอย่างน้อย 44px · ฟอนต์ 16px กัน iOS ซูมจอตอนแตะช่องกรอก
+     (ไม่แตะหน้าแชท — ช่องในห้องแชทจัดขนาดไว้เฉพาะแล้ว และพื้นที่จอแคบมาก) */
+  .nova-main:not(.nova-chat-main) :is(input[type="text"], input[type="search"], input[type="email"], input[type="number"], input[type="tel"], input:not([type]), select, textarea) { font-size: 16px; }
+  .nova-main:not(.nova-chat-main) :is(input[type="text"], input[type="search"], input[type="email"], input[type="number"], input[type="tel"], input:not([type]), select) { min-height: 44px; }
+  .nova-main:not(.nova-chat-main) .ds-btn { min-height: 44px; }
+
+  /* ตารางกว้าง: ปัดในกรอบของตัวเอง ไม่ดันทั้งหน้าให้ล้นจอ + เงาจาง ๆ บอกว่ายังมีคอลัมน์ต่อ */
+  .nova-main :is(.overflow-x-auto, .ds-table-wrap):has(> table) {
+    -webkit-overflow-scrolling: touch;
+    background:
+      linear-gradient(to right, var(--surface) 30%, transparent) left / 24px 100% no-repeat local,
+      linear-gradient(to left, var(--surface) 30%, transparent) right / 24px 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / .14), transparent) left / 10px 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / .14), transparent) right / 10px 100% no-repeat scroll;
+  }
+}
+
+/* ---- เมนู "เพิ่มเติม" บนมือถือ: แผ่นเลื่อนจากด้านล่าง + ไทล์ 2 คอลัมน์ใหญ่ ๆ ---- */
+@media (max-width: 1023px) {
+  .nova-palette-backdrop { padding: 0; align-items: flex-end; }
+  .nova-palette {
+    width: 100%; max-height: 86dvh; border: 0; border-radius: 28px 28px 0 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    animation: m-sheet-in .38s var(--ui-spring) both;
+  }
+  .nova-palette::before { content: ""; display: block; width: 40px; height: 5px; margin: 10px auto 0; border-radius: 99px; background: rgb(var(--n-border)); }
+  .nova-palette-search { padding: 10px 16px 12px; border-bottom: 0; }
+  .nova-palette-search input { min-height: 44px; padding: 0 14px; border-radius: 999px; background: rgb(var(--n-surface2)); }
+  .nova-palette-results { gap: 14px; padding: 4px 16px 16px; }
+  .nova-palette-results > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .nova-palette-results > div > span { grid-column: 1 / -1; padding: 6px 2px 0; }
+  .nova-palette-results .nova-nav-link {
+    min-height: 56px; padding: 10px 12px; gap: 10px; border-radius: 16px;
+    border: 1px solid var(--line); background: var(--surface); font-size: 14px; font-weight: 600;
+    transition: transform .3s var(--ui-spring);
+  }
+  .nova-palette-results .nova-nav-link:active { transform: scale(.96); }
+  .nova-palette-results .nova-nav-link.is-active { border-color: var(--brand); }
+  .nova-palette-footer button { min-height: 44px; }
+}
+
+/* =====================================================================
+   ห้องแชท — ภาษาดีไซน์จากต้นแบบ (ใช้ทั้งมือถือและจอคอม)
+   พื้นเขียวเทาอ่อน · บับเบิลลูกค้าขาวมุมแหลมซ้ายล่าง · บับเบิลเราเขียวมุมแหลมขวาล่าง · คำแปลตัวเล็กใต้บับเบิล
+   ===================================================================== */
+:root { --chat-ground: #EEF2EF; --chat-ai-bg: #FFFBF4; --chat-ai-line: #F3E6CC; --chat-ai-ink: #5C4410; }
+html.dark { --chat-ground: rgb(13 17 23); --chat-ai-bg: rgb(245 158 11 / .08); --chat-ai-line: rgb(245 158 11 / .22); --chat-ai-ink: #F5D58A; }
+
+.chat-thread { background: var(--chat-ground) !important; padding: 16px 12px !important; }
+.chat-thread > * + * { margin-top: 10px !important; }
+.chat-bubble {
+  font-size: 15px !important; line-height: 1.45; padding: 10px 14px !important;
+  border-radius: 20px !important;
+}
+.chat-bubble-cust {
+  border: 0 !important; border-bottom-left-radius: 6px !important;
+  background: rgb(var(--n-surface)) !important;
+  box-shadow: 0 1px 2px rgb(16 24 40 / .06);
+}
+html.dark .chat-bubble-cust { background: rgb(var(--n-surface2)) !important; }
+.chat-bubble-me { border-bottom-right-radius: 6px !important; box-shadow: none !important; }
+.chat-tr { font-size: 12px !important; line-height: 1.45; color: var(--ink-3) !important; padding-inline: 6px !important; margin-top: 4px !important; }
+.chat-meta { font-size: 11px !important; padding-inline: 6px !important; margin-top: 3px !important; }
+
+.chat-wait-pill {
+  display: flex; width: fit-content; margin-inline: auto; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 600; color: #9A2A1F; background: #FDECEA; padding: 4px 12px; border-radius: 999px;
+}
+html.dark .chat-wait-pill { color: #FCA5A5; background: rgb(244 63 94 / .16); }
+
+.chat-ai-bar {
+  display: flex; gap: 8px; align-items: flex-start; width: 100%; text-align: left; flex-shrink: 0;
+  padding: 8px 16px; background: var(--chat-ai-bg); border-bottom: 1px solid var(--chat-ai-line);
+  color: var(--chat-ai-ink); font-size: 13px; line-height: 1.45;
+}
+.chat-ai-bar > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* ---- มือถือ: หัวแชท + กล่องพิมพ์ตามต้นแบบ ---- */
+@media (max-width: 1023px) {
+  .chat-conversation-panel .chat-mobile-back { width: 44px; height: 44px; margin-left: -6px; display: flex; align-items: center; justify-content: center; border-radius: 999px; }
+  .chat-conversation-panel .chat-mobile-back:active { background: rgb(var(--n-surface2)); }
+
+  .nova-inbox .chat-composer { padding: 8px 12px 12px; border-top-color: var(--line); background: rgb(var(--n-surface)); }
+  .nova-inbox .chat-input-box {
+    border: 0 !important; border-radius: 24px !important; padding: 4px 4px 4px 4px !important;
+    background: rgb(var(--n-surface2)) !important; align-items: flex-end;
+  }
+  .nova-inbox .chat-input-box textarea { font-size: 16px !important; line-height: 1.45; padding: 8px 6px 8px 14px !important; background: transparent !important; }
+  .nova-inbox .chat-send-btn {
+    width: 44px; height: 44px; padding: 0 !important; justify-content: center; border-radius: 999px !important;
+    box-shadow: 0 6px 14px -6px rgb(22 113 68 / .7);
+    transition: transform .3s var(--ui-spring);
+  }
+  .nova-inbox .chat-send-btn:active:not(:disabled) { transform: scale(.92); }
+  .nova-inbox .chat-send-btn svg { width: 20px; height: 20px; }
+  .nova-inbox .chat-send-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  /* แถบเลือกภาษาแปล: แคปซูลเล็กสีเขียว "พิมพ์ไทย · ส่งเป็น…" */
+  .nova-inbox .chat-compose-guide { background: transparent !important; border: 0 !important; padding: 0 2px !important; margin-bottom: 6px !important; }
+  .nova-inbox .chat-language-control { background: var(--brand-soft) !important; border: 0 !important; border-radius: 999px !important; padding: 2px 4px 2px 10px !important; color: var(--brand) !important; }
+  .nova-inbox .chat-language-control select { background: transparent !important; color: var(--brand) !important; font-weight: 600; border: 0 !important; }
+  /* ปุ่มเครื่องมือ: แคปซูล */
+  .nova-inbox .chat-tool-button { border-radius: 999px !important; min-height: 36px; padding-inline: 12px !important; }
+}
+@media (max-width: 1023px) {
+  /* หัวแชทเหลือ 2 บรรทัดตามต้นแบบ: ชื่อ / ระดับความสนใจ + ที่มา — ป้าย Meta กับชื่อเพจอยู่ในแผ่นข้อมูลลูกค้า (ปุ่ม ⓘ) */
+  .chat-conversation-panel .chat-head-labels,
+  .chat-conversation-panel .chat-head-page { display: none !important; }
+  /* ช่องพิมพ์เริ่มที่บรรทัดเดียว แล้วสูงตามข้อความ (เบราว์เซอร์ที่ยังไม่รองรับ field-sizing ใช้ 2 บรรทัดเหมือนเดิม) */
+  .nova-inbox .chat-input-box textarea { field-sizing: content; min-height: 40px; max-height: 132px; }
+}

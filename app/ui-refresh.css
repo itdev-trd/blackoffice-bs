@@ -1,0 +1,229 @@
+/* =====================================================================
+   UI refresh (14 ธ.ค. 69) — ชุด component กลางทั้งแอป
+   ทิศทางที่ Danai เลือก: "สะอาดแบบ prebuiltui + ลูกเล่นแบบ skiper-ui"
+     - สะอาด: ปุ่มทรงแคปซูล เส้นขอบผมเส้น เงานุ่มบาง ระยะหายใจพอดี
+     - ลูกเล่น: กดแล้วยุบเด้ง (spring), ปุ่มหลักมีแสงวาบเมื่อชี้, กล่องโต้ตอบเด้งเข้า, การ์ดลอยขึ้นเมื่อชี้
+   เขียนเองทั้งหมด (ไม่ได้คัดลอกโค้ดจากสองเว็บนั้น — repo นี้เป็นสาธารณะ และ prebuiltui ห้ามเผยแพร่ซอร์สต่อ)
+   สีคงเดิม (เขียว BeSight) — เปลี่ยนแค่รูปทรง/ระยะ/การเคลื่อนไหว
+   โหลดหลัง nova.css · ตัวเลือกขึ้นต้นด้วย :root เพื่อให้น้ำหนักเท่า .nova-main .ds-* แล้วชนะด้วยลำดับไฟล์
+   ผู้ใช้ที่ตั้ง "ลดการเคลื่อนไหว" ไว้ — globals.css ปิด animation/transition ให้แล้ว
+   ===================================================================== */
+
+:root {
+  --ui-spring: cubic-bezier(.34, 1.56, .64, 1);   /* เด้งเกินนิดเดียวแล้วกลับ */
+  --ui-smooth: cubic-bezier(.22, 1, .36, 1);
+  --ui-shadow-xs: 0 1px 2px rgb(16 24 40 / .05);
+  --ui-shadow-sm: 0 1px 2px rgb(16 24 40 / .06), 0 1px 3px rgb(16 24 40 / .08);
+  --ui-shadow-md: 0 8px 24px -10px rgb(16 24 40 / .18), 0 2px 6px rgb(16 24 40 / .06);
+  --ui-shadow-pop: 0 28px 70px -24px rgb(16 24 40 / .35), 0 6px 18px rgb(16 24 40 / .08);
+  --ui-ring: 0 0 0 4px rgb(var(--n-accent) / .14);
+  --ui-radius-card: 16px;
+  --ui-radius-control: 12px;
+}
+html.dark {
+  --ui-shadow-xs: 0 1px 2px rgb(0 0 0 / .35);
+  --ui-shadow-sm: 0 1px 2px rgb(0 0 0 / .4), 0 0 0 1px rgb(255 255 255 / .02);
+  --ui-shadow-md: 0 10px 28px -12px rgb(0 0 0 / .6), 0 2px 6px rgb(0 0 0 / .35);
+  --ui-shadow-pop: 0 30px 80px -24px rgb(0 0 0 / .75), 0 0 0 1px rgb(255 255 255 / .04);
+  --ui-ring: 0 0 0 4px rgb(var(--n-accent) / .22);
+}
+
+/* ---------- ปุ่ม ---------- */
+:root .ds-btn {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 999px;
+  font-weight: 600;
+  letter-spacing: 0;
+  transition:
+    transform .32s var(--ui-spring),
+    box-shadow .2s var(--ui-smooth),
+    background-color .2s var(--ui-smooth),
+    border-color .2s var(--ui-smooth),
+    color .2s var(--ui-smooth);
+}
+:root .ds-btn:active:not(:disabled) { transform: scale(.96); transition-duration: .08s; }
+:root .ds-btn:focus-visible { outline: none; box-shadow: var(--ui-ring); }
+
+/* ปุ่มหลัก: ไล่เฉดบาง ๆ + ขอบแสงด้านบน + เงานุ่ม · ชี้แล้วลอยขึ้นและมีแสงวาบพาดผ่าน */
+:root .ds-btn-primary {
+  background: linear-gradient(180deg, rgb(255 255 255 / .14), rgb(255 255 255 / 0)) , var(--brand);
+  color: #fff;
+  border: 1px solid rgb(0 0 0 / .06);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), 0 1px 2px rgb(16 24 40 / .12), 0 4px 12px -4px rgb(var(--n-accent) / .45);
+}
+:root .ds-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgb(255 255 255 / .12), rgb(255 255 255 / 0)), var(--brand-strong);
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), 0 2px 4px rgb(16 24 40 / .12), 0 10px 22px -8px rgb(var(--n-accent) / .55);
+}
+:root .ds-btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / .28) 50%, transparent 70%);
+  transform: translateX(-120%);
+  pointer-events: none;
+}
+:root .ds-btn-primary:hover:not(:disabled)::after { transform: translateX(120%); transition: transform .7s var(--ui-smooth); }
+html.dark .ds-btn-primary { color: #052e1c; }
+
+:root .ds-btn-secondary {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: var(--ui-shadow-xs);
+}
+:root .ds-btn-secondary:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: var(--line-strong);
+  color: var(--ink);
+  transform: translateY(-1px);
+  box-shadow: var(--ui-shadow-sm);
+}
+
+:root .ds-btn-ghost:hover:not(:disabled) { background: rgb(var(--n-ink) / .06); color: var(--ink); }
+
+:root .ds-btn-danger { border-radius: 999px; }
+:root .ds-btn-danger:hover:not(:disabled) { transform: translateY(-1px); }
+
+/* ปุ่มไอคอน (IconButton) */
+:root .ui-icon-btn {
+  border-radius: 999px;
+  transition: transform .32s var(--ui-spring), background-color .2s var(--ui-smooth), color .2s var(--ui-smooth), border-color .2s var(--ui-smooth);
+}
+:root .ui-icon-btn:hover:not(:disabled) { transform: scale(1.06); }
+:root .ui-icon-btn:active:not(:disabled) { transform: scale(.92); transition-duration: .08s; }
+
+/* ---------- การ์ด ---------- */
+:root .ds-card {
+  border-radius: var(--ui-radius-card);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--ui-shadow-xs);
+}
+:root .ds-card-glass {
+  border-radius: var(--ui-radius-card);
+  border: 1px solid var(--line);
+}
+:root .ds-hover-lift {
+  transition: transform .35s var(--ui-spring), box-shadow .25s var(--ui-smooth), border-color .2s var(--ui-smooth);
+}
+:root .ds-hover-lift:hover {
+  transform: translateY(-3px);
+  border-color: var(--line-strong);
+  box-shadow: var(--ui-shadow-md);
+}
+
+/* ---------- แท็บ: สวิตช์แบบแคปซูล ---------- */
+:root .ds-tabs {
+  gap: 2px;
+  padding: 4px;
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgb(var(--n-surface2));
+}
+:root .ds-tab {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--ink-3);
+  transition: color .2s var(--ui-smooth), background-color .2s var(--ui-smooth), box-shadow .2s var(--ui-smooth), transform .3s var(--ui-spring);
+}
+:root .ds-tab:hover { background: rgb(var(--n-ink) / .04); color: var(--ink); }
+:root .ds-tab:active { transform: scale(.96); }
+:root .ds-tab.is-active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--ui-shadow-sm);
+  animation: ui-pop-in .35s var(--ui-spring);
+}
+:root .ds-tab.is-active .ds-tab-count { background: var(--brand); color: #fff; }
+html.dark .ds-tab.is-active .ds-tab-count { color: #052e1c; }
+
+/* ---------- ชิป / ตัวกรองแคปซูล ---------- */
+:root .ui-pill,
+:root .ui-chip {
+  transition: transform .3s var(--ui-spring), background-color .18s var(--ui-smooth), border-color .18s var(--ui-smooth), color .18s var(--ui-smooth), box-shadow .18s var(--ui-smooth);
+}
+:root .ui-pill:hover:not(:disabled),
+:root .ui-chip:hover:not(:disabled) { transform: translateY(-1px); }
+:root .ui-pill:active:not(:disabled),
+:root .ui-chip:active:not(:disabled) { transform: scale(.94); transition-duration: .08s; }
+:root .ui-pill[aria-pressed="true"] { box-shadow: 0 4px 12px -4px rgb(var(--n-accent) / .5); }
+
+/* ---------- ช่องกรอก ---------- */
+:root .ui-field {
+  border-radius: var(--ui-radius-control);
+  box-shadow: var(--ui-shadow-xs);
+  transition: border-color .18s var(--ui-smooth), box-shadow .18s var(--ui-smooth), background-color .18s var(--ui-smooth);
+}
+:root .ui-field:hover:not(:disabled):not(:focus) { border-color: var(--line-strong); }
+:root .ui-field:focus { border-color: var(--brand); box-shadow: var(--ui-ring); outline: none; }
+
+/* ---------- สวิตช์ ---------- */
+:root .ui-toggle-knob { transition: transform .38s var(--ui-spring); }
+:root .ui-toggle-track { transition: background-color .2s var(--ui-smooth), box-shadow .2s var(--ui-smooth); }
+:root .ui-toggle:focus-visible .ui-toggle-track { box-shadow: var(--ui-ring); }
+
+/* ---------- ป้าย ---------- */
+:root .ui-badge { border-color: transparent; box-shadow: inset 0 0 0 1px currentColor; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent); }
+
+/* ---------- กล่องโต้ตอบ ---------- */
+:root .ds-dialog-backdrop { background: rgb(10 14 20 / .45); backdrop-filter: blur(8px) saturate(1.1); }
+:root .ds-dialog {
+  border: 1px solid var(--line);
+  border-radius: 22px 22px 0 0;
+  box-shadow: var(--ui-shadow-pop);
+  animation: ui-dialog-in .42s var(--ui-spring);
+}
+:root .ds-dialog-header { border-bottom-color: var(--line); padding: 18px 22px; }
+:root .ds-dialog-footer { border-top-color: var(--line); padding: 14px 22px; background: rgb(var(--n-surface2) / .6); }
+:root .ds-dialog-body { padding: 22px; }
+@media (min-width: 640px) {
+  :root .ds-dialog { border-radius: 22px; }
+}
+
+/* ---------- tooltip: แคปซูลเข้ม เด้งขึ้นเบา ๆ ---------- */
+:root .ds-tooltip[data-tooltip]::after {
+  border-radius: 999px;
+  padding: 6px 10px;
+  font-weight: 500;
+  box-shadow: var(--ui-shadow-md);
+  transform: translate(-50%, 4px) scale(.96);
+  transition: opacity .18s var(--ui-smooth), transform .3s var(--ui-spring);
+}
+:root .ds-tooltip[data-tooltip]:hover::after,
+:root .ds-tooltip[data-tooltip]:focus-within::after { transform: translate(-50%, 0) scale(1); }
+
+/* ---------- ตัวเลขสรุป ---------- */
+:root .ds-stat { border-radius: var(--ui-radius-card); }
+:root .ui-stat-icon { border-radius: 10px; transition: transform .35s var(--ui-spring); }
+:root .ds-stat:hover .ui-stat-icon { transform: rotate(-6deg) scale(1.08); }
+
+/* ---------- สถานะว่าง ---------- */
+:root .ui-empty-icon { border-radius: 18px; animation: ui-float 3.2s ease-in-out infinite; }
+
+/* ---------- ปุ่ม Tailwind ดิบในหน้าต่าง ๆ (ยังไม่ได้ย้ายมาใช้ <Button>) ----------
+   ส่วนใหญ่ของแอปเขียนปุ่มเองด้วย bg-brand-600 / rounded-* — ให้ได้ความรู้สึกเดียวกับชุดกลาง
+   แตะแค่การเคลื่อนไหว/เงา ไม่แตะขนาด สี หรือรัศมี เพื่อไม่ให้เลย์เอาต์เดิมขยับ */
+:root .nova-main button:is(.bg-brand-600, .rounded-full, .rounded-lg, .rounded-xl):not(:disabled) {
+  transition: transform .3s var(--ui-spring), box-shadow .2s var(--ui-smooth), background-color .18s var(--ui-smooth), border-color .18s var(--ui-smooth), color .18s var(--ui-smooth), opacity .18s var(--ui-smooth);
+}
+:root .nova-main button:is(.bg-brand-600, .rounded-full, .rounded-lg, .rounded-xl):not(:disabled):active { transform: scale(.96); transition-duration: .08s; }
+:root .nova-main button.bg-brand-600:not(:disabled) {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .2), 0 1px 2px rgb(16 24 40 / .1), 0 4px 12px -6px rgb(var(--n-accent) / .5);
+}
+:root .nova-main button.bg-brand-600:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .2), 0 2px 4px rgb(16 24 40 / .1), 0 10px 20px -8px rgb(var(--n-accent) / .55);
+}
+
+@keyframes ui-pop-in { 0% { transform: scale(.92); } 100% { transform: scale(1); } }
+@keyframes ui-dialog-in { 0% { opacity: 0; transform: translateY(18px) scale(.97); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes ui-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }

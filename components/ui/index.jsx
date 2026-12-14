@@ -46,7 +46,7 @@ export function IconButton({ label, icon: Icon, size = "md", variant = "ghost", 
     solid: "bg-brand-600 text-white hover:bg-brand-700",
   };
   return (
-    <button type="button" aria-label={label} title={label} className={cx("inline-flex shrink-0 items-center justify-center rounded-control transition-colors", sizes[size], variants[variant] || variants.ghost, "disabled:cursor-not-allowed disabled:opacity-50", className)} {...props}>
+    <button type="button" aria-label={label} title={label} className={cx("ui-icon-btn inline-flex shrink-0 items-center justify-center rounded-control transition-colors", sizes[size], variants[variant] || variants.ghost, "disabled:cursor-not-allowed disabled:opacity-50", className)} {...props}>
       {Icon && <Icon size={size === "sm" ? 15 : 17} aria-hidden="true" />}
     </button>
   );
@@ -70,9 +70,9 @@ export function Button({
   ...props
 }) {
   const sizes = {
-    sm: "text-xs px-3 py-1.5 gap-1.5",
-    md: "text-sm px-4 py-2.5 gap-2",
-    lg: "text-[15px] px-5 py-3 gap-2",
+    sm: "text-xs px-3.5 py-1.5 gap-1.5",
+    md: "text-sm px-5 py-2.5 gap-2",
+    lg: "text-[15px] px-6 py-3 gap-2",
     icon: "p-2.5",
   };
   const variants = {
@@ -206,7 +206,7 @@ export function StatCard({ icon: Icon, label, value, sub, tone = "brand", delta,
       <div className="flex items-center justify-between gap-2">
         <div className="text-[13px] text-slate-500 font-medium min-w-0 leading-relaxed">{label}</div>
         {Icon && (
-          <span className={cx("rounded-control p-1.5 shrink-0", t.bg, t.fg)}>
+          <span className={cx("ui-stat-icon rounded-control p-1.5 shrink-0", t.bg, t.fg)}>
             <Icon size={16} />
           </span>
         )}
@@ -234,7 +234,7 @@ export function Badge({ tone = "brand", dot = false, children, className = "" })
   return (
     <span
       className={cx(
-        "inline-flex items-center gap-1.5 text-2xs font-semibold px-2 py-0.5 rounded-full border",
+        "ui-badge inline-flex items-center gap-1.5 text-2xs font-semibold px-2 py-0.5 rounded-full border",
         t.bg, t.fg, t.border,
         className
       )}
@@ -255,7 +255,7 @@ export function SearchInput({ className = "", inputClassName = "", ...props }) {
       <input
         {...props}
         className={cx(
-          "w-full rounded-control border border-slate-300 bg-white pl-10 pr-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-50",
+          "ui-field w-full rounded-full border border-slate-300 bg-white pl-10 pr-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-50",
           inputClassName
         )}
       />
@@ -270,9 +270,10 @@ export function FilterPill({ active = false, className = "", children, ...props 
   return (
     <button
       type="button"
+      aria-pressed={!!active}
       className={cx(
-        "shrink-0 rounded-full px-3.5 py-1.5 text-[13px] font-medium border whitespace-nowrap transition-colors",
-        active ? "bg-brand-600 border-brand-600 text-white" : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50",
+        "ui-pill shrink-0 rounded-full px-3.5 py-1.5 text-[13px] font-medium border whitespace-nowrap",
+        active ? "bg-brand-600 border-brand-600 text-white" : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300",
         className
       )}
       {...props}
@@ -301,7 +302,7 @@ export function Field({ label, hint, error, children }) {
 
 // ช่องกรอกเดิมเขียนแค่ "border" ไม่ระบุสี จึงได้เส้นดำหนาตาม default ของเบราว์เซอร์
 const fieldBase =
-  "w-full rounded-control border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 " +
+  "ui-field w-full rounded-control border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 " +
   "placeholder:text-slate-400 focus:outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-50 " +
   "disabled:bg-slate-50 disabled:text-slate-400";
 
@@ -332,17 +333,17 @@ export function Toggle({ checked, onChange, label, disabled = false }) {
       aria-label={label || "สลับค่า"}
       disabled={disabled}
       onClick={() => onChange?.(!checked)}
-      className="inline-flex items-center gap-2.5 group disabled:opacity-50 disabled:cursor-not-allowed"
+      className="ui-toggle inline-flex items-center gap-2.5 group disabled:opacity-50 disabled:cursor-not-allowed"
     >
       <span
         className={cx(
-          "relative w-10 h-6 rounded-full transition-colors shrink-0",
+          "ui-toggle-track relative w-10 h-6 rounded-full transition-colors shrink-0",
           checked ? "bg-brand-600" : "bg-slate-300"
         )}
       >
         <span
           className={cx(
-            "absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow-sm transition-transform",
+            "ui-toggle-knob absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow-sm transition-transform",
             checked && "translate-x-4"
           )}
         />
@@ -366,7 +367,7 @@ export function EmptyState({ icon: Icon, title, hint, action }) {
   return (
     <div className="flex flex-col items-center justify-center text-center py-14 px-6">
       {Icon && (
-        <div className="rounded-card p-3.5 mb-3.5 bg-slate-100 text-slate-400">
+        <div className="ui-empty-icon rounded-card p-3.5 mb-3.5 bg-slate-100 text-slate-400">
           <Icon size={26} />
         </div>
       )}

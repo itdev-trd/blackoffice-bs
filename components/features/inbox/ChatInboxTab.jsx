@@ -4,12 +4,17 @@ import React, { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import {
   CheckCircle2,
+  RefreshCw,
+  CornerDownRight,
+  Info,
+  Clock,
   CheckCheck,
   ExternalLink,
   Loader2,
   ArrowUpCircle,
   AlertTriangle,
-  ArrowLeft,
+  ChevronLeft,
+  Plus,
   ChevronDown,
   SlidersHorizontal,
   MessageSquare,
@@ -34,8 +39,12 @@ import { dedupeTranscript } from "@/lib/inbox/transcript";
 import Spinner from "@/components/shared/Spinner";
 import MetaLabels from "@/components/features/inbox/MetaLabels";
 import { SearchInput, FilterPill } from "@/components/ui";
+import SwipeRow from "@/components/features/inbox/SwipeRow";
+import MobileSheet from "@/components/features/inbox/MobileSheet";
 import { CHAT_STAGES } from "@/lib/constants/settings";
-import { isChatPage, chatPageIds, loadChatPageAccess, isReadOnlyChatPage } from "@/lib/constants/chat-pages";
+import { LEAD_INTEREST, leadInterestOf, leadInterestTitle } from "@/lib/constants/lead-interest";
+import { avatarTone } from "@/lib/utils/avatar-tone";
+import { isChatPage, chatPageIds, loadChatPageAccess, isReadOnlyChatPage, CHAT_PAGE_IDS } from "@/lib/constants/chat-pages";
 import { pushLeadStageToMeta, pushStageLabelToMeta } from "@/lib/utils/lead-stage";
 
 // ตัวเลือกอิโมจิชุดเต็มมีข้อมูลจำนวนมาก — โหลดเฉพาะตอนเปิดใช้ ไม่ถ่วงหน้าแชท/PWA ตอนเริ่มต้น
@@ -91,7 +100,7 @@ const MSG_WINDOW_STEP = 80;
 // ลิสต์ซ้ายโหลดทีละหน้า — poll ทุก 10 วิดึงแค่หน้าแรก แชทเก่าที่เลื่อนโหลดมาแล้วเก็บไว้ในลิสต์ต่อ
 // (เดิม limit 200 ตายตัว: ลูกค้าใหม่ทักเข้ามา 1 คน ห้องที่ 200 ก็หลุดจากลิสต์ ดูเหมือนแชทเก่าหาย ทั้งที่ข้อมูลยังอยู่ครบ)
 const LIST_PAGE = 200;
-const LIST_COLS = "id, customer_name, trade_id, manual_data, last_user_text, last_reply_text, last_reply_by, last_reply_at, last_message_at, page_id, page_name, country, cust_lang, source, entry_ad_id, entry_ad_name, comment_ad_name, comment_ad_ids, comment_ad_names, comment_is_ad, comment_promoted_to_inbox, stage, stage_manual, psid, profile_pic, awaiting_reply, unread, cust_read_at, blocked_at, synced_at, updated_at, tags, not_interested_at, purge_confirmed_at, purge_at";
+const LIST_COLS = "id, customer_name, trade_id, manual_data, last_user_text, last_reply_text, last_reply_by, last_reply_at, last_message_at, page_id, page_name, country, cust_lang, source, entry_ad_id, entry_ad_name, comment_ad_name, comment_ad_ids, comment_ad_names, comment_is_ad, comment_promoted_to_inbox, stage, stage_manual, psid, profile_pic, awaiting_reply, unread, cust_read_at, blocked_at, synced_at, updated_at, tags, not_interested_at, purge_confirmed_at, purge_at, lead_interest, lead_interest_reason, lead_interest_by";
 
 // LINE OA: แอดมินใส่ข้อมูลลูกค้าแล้ว → ต่อเลขบัญชีเทรดท้ายชื่อ (ชื่อ LINE ซ้ำกันบ่อย ดูเลขบัญชีแยกคนได้ทันที)
 const chatName = (x, fallback = "(ไม่มีชื่อ)") => {
@@ -99,12 +108,12 @@ const chatName = (x, fallback = "(ไม่มีชื่อ)") => {
   return x?.source === "line" && x?.manual_data && x?.trade_id ? `${name} · ${x.trade_id}` : name;
 };
 
-const CHAT_OPEN_COLS = "id, page_id, page_name, psid, customer_name, source, stage, stage_manual, classified_by, needs_ai, needs_verify, manual_data, manual_data_by, manual_data_at, trade_id, username, phone, email, address, awaiting_reply, unread, read_at, cust_read_at, cust_lang, country, broker, profile_pic, transcript, account_opened_at, entry_ad_id, entry_ad_name, last_user_text, last_reply_text, last_reply_by, last_reply_at, last_message_at, comment_ad_name, comment_ad_ids, comment_ad_names, comment_is_ad, comment_promoted_to_inbox, comment_permalink, blocked_at, synced_at, updated_at, notes, tags, ai_summary, ai_summary_at, not_interested_at, purge_at";
+const CHAT_OPEN_COLS = "id, page_id, page_name, psid, customer_name, source, stage, stage_manual, classified_by, needs_ai, needs_verify, manual_data, manual_data_by, manual_data_at, trade_id, username, phone, email, address, awaiting_reply, unread, read_at, cust_read_at, cust_lang, country, broker, profile_pic, transcript, account_opened_at, entry_ad_id, entry_ad_name, last_user_text, last_reply_text, last_reply_by, last_reply_at, last_message_at, comment_ad_name, comment_ad_ids, comment_ad_names, comment_is_ad, comment_promoted_to_inbox, comment_permalink, blocked_at, synced_at, updated_at, notes, tags, ai_summary, ai_summary_at, not_interested_at, purge_at, lead_interest, lead_interest_reason, lead_interest_at, lead_interest_by";
 
 const FORM_IDLE_MS = 60_000;   // ล็อคแชท (คอม): ไม่พิมพ์/กดปุ่มในฟอร์มข้อมูลลูกค้า/เพิ่มสิทธิ์นานเท่านี้ = ปล่อยห้อง
 const TAKEOVER_WAIT_S = 30;   // ล็อคแชท: คนถือล็อคมีเวลากี่วินาทีให้ตอบคำขอตอบแทน ก่อนยกให้อัตโนมัติ
 
-export default function ChatInboxTab({ allowedPages = null, alertAllowed = true, alertMin = 3, alertPages = [], alertSound = true, alertNew = true, gotoChat = null, onGotoDone, active = true }) {
+export default function ChatInboxTab({ allowedPages = null, alertAllowed = true, alertMin = 3, alertPages = [], alertSound = true, alertNew = true, gotoChat = null, onGotoDone, active = true, leadFilterRequest = null }) {
   const isInstagramComment = (row) => String(row?.id || "").startsWith("igc_");
   const isCommentChat = (row) => row?.source === "comment" || String(row?.id || "").startsWith("fbc_") || isInstagramComment(row);
   const normalizeChatSource = (row) => isCommentChat(row) && row?.source !== "comment" ? { ...row, source: "comment" } : row;
@@ -168,8 +177,14 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   const savedCacheRef = useRef({});
   const [listTab, setListTab] = useState("everything");    // everything | all(=Messenger) | line | comments
   const [unreadOnly, setUnreadOnly] = useState(false);   // กรองดูเฉพาะแชทที่ยังไม่อ่าน
+  const [waitingOnly, setWaitingOnly] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);       // มือถือ: ปุ่ม + เปิด/ปิดแถวเครื่องมือใต้ช่องพิมพ์ // กรองดูเฉพาะแชทที่ลูกค้ารอตอบ (ชิป "รอตอบ")
   const [igLimited, setIgLimited] = useState(false);   // Meta ยังให้ IG แค่ Standard Access → เห็นแค่ห้องบัญชีที่มี role ในแอป
   const [igSyncError, setIgSyncError] = useState("");     // Meta ปฏิเสธการดึงแชท IG (เช่นสิทธิ์ยังเป็น Standard Access)
+  // กรองตามระดับความสนใจที่ AI คัดกรอง (แยกจากป้าย) — กรองที่ฐานข้อมูล จึงเห็นครบทุกห้อง ไม่ใช่แค่ 200 ห้องที่โหลดอยู่
+  const [leadFilter, setLeadFilter] = useState(null);
+  const [leadBusy, setLeadBusy] = useState(null);       // { id, msg?, error? } ระหว่างกดประเมิน/ตั้งระดับ
+  useEffect(() => { if (["hot", "warm", "unclear", "cold"].includes(leadFilterRequest)) setLeadFilter(leadFilterRequest); }, [leadFilterRequest]);
   const [tagFilter, setTagFilter] = useState(null);      // กรองดูเฉพาะแชทที่ติดแท็กนี้ (null = ไม่กรอง)
   const [countryFilter, setCountryFilter] = useState(null); // กรองตามประเทศลูกค้า (null = ทุกประเทศ)
   // แผงตัวกรอง — พับเก็บได้ เพราะแถวชิป + ช่องประเทศ + แท็ก กินความสูงราว 1 ใน 3 ของแผงซ้าย
@@ -742,27 +757,49 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
 
   // AI อ่านบทสนทนา + คำตอบที่แอดมินเคยใช้จริง แล้วร่างข้อความมาใส่ช่องพิมพ์ (ไม่ส่งเอง ต้องตรวจแล้วกดส่ง)
   //   force = "ร่างใหม่" (ไม่ใช้ร่างเดิมที่แคชไว้) · ร่างใหม่จะแทนร่างเดิมในช่องพิมพ์ ไม่ต่อท้ายซ้อน
-  async function requestAiDraft(force = false) {
+  // auto = เรียกเองตอนเปิดห้องที่ลูกค้ารอตอบ: แค่โชว์ 3 แบบให้เลือก ไม่ใส่ช่องพิมพ์ ไม่ปิดแผงอื่น ไม่ย้ายโฟกัส
+  // insert=false = โชว์ 3 แบบให้เลือกอย่างเดียว ไม่ใส่ช่องพิมพ์ให้ (ปุ่ม "ให้ AI ร่าง 3 แบบ" เหนือช่องพิมพ์)
+  async function requestAiDraft(force = false, { auto = false, insert = !auto } = {}) {
     if (!selected?.id || aiDraft?.loading) return;
     const chatId = selected.id;
     const prevReply = aiDraft?.chatId === chatId ? aiDraft.reply : null;
-    setAiDraft({ loading: true, chatId }); setSavedOpen(false); setKnowledgeOpen(false);
+    setAiDraft({ loading: true, chatId, auto });
+    if (!auto) { setSavedOpen(false); setKnowledgeOpen(false); }
     // กันปุ่มหมุนค้าง: เซิร์ฟเวอร์ลองใหม่เองได้ราว 60 วิ เกินกว่านั้นถือว่าล้ม
     const timeout = new Promise((resolve) => setTimeout(() => resolve({ data: { ok: false, error: "AI ใช้เวลานานเกินไป — ลองกดใหม่อีกครั้ง" } }), 70_000));
     const { data, error } = await Promise.race([supabase.functions.invoke("chat-ai-draft", { body: { id: chatId, force } }), timeout]);
     if (selRef.current?.id !== chatId) return;   // เปลี่ยนห้องไปแล้ว ทิ้งผล
     if (error || !data?.ok) {
       const detail = data?.error || (await error?.context?.json?.().catch(() => null))?.error;
+      if (auto) { setAiDraft(null); return; }   // ร่างอัตโนมัติพลาด = เงียบไว้ ไม่ขึ้นกล่องแดงตอนแอดมินยังไม่ได้กดอะไร
       // FunctionsFetchError = ต่อเซิร์ฟเวอร์ไม่ได้ (เน็ตหลุด/ฟังก์ชันยังไม่ deploy) — ข้อความอังกฤษดิบไม่บอกว่าต้องทำอะไร
       setAiDraft({ error: detail || (error?.name === "FunctionsFetchError" ? "ติดต่อระบบ AI ไม่ได้ — เช็คอินเทอร์เน็ตแล้วกดอีกครั้ง" : error?.message) || "AI ร่างคำตอบไม่สำเร็จ", chatId });
       return;
     }
-    setAiDraft({ ...data, chatId });
+    // ฟังก์ชันรุ่นเก่า (ร่างแบบเดียว) ยังไม่มี options — ห่อให้เป็นรายการเดียวกัน UI จะได้ใช้การ์ดชุดเดียว
+    const options = Array.isArray(data.options) && data.options.length ? data.options : [{ label: "ร่างจาก AI", reply: data.reply, confidence: data.confidence }];
+    setAiDraft({ ...data, options, chatId, auto, picked: insert ? 0 : null });
+    if (!insert) return;
     setReply((r) => {
       const cur = r.trim();
       if (!cur || (prevReply && cur === prevReply.trim())) return data.reply;   // ช่องว่าง หรือยังเป็นร่างเดิมที่ไม่ได้แก้ = แทนที่
       return `${cur}\n${data.reply}`;
     });
+    setSendPreview(null);
+    replyInputRef.current?.focus();
+  }
+
+  // แตะเลือกร่างแบบไหน = ใส่ช่องพิมพ์แทนร่างเดิม (ถ้าแอดมินพิมพ์เองไว้แล้ว ต่อท้ายให้ ไม่ลบของเขา)
+  function pickAiOption(i) {
+    const opt = aiDraft?.options?.[i];
+    if (!opt) return;
+    const prev = aiDraft.picked != null ? aiDraft.options[aiDraft.picked]?.reply : null;
+    setReply((r) => {
+      const cur = r.trim();
+      if (!cur || (prev && cur === prev.trim())) return opt.reply;
+      return `${cur}\n${opt.reply}`;
+    });
+    setAiDraft((d) => (d ? { ...d, picked: i, reply: opt.reply, confidence: opt.confidence } : d));
     setSendPreview(null);
     replyInputRef.current?.focus();
   }
@@ -793,6 +830,8 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
     // แท็บ Messenger — เดิมกันออกแค่ comment กับ line ทำให้แชท Instagram หลุดมาปนอยู่ในนี้
     else query = query.not("id", "like", "fbc_%").or("source.is.null,and(source.neq.comment,source.neq.line,source.neq.instagram)");
     if (unreadOnly) query = query.eq("unread", true);
+    if (waitingOnly) query = query.eq("awaiting_reply", true);
+    if (leadFilter) query = query.eq("lead_interest", leadFilter);
 
     if (listTab === "line") {
       // ไม่กรองเพจเลย — LINE ไม่ได้ผูกกับเพจ Facebook และ RLS คุมสิทธิ์ให้อยู่แล้ว
@@ -817,6 +856,8 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
       showBlocked,
       showDropped,
       unreadOnly,
+      waitingOnly,
+      leadFilter,
       pageMode: usesPageSel ? pageSel.mode : null,
       pageSingle: usesPageSel ? pageSel.single || null : null,
       pageMulti: usesPageSel ? pageSel.multi || [] : [],
@@ -925,7 +966,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
     }, 400);
     return () => { cancelled = true; clearTimeout(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, listTab, showBlocked, showDropped, unreadOnly, pageSel.mode, pageSel.single, (pageSel.multi || []).join(",")]);
+  }, [q, listTab, showBlocked, showDropped, unreadOnly, waitingOnly, leadFilter, pageSel.mode, pageSel.single, (pageSel.multi || []).join(",")]);
 
   // ค้นประวัติข้อความเมื่อผู้ใช้เลือกแท็บ "ข้อความ" เท่านั้น เพื่อลดภาระฐานข้อมูลระหว่างพิมพ์ค้นหาสมาชิก
   useEffect(() => {
@@ -1176,6 +1217,14 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   const activeCompose = lockedBy ? "reply" : activeComposeRaw;
   // เพจดูอย่างเดียว (เช่น Jr 1Shot): ดึงมาสรุปข้อมูล — ไม่มีกล่องตอบ/ป้าย Meta (server ปฏิเสธซ้ำอยู่แล้ว)
   const selectedReadOnly = !!selected && isReadOnlyChatPage(selected.page_id);
+  // ใส่ข้อความตอบกลับที่บันทึกไว้ลงช่องพิมพ์ (+ รูปแนบ) — ใช้ทั้งเมนูข้อความบันทึกและชิปลัดเหนือช่องพิมพ์
+  function insertSaved(s) {
+    if (lockedBy) { setSavedOpen(false); setSendMsg(`🔒 ต้องให้ ${lockedBy.who.split("@")[0]} คุยเสร็จก่อน`); return; }
+    if (!savedPickAtRef.current) savedPickAtRef.current = Math.max(1, ...(selected?.transcript || []).filter((m) => m?.w === "p" && !m.pending && !m._tmp).map((m) => new Date(m.at || 0).getTime() || 0));
+    if (s.message) setReply((r) => (r ? r + "\n" + s.message : s.message));
+    if (s.images.length) setPendingFiles((p) => [...p, ...s.images.map((u, i) => ({ url: u, name: `saved-image-${i + 1}`, type: "image", preview: u }))]);
+    setSavedOpen(false);
+  }
   const typingBy = Object.fromEntries(Object.values(peers).map((v) => [v.who, v.at]));
 
   // มีร่างคำตอบ = จองห้อง · ลบร่างหมด/ส่งแล้ว = ปล่อย
@@ -1479,7 +1528,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
     window.addEventListener("focus", onFocus);
     return () => { stopped = true; clearTimeout(unreadRefreshTimerRef.current); clearTimeout(transcriptRefreshTimerRef.current); clearTimeout(prefetchTimerRef.current); clearInterval(fallback); clearInterval(readTimer); clearInterval(commentReplyTimer); clearInterval(instagramFallbackTimer); supabase.removeChannel(channel); window.removeEventListener("focus", onFocus); document.removeEventListener("visibilitychange", onVis); };
   }, [active, alertMin]);
-  useEffect(() => { setList(null); loadList(); }, [listTab, unreadOnly]);   // เปลี่ยนแท็บ/ตัวกรองยังไม่อ่าน = แสดงสถานะโหลด ไม่สรุปผิดว่าไม่มีแชท
+  useEffect(() => { setList(null); loadList(); }, [listTab, unreadOnly, waitingOnly, leadFilter]);   // เปลี่ยนแท็บ/ตัวกรองยังไม่อ่าน = แสดงสถานะโหลด ไม่สรุปผิดว่าไม่มีแชท
   useEffect(() => { setSelected(null); setList(null); loadList(); }, [showBlocked, showDropped]);
 
   useEffect(() => {
@@ -1591,6 +1640,29 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   // เลื่อนไปยัง "ข้อความที่ตอบช้า/ยังไม่ตอบ" แล้วไฮไลต์ไว้สักครู่ — ไม่ต้องไล่หาเอง
   // เปลี่ยนห้อง = กลับไปวาดแค่ช่วงท้าย
   useEffect(() => { setMsgWindow(MSG_WINDOW_STEP); }, [selected?.id]);
+  // เปิดห้องที่ข้อความล่าสุดเป็นของลูกค้า → ให้ AI ร่างคำตอบ 3 แบบไว้ก่อนเลย (14 ธ.ค. 69) — แอดมินแตะเลือกแบบที่ตรงใจ
+  //   ไม่ผูกกับธง awaiting_reply แล้ว: ห้องที่เพื่อนเปิดอ่านไปแล้วธงหาย แต่ลูกค้ายังไม่ได้คำตอบ ก็ยังควรมีร่าง
+  //   ห้องที่เราพูดล่าสุด = ไม่ร่างเอง (โชว์ปุ่ม "ให้ AI ร่าง 3 แบบ" เหนือช่องพิมพ์แทน)
+  // คุมค่า AI: เฉพาะ BeSight/LINE ที่ตอบได้ · ลูกค้าพิมพ์มาภายใน 7 วัน · ห้องละครั้งต่อข้อความใหม่ (ref + แคชฝั่ง server 30 นาที)
+  // · หน่วง 1.2 วิ กันกดไล่ดูหลายห้องแล้วยิงทุกห้อง · ไม่ยิงตอนเพื่อนกำลังตอบห้องนี้อยู่
+  const autoDraftedRef = useRef(new Set());
+  useEffect(() => {
+    const row = selected;
+    if (!row?.id || !Array.isArray(row.transcript) || lockedBy) return;
+    if (!CHAT_PAGE_IDS.includes(String(row.page_id)) || isReadOnlyChatPage(row.page_id) || isCommentChat(row)) return;
+    const last = [...row.transcript].reverse().find((m) => m && (m.w === "u" || m.w === "p") && !m.pending && String(m.t || "").trim());
+    if (!last || last.w !== "u") return;
+    if (last.at && Date.now() - Date.parse(last.at) > 7 * 86400_000) return;
+    const key = `${row.id}:${last.at || row.last_message_at || ""}`;
+    if (autoDraftedRef.current.has(key)) return;
+    const timer = setTimeout(() => {
+      if (selRef.current?.id !== row.id) return;
+      autoDraftedRef.current.add(key);
+      requestAiDraft(false, { auto: true });
+    }, 1200);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.id, Array.isArray(selected?.transcript), selected?.transcript?.length, !!lockedBy]);
   useEffect(() => {
     if (!highlightAt || !Array.isArray(selected?.transcript)) return;
     // ข้อความเป้าหมายอาจเก่ากว่าช่วงที่วาดอยู่ — เผยทั้งห้องก่อน ไม่งั้นหา element ไม่เจอ
@@ -2005,6 +2077,24 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
     } finally { setBlocking(false); }
   }
 
+  // ระดับความสนใจ (AI คัดกรอง) — เขียนผ่าน edge function chat-lead-screen เท่านั้น (หน้าเว็บไม่มีสิทธิ์เขียนคอลัมน์นี้)
+  //   screen = ให้ AI อ่านแชทนี้ตอนนี้ · set = แอดมินตั้งเอง (level null = ล้าง ให้ AI ประเมินใหม่ครั้งหน้า)
+  async function leadInterestAction(id, body) {
+    setLeadBusy({ id });
+    const { data, error } = await supabase.functions.invoke("chat-lead-screen", { body: { ...body, id } });
+    if (error || !data?.ok) {
+      const msg = data?.error || (error ? await readFunctionErrorMessage(error) : "") || "ไม่สำเร็จ";
+      setLeadBusy({ id, error: msg });
+      return;
+    }
+    const patch = {};
+    for (const k of ["lead_interest", "lead_interest_reason", "lead_interest_at", "lead_interest_by"]) if (k in data) patch[k] = data[k];
+    setSelected((s) => (s && s.id === id ? { ...s, ...patch } : s));
+    setList((l) => (l || []).map((x) => (x.id === id ? { ...x, ...patch } : x)));
+    setLeadBusy(null);
+    logActivity("set_lead_interest", { id, action: body.action, level: patch.lead_interest ?? null });
+  }
+
   async function setStage(id, stage) {
     const nowIso = new Date().toISOString();
     // เขียนได้เฉพาะคอลัมน์ที่ฝั่งเว็บมีสิทธิ์จริง (stage, stage_manual, updated_at)
@@ -2057,7 +2147,10 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   // ทำเครื่องหมายอ่านแล้ว/ยังไม่อ่าน เอง (คุมจุดแดง)
   async function setUnread(val) {
     if (!selected) return;
-    const id = selected.id;
+    return setUnreadById(selected.id, val);
+  }
+  // ใช้ได้ทั้งห้องที่เปิดอยู่และแถวในลิสต์ (ปัดซ้ายบนมือถือ)
+  async function setUnreadById(id, val) {
     setSelected((s) => (s ? { ...s, unread: val } : s));
     setList((l) => (l || []).map((x) => (x.id === id ? { ...x, unread: val } : x)));
     if (val) {
@@ -2388,6 +2481,55 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
           className="w-full rounded-lg border border-night-border px-2.5 py-2 text-xs resize-y"
         />
       </div>
+      {/* ความสนใจ (AI คัดกรอง) — แยกจากป้าย/ระยะ ไม่ส่งไป Meta · เฉพาะแชท BeSight / LINE OA BeSight
+          AI ประเมินเองเมื่อลูกค้าพิมพ์มาใหม่ (ทุก 10 นาที) · แชทเก่ากด "ให้ AI ประเมิน" ได้ · กดระดับ = ตั้งเอง (AI ไม่ทับ) · กดซ้ำ = ล้าง */}
+      {CHAT_PAGE_IDS.includes(String(selected.page_id)) && !isComment && (() => {
+        const lv = leadInterestOf(selected.lead_interest);
+        const busy = leadBusy?.id === selected.id && !leadBusy?.error;
+        const manual = selected.lead_interest_by && selected.lead_interest_by !== "ai";
+        return (
+          <div>
+            <div className="flex items-center justify-between gap-2 text-xs text-night-ink-3 mb-1">
+              <span className="inline-flex items-center gap-1"><Sparkles size={12} /> ความสนใจ (AI คัดกรอง)</span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => leadInterestAction(selected.id, { action: "screen" })}
+                title="ให้ AI อ่านแชทนี้แล้วประเมินใหม่ตอนนี้"
+                className="ui-chip inline-flex items-center gap-1 rounded-full border border-night-border bg-night-surface2 px-2 py-0.5 text-[11px] font-medium text-night-ink-2 hover:text-night-ink disabled:opacity-50"
+              >
+                {busy ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />} {lv ? "ประเมินใหม่" : "ให้ AI ประเมิน"}
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {LEAD_INTEREST.map((l) => {
+                const active = selected.lead_interest === l.key;
+                return (
+                  <button
+                    key={l.key}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => leadInterestAction(selected.id, { action: "set", level: active ? null : l.key })}
+                    title={active ? "กดอีกครั้งเพื่อล้าง (ให้ AI ประเมินใหม่เมื่อลูกค้าพิมพ์มา)" : `ตั้งเป็น "${l.label}" เอง (AI จะไม่ทับ)`}
+                    className={`ui-chip text-[11px] font-medium px-2.5 py-1 rounded-full border disabled:opacity-60 ${
+                      active ? `${l.cls} border-transparent` : "bg-night-surface2 border-night-border text-night-ink-2 hover:text-night-ink hover:border-night-accent/50"
+                    }`}
+                  >
+                    <span aria-hidden>{l.icon}</span> {l.label}
+                  </button>
+                );
+              })}
+            </div>
+            {leadBusy?.id === selected.id && leadBusy?.error && <div className="mt-1 text-[11px] text-danger-fg">{leadBusy.error}</div>}
+            {lv && (
+              <div className="mt-1 text-[11px] text-night-ink-3">
+                {manual ? `ตั้งเองโดย ${selected.lead_interest_by}` : selected.lead_interest_reason ? `AI: ${selected.lead_interest_reason}` : "AI ประเมินแล้ว"}
+              </div>
+            )}
+            {!lv && !busy && <div className="mt-1 text-[11px] text-night-ink-3">ยังไม่ได้ประเมิน — AI จะประเมินเองเมื่อลูกค้าพิมพ์มาใหม่</div>}
+          </div>
+        );
+      })()}
       {/* ระยะข้อมูลลูกค้า — กดเปลี่ยนได้จากหน้าตอบแชทเลย ไม่ต้องข้ามไปหน้าจัดการลูกค้า
           ชื่อทั้งห้าตรงกับชื่อระยะใน Leads Center ของ Meta ทุกตัว (มาใหม่ / มีคุณสมบัติ /
           สร้างคอนเวอร์ชั่นแล้ว / ลูกค้าเปิดบัญชีใหม่ / ไม่มีคุณสมบัติ) จึงเทียบกันได้ตรง ๆ
@@ -2591,6 +2733,24 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   }
 
   const fmt = (t) => { try { return new Date(t).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }); } catch { return t || ""; } };
+  // เวลาในแถวรายการ (ต้นแบบ): วันนี้ = 12:40 · เมื่อวาน · เก่ากว่านั้น = 12/12 — เวลาเต็มอยู่ใน title
+  const listTime = (t) => {
+    const d = new Date(t || "");
+    if (Number.isNaN(d.getTime())) return "";
+    const day = (x) => x.toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" });
+    const now = new Date();
+    if (day(d) === day(now)) return d.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" });
+    if (day(d) === day(new Date(now.getTime() - 86_400_000))) return "เมื่อวาน";
+    return d.toLocaleDateString("th-TH", { day: "numeric", month: "numeric", timeZone: "Asia/Bangkok" });
+  };
+  // "รอตอบ 12 นาที" — นับจากข้อความล่าสุดของลูกค้า
+  const waitLabel = (t) => {
+    const m = Math.max(0, Math.round((Date.now() - Date.parse(t || "")) / 60_000));
+    if (!Number.isFinite(m)) return "รอตอบ";
+    if (m < 60) return `รอตอบ ${Math.max(1, m)} นาที`;
+    if (m < 1440) return `รอตอบ ${Math.round(m / 60)} ชม.`;
+    return `รอตอบ ${Math.round(m / 1440)} วัน`;
+  };
   // แท็กทั้งหมดที่มีอยู่จริงในลิสต์ที่โหลดมา — ใช้ทำแถบกรอง ไม่ต้อง query แยก
   const allTags = Array.from(new Set((list || []).flatMap((x) => Array.isArray(x.tags) ? x.tags : []))).sort();
 
@@ -2616,13 +2776,19 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   // สรุปตัวกรองที่เปิดค้างอยู่ — โชว์บนหัวแผงตอนพับ กันสับสนว่า "ทำไมแชทหายไป"
   const activeFilterLabels = [
     showBlocked ? "บล็อกไว้" : showDropped ? "ไม่สนใจ" : unreadOnly ? "ยังไม่อ่าน" : null,
+    waitingOnly ? "รอตอบ" : null,
     countryFilter,
     adFilter ? (allAds.find((a) => a.id === adFilter)?.name || "ตามแอด") : null,
     tagFilter ? `🏷 ${tagFilter}` : null,
+    leadFilter ? `${leadInterestOf(leadFilter)?.icon} ${leadInterestOf(leadFilter)?.label}` : null,
   ].filter(Boolean);
 
+  // จำนวนบนชิป "รอตอบ" — นับจากรายการที่โหลดมาแล้ว (ไม่ยิงคำขอเพิ่ม · ฐานข้อมูล micro)
+  const waitingCount = (list || []).filter((x) => x.awaiting_reply && !x.blocked_at && !x.not_interested_at && !isReadOnlyChatPage(x.page_id)).length;
   const filtered = (list || []).filter((x) =>
     (!unreadOnly || x.unread) &&
+    (!waitingOnly || x.awaiting_reply) &&
+    (!leadFilter || x.lead_interest === leadFilter) &&
     (!tagFilter || (Array.isArray(x.tags) && x.tags.includes(tagFilter))) &&
     (!countryFilter || String(x.country || "").trim() === countryFilter) &&
     (!adFilter || String(x.entry_ad_id || "").trim() === adFilter) &&
@@ -2900,7 +3066,9 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
       <div className={`chat-inbox-list w-full lg:w-[300px] xl:w-[423px] border-r border-night-border flex-col shrink-0 ${selected ? "hidden lg:flex" : "flex"}`}>
         {/* หัว: โลโก้+ชื่อเพจ + dropdown เลือกเพจ */}
         <div className="chat-list-header p-2.5 border-b border-night-border relative">
-          <button onClick={() => setPageMenuOpen((o) => !o)} className="flex items-center gap-2 w-full text-left hover:bg-night-surface2 rounded-lg p-1">
+          {/* มือถือ: หัว "แชท" ตัวใหญ่ + ปุ่มเลือกเพจ (เหลือแค่รูปเพจ) + สวิตช์ช่องทาง อยู่แถวเดียวกันตามต้นแบบ */}
+          <h1 className="chat-list-h1">แชท</h1>
+          <button onClick={() => setPageMenuOpen((o) => !o)} aria-label={`เลือกเพจ: ${headerName}`} className="chat-page-btn flex items-center gap-2 w-full text-left hover:bg-night-surface2 rounded-lg p-1">
             <div className="chat-list-avatar w-9 h-9 rounded-full bg-night-surface2 overflow-hidden shrink-0 border border-night-border flex items-center justify-center relative">
               {headerPageId ? (
                 <>
@@ -2939,16 +3107,13 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
               {pageSel.mode === "multi" && <div className="text-[10px] text-night-ink-3 mt-1 px-1">ติ๊กเพจที่ต้องการดูรวมกัน (ไม่ติ๊ก = ทุกเพจ)</div>}
             </div>
           )}
-        </div>
-        {/* แท็บ + ค้นหา */}
-        <div className="chat-list-filters p-2.5 border-b border-night-border space-y-2">
           {/* แท็บเลือกช่องทาง — "ทั้งหมด" รวมทุกช่องทาง (ยกเว้นความคิดเห็น), ที่เหลือกรองเฉพาะช่องทางนั้น
-              สไตล์ underline + จุดสีต่อช่องทาง ตามดีไซน์ mockup (ไม่ใช้ segmented pill แบบเดิม) */}
-          <div className="flex gap-3 -mx-2.5 px-2.5 border-b border-night-border-subtle">
-            {[["everything", "ทั้งหมด", "#58A6FF"], ["all", "Messenger", "#0084FF"], ...(INBOX_INSTAGRAM_ENABLED ? [["instagram", "Instagram", "#E1306C"]] : []), ...(INBOX_LINE_OA_ENABLED ? [["line", "LINE OA", "#06C755"]] : []), ...(INBOX_COMMENTS_ENABLED ? [["comments", "ความคิดเห็น", "#8B949E"]] : [])].map(([k, label, dot]) => (
-              <button key={k} onClick={() => { setListTab(k); if (k === "everything") { setShowBlocked(false); setUnreadOnly(false); } }} className={`relative flex items-center gap-1.5 pb-2 pt-0.5 text-[11px] font-medium whitespace-nowrap border-b-2 -mb-px ${listTab === k ? "border-night-accent text-night-accent-light" : "border-transparent text-night-ink-2 hover:text-night-ink"}`}>
-                <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: dot }} />
-                {label}
+              สวิตช์แคปซูล ตัวที่เลือกเป็นแคปซูลทึบ (ภาษาดีไซน์ใหม่ 14 ธ.ค. 69 · สไตล์ใน design.css) */}
+          <div className="chat-channel-seg" role="tablist" aria-label="ช่องทาง">
+            {[["everything", "ทั้งหมด", "#58A6FF", "ทั้งหมด"], ["all", "Messenger", "#0084FF", "FB"], ...(INBOX_INSTAGRAM_ENABLED ? [["instagram", "Instagram", "#E1306C", "IG"]] : []), ...(INBOX_LINE_OA_ENABLED ? [["line", "LINE OA", "#06C755", "LINE"]] : []), ...(INBOX_COMMENTS_ENABLED ? [["comments", "ความคิดเห็น", "#8B949E", "คอมเมนต์"]] : [])].map(([k, label, dot, short]) => (
+              <button key={k} onClick={() => { setListTab(k); if (k === "everything") { setShowBlocked(false); setUnreadOnly(false); } }} role="tab" aria-selected={listTab === k} className={`chat-channel-btn ${listTab === k ? "is-on" : ""}`}>
+                <span className="chat-channel-dot w-1.5 h-1.5 rounded-full shrink-0" style={{ background: dot }} />
+                <span className="chat-channel-long">{label}</span><span className="chat-channel-short" aria-hidden="true">{short}</span>
                 {k === "comments" && commentUnreadCount > 0 && <span className="absolute -top-0.5 -right-2 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-night-surface" title={`มีความคิดเห็นใหม่ ${commentUnreadCount} รายการ`} />}
                 {k === "line" && lineUnreadCount > 0 && <span className="absolute -top-0.5 -right-2 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-night-surface" title={`มีแชท LINE ใหม่ ${lineUnreadCount} รายการ`} />}
                 {k === "all" && messengerUnreadCount > 0 && <span className="absolute -top-0.5 -right-2 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-night-surface" title={`มีแชท Messenger ใหม่ ${messengerUnreadCount} รายการ`} />}
@@ -2957,8 +3122,29 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
               </button>
             ))}
           </div>
-          <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาชื่อ/ข้อความ/ประเทศ"
-            inputClassName="!bg-night-surface2 !border-night-border !text-night-ink !placeholder-night-ink-3" />
+        </div>
+        {/* แท็บ + ค้นหา */}
+        <div className="chat-list-filters p-2.5 border-b border-night-border space-y-2">
+          <div className="chat-search-row">
+            <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="ชื่อ ข้อความ หรือประเทศ"
+              inputClassName="!bg-night-surface2 !border-night-border !text-night-ink !placeholder-night-ink-3" />
+            {/* มือถือ: ปุ่มตัวกรองเป็นวงกลมข้างช่องค้นหา (จอคอมใช้แถบ "ตัวกรอง" ด้านล่าง) */}
+            <button type="button" onClick={toggleFilters} aria-label="ตัวกรองเพิ่มเติม" aria-expanded={filtersOpen} className={`chat-filter-icon lg:hidden ${filtersOpen ? "is-open" : ""}`}>
+              <SlidersHorizontal size={18} />
+              {activeFilterLabels.length > 0 && <b aria-hidden="true" />}
+            </button>
+          </div>
+          {/* มือถือ: ตัวกรองที่ใช้บ่อยเป็นชิปแถวเดียว ปัดซ้ายขวาได้ — ไม่ต้องกางแผงตัวกรอง */}
+          <div className="m-chip-row" role="group" aria-label="ตัวกรองด่วน">
+            {[
+              { key: "all", label: "ทั้งหมด", on: !unreadOnly && !waitingOnly && !leadFilter && !showBlocked && !showDropped, go: () => { setUnreadOnly(false); setWaitingOnly(false); setLeadFilter(null); setShowBlocked(false); setShowDropped(false); } },
+              { key: "waiting", label: waitingCount && !waitingOnly ? `รอตอบ ${waitingCount > 99 ? "99+" : waitingCount}` : "รอตอบ", on: waitingOnly, go: () => { setShowBlocked(false); setShowDropped(false); setWaitingOnly((v) => !v); } },
+              ...LEAD_INTEREST.map((l) => ({ key: l.key, label: l.label, on: leadFilter === l.key, go: () => setLeadFilter((cur) => (cur === l.key ? null : l.key)) })),
+              { key: "unread", label: "ยังไม่อ่าน", on: unreadOnly, go: () => { setShowBlocked(false); setShowDropped(false); setUnreadOnly((v) => !v); } },
+            ].map((c) => (
+              <button key={c.key} type="button" aria-pressed={c.on} onClick={c.go} className={`m-chip ${c.on ? "is-on" : ""}`}>{c.label}</button>
+            ))}
+          </div>
           {q.trim().length >= 2 && (
             <div className="grid grid-cols-2 gap-1 rounded-control border border-night-border bg-night-surface2 p-1">
               <button type="button" onClick={() => setSearchMode("chats")} className={`rounded-md px-2 py-1 text-[11.5px] font-semibold ${searchMode === "chats" ? "bg-night-accent text-white" : "text-night-ink-2 hover:text-night-ink"}`}>สมาชิก ({filtered.length})</button>
@@ -2967,7 +3153,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
           )}
           {/* หัวแผงตัวกรอง — กดพับ/คลี่ · ตอนพับยังบอกว่ากรองอะไรค้างไว้อยู่ จะได้ไม่งงว่าทำไมแชทหาย */}
           <button type="button" onClick={toggleFilters}
-            className="flex w-full items-center gap-1.5 rounded-control border border-night-border bg-night-surface2 px-2.5 py-1.5 text-[11px] font-medium text-night-ink-2 hover:text-night-ink">
+            className="hidden lg:flex w-full items-center gap-1.5 rounded-control border border-night-border bg-night-surface2 px-2.5 py-1.5 text-[11px] font-medium text-night-ink-2 hover:text-night-ink">
             <SlidersHorizontal size={12} className="shrink-0" />
             <span className="shrink-0">ตัวกรอง</span>
             {activeFilterLabels.length > 0 && (
@@ -2977,8 +3163,8 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
           </button>
 
           {filtersOpen && <>
-          <div className="flex gap-1.5 overflow-x-auto -mx-0.5 px-0.5 pb-0.5">
-            <FilterPill active={!showBlocked && !unreadOnly} onClick={() => { setShowBlocked(false); setShowDropped(false); setUnreadOnly(false); }} className={!showBlocked && !unreadOnly ? "" : "!bg-night-surface2 !border-night-border !text-night-ink-2"}>แชทปกติ</FilterPill>
+          <div className="chat-filter-strip flex gap-1.5 overflow-x-auto -mx-0.5 px-0.5 pb-0.5">
+            <FilterPill active={!showBlocked && !unreadOnly} onClick={() => { setShowBlocked(false); setShowDropped(false); setUnreadOnly(false); setWaitingOnly(false); }} className={!showBlocked && !unreadOnly ? "" : "!bg-night-surface2 !border-night-border !text-night-ink-2"}>แชทปกติ</FilterPill>
             <FilterPill active={unreadOnly} onClick={() => { setShowBlocked(false); setShowDropped(false); setUnreadOnly((v) => !v); }} className={unreadOnly ? "" : "!bg-night-surface2 !border-night-border !text-night-ink-2"}>ยังไม่อ่าน</FilterPill>
             <FilterPill active={showBlocked} onClick={() => { setShowBlocked(true); setShowDropped(false); setUnreadOnly(false); }} className={showBlocked ? "" : "!bg-night-surface2 !border-night-border !text-night-ink-2"}>
               <span className="inline-flex items-center gap-1"><AlertTriangle size={12} /> บล็อกไว้ (สแปม)</span>
@@ -2986,6 +3172,26 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
             <FilterPill active={showDropped} onClick={() => { setShowDropped(true); setShowBlocked(false); setUnreadOnly(false); }} className={showDropped ? "" : "!bg-night-surface2 !border-night-border !text-night-ink-2"}>
               <span className="inline-flex items-center gap-1">🚫 ไม่สนใจ</span>
             </FilterPill>
+          </div>
+          {/* คัดกรองความสนใจด้วย AI — แยกจากป้าย/ระยะ กรองที่ฐานข้อมูลจึงเห็นครบทุกห้อง กดซ้ำเพื่อยกเลิก */}
+          <div className="hidden items-center gap-1.5 overflow-x-auto -mx-0.5 px-0.5 pb-0.5">
+            <span className="shrink-0 inline-flex items-center gap-1 text-[10.5px] font-medium text-night-ink-3" title="AI อ่านแชทที่ลูกค้าพิมพ์มาใหม่ทุก 10 นาที แล้วให้ระดับความสนใจ (ไม่ยุ่งกับป้าย/ระยะ และไม่ส่งไป Meta)">
+              <Sparkles size={11} /> AI คัดกรอง
+            </span>
+            {LEAD_INTEREST.map((l) => (
+              <button
+                key={l.key}
+                type="button"
+                onClick={() => setLeadFilter((cur) => (cur === l.key ? null : l.key))}
+                className={`ui-chip shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium border whitespace-nowrap ${
+                  leadFilter === l.key
+                    ? "bg-night-accent border-night-accent text-white"
+                    : "bg-night-surface2 border-night-border text-night-ink-2 hover:text-night-ink"
+                }`}
+              >
+                <span aria-hidden>{l.icon}</span> {l.label}
+              </button>
+            ))}
           </div>
           {/* เคลียร์จุดแดงทั้งช่องทางที่เปิดอยู่ — จำนวนมาจากตัวนับฐานข้อมูล (ตัวเดียวกับจุดแดง) */}
           {(scopeUnreadCount() > 0 || markAllMsg) && (
@@ -3007,7 +3213,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
           {/* แยกลูกค้าตามประเทศ / ตามแอดที่ทักมา — สร้างจากลิสต์ที่โหลดอยู่ ไม่ต้อง query แยก
               ใช้ select เพราะจำนวนกลุ่มอาจเยอะ (หลายประเทศ/หลายแอด) ถ้าทำเป็นชิปจะล้นจอ */}
           {(allCountries.length > 1 || allAds.length > 0) && (
-            <div className="flex flex-wrap gap-1.5">
+            <div className="chat-filter-selects flex flex-wrap gap-1.5">
               {allCountries.length > 1 && (
                 <select
                   value={countryFilter || ""}
@@ -3017,7 +3223,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                   }`}
                   title="แยกลูกค้าตามประเทศ"
                 >
-                  <option value="">🌏 ทุกประเทศ ({list?.length || 0})</option>
+                  <option value="">ทุกประเทศ</option>
                   {allCountries.map(([c, n]) => (
                     <option key={c} value={c}>{c} ({n})</option>
                   ))}
@@ -3032,7 +3238,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                   }`}
                   title="แยกลูกค้าตามแอดที่ทักเข้ามา"
                 >
-                  <option value="">📣 ทุกแอด</option>
+                  <option value="">ทุกแอด</option>
                   {allAds.map((a) => (
                     <option key={a.id} value={a.id}>{a.name || `แอด #${a.id.slice(-6)}`} ({a.n})</option>
                   ))}
@@ -3050,7 +3256,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
           )}
           {/* กรองตามแท็ก — แสดงเฉพาะแท็กที่มีจริงในลิสต์ที่โหลดอยู่ตอนนี้ กดซ้ำเพื่อยกเลิกกรอง */}
           {allTags.length > 0 && (
-            <div className="flex gap-1.5 overflow-x-auto -mx-0.5 px-0.5 pb-0.5">
+            <div className="chat-filter-strip flex gap-1.5 overflow-x-auto -mx-0.5 px-0.5 pb-0.5">
               {allTags.map((t) => (
                 <button
                   key={t}
@@ -3143,46 +3349,62 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
               </div>
             )
               : <>{filtered.map((x) => (
-                <button key={x.id} onClick={() => openChat(x)} onMouseEnter={() => prefetchChat(x)} onMouseLeave={cancelPrefetch} onFocus={() => prefetchChat(x)} className={`w-full text-left p-3 hover:bg-night-surface2 flex gap-2.5 ${selected?.id === x.id ? "bg-night-accent/15 chat-item-active" : ""}`}>
+                <SwipeRow key={x.id} id={x.id} actions={isCommentChat(x) ? [] : [
+                  x.unread
+                    ? { key: "read", label: "อ่านแล้ว", icon: "✓", className: "is-read", onClick: () => setUnreadById(x.id, false) }
+                    : { key: "unread", label: "ยังไม่อ่าน", icon: "●", className: "is-unread", onClick: () => setUnreadById(x.id, true) },
+                  // AI คัดกรองรับเฉพาะ BeSight + LINE OA (chat-lead-screen เช็คซ้ำฝั่ง server)
+                  ...(CHAT_PAGE_IDS.includes(String(x.page_id)) ? [x.lead_interest === "hot"
+                    ? { key: "unhot", label: "ล้างระดับ", icon: "🔥", className: "is-muted", onClick: () => leadInterestAction(x.id, { action: "set", level: null }) }
+                    : { key: "hot", label: "สนใจมาก", icon: "🔥", className: "is-hot", onClick: () => leadInterestAction(x.id, { action: "set", level: "hot" }) }] : []),
+                ]}>
+                <button onClick={() => openChat(x)} onMouseEnter={() => prefetchChat(x)} onMouseLeave={cancelPrefetch} onFocus={() => prefetchChat(x)} className={`chat-row w-full text-left p-3 hover:bg-night-surface2 flex gap-2.5 ${x.unread ? "is-unread" : ""} ${selected?.id === x.id ? "bg-night-accent/15 chat-item-active" : ""}`}>
                   <div className="relative shrink-0">
-                    <div className="w-9 h-9 rounded-full bg-night-surface2 text-night-ink-2 flex items-center justify-center text-sm font-semibold relative overflow-hidden">
+                    <div className={`chat-row-av ${avatarTone(x.id)} w-9 h-9 rounded-full bg-night-surface2 text-night-ink-2 flex items-center justify-center text-sm font-semibold relative overflow-hidden`}>
                       <span>{initial(x.customer_name)}</span>
                       {x.profile_pic && <img src={x.profile_pic} alt="" className="absolute inset-0 w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
                     </div>
-                    {x.unread && <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-500 border-2 border-night-surface shadow" />}
+                    {x.unread && <span className="chat-row-unread-dot absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-500 border-2 border-night-surface shadow" />}
+                    {!isCommentChat(x) && <span className={`chat-row-channel is-${x.source === "line" ? "line" : x.source === "instagram" ? "ig" : "fb"}`} aria-hidden="true">{x.source === "line" ? "LINE" : x.source === "instagram" ? "IG" : "FB"}</span>}
                     {showPageBadge && x.page_id && <img src={pagePic(x.page_id)} alt="" title={x.page_name || ""} referrerPolicy="no-referrer" loading="lazy" decoding="async" className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full border-2 border-night-surface bg-night-surface object-cover shadow" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-1.5 min-w-0">
-                        {x.unread && <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />}
-                        <span className={`text-sm truncate ${x.unread ? "font-bold text-night-ink" : "font-medium text-night-ink"}`}>{chatName(x)}</span>
+                        {x.unread && <span className="chat-row-unread-dot w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />}
+                        <span className={`chat-row-name text-sm truncate ${x.unread ? "font-bold text-night-ink" : "font-medium text-night-ink"}`}>{chatName(x)}</span>
                       </span>
-                      <span className="text-[10px] text-night-ink-3 shrink-0">{fmt(x.last_message_at)}</span>
+                      <span className="chat-row-time text-[10px] text-night-ink-3 shrink-0" title={fmt(x.last_message_at)}>{listTime(x.last_message_at)}</span>
                     </div>
                     {/* ข้อ 3: ถ้าแอดมินตอบทีหลังลูกค้า ให้โชว์ข้อความแอดมินพร้อมชื่อคนตอบ ไม่งั้นโชว์ข้อความลูกค้า */}
                     {(() => {
                       const replyNewer = x.last_reply_at && (!x.last_message_at || new Date(x.last_reply_at).getTime() >= new Date(x.last_message_at).getTime() - 1000) && x.last_reply_text;
                       if (replyNewer) return (
-                        <div className="text-xs text-night-ink-2 truncate">
-                          <span className="text-emerald-400 font-medium">{x.last_reply_by ? `${x.last_reply_by}: ` : "เพจ: "}</span>
+                        <div className="chat-row-preview text-xs text-night-ink-2 truncate">
+                          <span className="chat-row-by text-emerald-400 font-medium">{x.last_reply_by ? `${x.last_reply_by.split("@")[0]}: ` : "เพจ: "}</span>
                           {x.last_reply_text}
                         </div>
                       );
-                      return <div className="text-xs text-night-ink-2 truncate">{x.last_user_text || "-"}</div>;
+                      return <div className="chat-row-preview text-xs text-night-ink-2 truncate">{x.last_user_text || "-"}</div>;
                     })()}
-                    <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                    {/* ป้ายในแถว: ระดับความสนใจ + รอตอบ ก่อน (ต้นแบบ) · ที่เหลือ (ระยะ/ประเทศ/แอด/แท็ก) = chat-row-extra ซ่อนบนมือถือ */}
+                    <div className="chat-row-tags flex items-center gap-1.5 mt-1 flex-wrap">
+                      {(() => {
+                        const lv = leadInterestOf(x.lead_interest);
+                        return lv && <span title={leadInterestTitle(x)} className={`lead-pill lead-${lv.key} text-[10px] font-semibold px-1.5 py-0.5 rounded-full`}>{lv.label}</span>;
+                      })()}
+                      {x.awaiting_reply && !isReadOnlyChatPage(x.page_id) && <span className="wait-pill">{waitLabel(x.last_message_at)}</span>}
                       {!isCommentChat(x) && x.source !== "line" && (() => {
                         const st = CHAT_STAGES.find((s) => s.key === (x.stage_manual || x.stage || "new")) || CHAT_STAGES[0];
-                        return <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${st.cls}`}>{st.label}</span>;
+                        return <span className={`chat-row-extra text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${st.cls}`}>{st.label}</span>;
                       })()}
                       {(showPageBadge || isCommentChat(x)) && x.page_name && (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold px-1.5 py-0.5 rounded-md bg-night-accent/25 text-night-accent-light max-w-[160px]">
+                        <span className={`chat-row-page ${isReadOnlyChatPage(x.page_id) ? "is-readonly" : ""} inline-flex items-center gap-1 text-xs font-semibold px-1.5 py-0.5 rounded-md bg-night-accent/25 text-night-accent-light max-w-[160px]`}>
                           <img src={pagePic(x.page_id)} alt="" referrerPolicy="no-referrer" loading="lazy" decoding="async" className="w-4 h-4 rounded-full object-cover shrink-0" onError={(e) => { e.currentTarget.style.display = "none"; }} />
                           <span className="truncate">{x.page_name}</span>
                         </span>
                       )}
-                      {x.country && <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-400">{x.country}</span>}
+                      {x.country && <span className="chat-row-extra text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-400">{x.country}</span>}
                       {isCommentChat(x)
                         ? <>
                             <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${isInstagramComment(x) ? "bg-fuchsia-500/25 text-fuchsia-400" : "bg-sky-500/25 text-sky-400"}`}>
@@ -3192,17 +3414,16 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                               {x.comment_ad_name || `Ad ID ${x.entry_ad_id || "-"}`}
                             </span>}
                           </>
-                        : x.source === "line"
-                          ? <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#06C755]/15 text-[#00722F] dark:text-[#3FCF6A] font-semibold">LINE OA</span>
-                        : x.source === "instagram"
-                          ? <span className="text-[10px] px-1.5 py-0.5 rounded bg-fuchsia-500/25 text-fuchsia-400 font-semibold">◎ Instagram</span>
-                          : (x.entry_ad_id || x.source === "ad") && <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-400">{x.entry_ad_id ? `แอด` : "โฆษณา"}</span>}
+                        : x.source === "line" || x.source === "instagram"
+                          ? null /* ช่องทางบอกด้วยป้ายเล็กที่รูปแล้ว */
+                          : (x.entry_ad_id || x.source === "ad") && <span className="chat-row-extra text-[10px] px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-400">{x.entry_ad_id ? `แอด` : "โฆษณา"}</span>}
                       {Array.isArray(x.tags) && x.tags.map((t) => (
-                        <span key={t} className="text-[10px] px-1.5 py-0.5 rounded bg-night-accent/15 text-night-accent-light">🏷 {t}</span>
+                        <span key={t} className="chat-row-extra text-[10px] px-1.5 py-0.5 rounded bg-night-accent/15 text-night-accent-light">🏷 {t}</span>
                       ))}
                     </div>
                   </div>
                 </button>
+                </SwipeRow>
               ))}
               {!q.trim() && !listEnd && (
                 <div ref={loadMoreRef} className="p-3 text-center">
@@ -3240,30 +3461,42 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                   ไม่ต้องเว้น safe-area บนเองแล้ว — แผงนี้ไม่ได้ทับแถบสถานะอีกต่อไป (อยู่ใต้แถบเมนูบนของแอป
                   ซึ่งเว้น safe-area ไว้ให้แล้ว ส่วนตอนคีย์บอร์ดเปิดที่กลับไปเป็น fixed ก็บวก safe-area ใน
                   nova.css ให้แล้ว) ถ้าเว้นตรงนี้อีกจะกลายเป็นช่องว่างค้างใต้แถบเมนูบนเท่าความสูงติ่งจอ */}
-              <div className="px-3 py-2.5 border-b border-night-border flex items-center gap-2 shrink-0 bg-night-surface">
-                <button className="chat-mobile-back lg:hidden p-1 -ml-1 text-night-ink-2" onClick={() => { setSelected(null); setInfoOpen(false); }}><ArrowLeft size={20} /></button>
-                <div className="w-10 h-10 rounded-full bg-night-accent/25 text-brand-600 dark:text-night-accent-light flex items-center justify-center text-sm font-semibold shrink-0 relative overflow-hidden">
+              <div className="chat-head px-3 py-2.5 border-b border-night-border flex items-center gap-2 shrink-0 bg-night-surface">
+                <button className="chat-mobile-back lg:hidden p-1 -ml-1 text-night-ink-2" aria-label="กลับไปรายการแชท" onClick={() => { setSelected(null); setInfoOpen(false); }}><ChevronLeft size={26} /></button>
+                <div className={`chat-head-av ${avatarTone(selected.id)} w-10 h-10 rounded-full bg-night-accent/25 text-brand-600 dark:text-night-accent-light flex items-center justify-center text-sm font-semibold shrink-0 relative overflow-hidden`}>
                   <span>{initial(selected.customer_name)}</span>
                   {selected.profile_pic && <img src={selected.profile_pic} alt="" className="absolute inset-0 w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="font-semibold text-night-ink truncate">{chatName(selected)}</div>
+                  <div className="chat-head-name font-semibold text-night-ink truncate">{chatName(selected)}</div>
                   <div className="flex items-center gap-2 flex-wrap">
                     {selected.page_name && (
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold px-1.5 py-0.5 rounded-md bg-night-accent/25 text-night-accent-light max-w-[45vw] sm:max-w-[240px]">
+                      <span className="chat-head-page inline-flex items-center gap-1 text-xs font-semibold px-1.5 py-0.5 rounded-md bg-night-accent/25 text-night-accent-light max-w-[45vw] sm:max-w-[240px]">
                         <img src={pagePic(selected.page_id)} alt="" className="w-4 h-4 rounded-full object-cover shrink-0" onError={(e) => { e.currentTarget.style.display = "none"; }} />
                         <span className="truncate">{selected.page_name}</span>
                       </span>
                     )}
-                    <button onClick={() => setInfoOpen((o) => !o)} className="text-[11px] text-night-ink-2 flex items-center gap-1 hover:text-brand-600 shrink-0">
-                      มาจาก {adSources.length ? `แอด ${adSources.length} ตัว` : srcLabel(selected)} <ChevronDown size={12} className={infoOpen ? "rotate-180" : ""} />
+                    {leadInterestOf(selected.lead_interest) && (
+                      <span title={leadInterestTitle(selected)} className={`lead-pill lead-${selected.lead_interest} shrink-0`}>
+                        {leadInterestOf(selected.lead_interest).label}
+                      </span>
+                    )}
+                    <button onClick={() => setInfoOpen((o) => !o)} className="chat-head-src text-[11px] text-night-ink-2 flex items-center gap-1 hover:text-brand-600 min-w-0">
+                      <span className="truncate">มาจาก {adSources.length ? `แอด ${adSources.length} ตัว` : srcLabel(selected)}{selected.country ? ` · ${selected.country}` : ""}</span> <ChevronDown size={12} className={`shrink-0 ${infoOpen ? "rotate-180" : ""}`} />
                     </button>
                   </div>
                   {/* ป้ายกำกับจาก Meta — ต้องเห็นก่อนเริ่มตอบ (จ่ายแล้ว/ลูกค้าเก่า/สแปม)
                       ติด/ถอด/สร้างที่นี่ได้เลย ผลขึ้นใน Meta Business Suite ทันที
                       LINE/Instagram จะไม่เรนเดอร์ เพราะ Meta ผูกป้ายกับ PSID ของเพจ Facebook เท่านั้น */}
-                  <div className="mt-1"><MetaLabels row={selected} onLabelsChange={syncQuickTagsFromMeta} refreshToken={metaLabelsRefreshToken} /></div>
+                  <div className="chat-head-labels mt-1"><MetaLabels row={selected} onLabelsChange={syncQuickTagsFromMeta} refreshToken={metaLabelsRefreshToken} /></div>
                 </div>
+                {/* มือถือ: เปิดข้อมูลลูกค้าเป็นแผ่นเลื่อนจากด้านล่าง (จอคอมมีแผงขวาอยู่แล้ว) */}
+                {!hasSidePanel && !lockedBy && (
+                  <button type="button" className="m-head-btn" aria-label="ข้อมูลลูกค้า" title="ข้อมูลลูกค้า"
+                    onClick={() => { setComposeMode("customer"); if (isTouchRef.current) markFormActivity(); }}>
+                    <Info size={20} />
+                  </button>
+                )}
               </div>
 
               {/* แผงรายละเอียดแอด (กดขยายจากหัวแชท) */}
@@ -3308,7 +3541,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                 </div>
               )}
               {selected.source === "line" && (
-                <div className="px-3 py-2 border-b border-emerald-500/40 bg-emerald-500/15 text-[11px] shrink-0 flex flex-wrap items-center gap-2">
+                <div className="chat-line-strip px-3 py-2 border-b border-emerald-500/40 bg-emerald-500/15 text-[11px] shrink-0 flex flex-wrap items-center gap-2">
                   {/* เขียว LINE ทึบ + ตัวขาว ได้คอนทราสต์แค่ 2.26 (ต่ำกว่าเกณฑ์ทั้งสองธีม)
                       ใช้แพทเทิร์นเดียวกับป้ายในลิสต์: พื้นเขียวจาง + ตัวเขียวเข้ม — อ่านออกและยังเป็นสี LINE */}
                   <span className="px-2 py-0.5 rounded-full bg-[#06C755]/15 text-[#00722F] dark:text-[#3FCF6A] font-semibold">LINE OA</span>
@@ -3316,7 +3549,14 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                   <span className="text-amber-400 md:ml-auto">คำตอบจาก LINE OA Manager ไม่ถูกส่งออกทาง API · ตอบจากแอปนี้เพื่อให้ประวัติครบ</span>
                 </div>
               )}
-              <div className="flex-1 min-h-[96px] overflow-y-auto overscroll-contain p-4 space-y-2 bg-night-surface2/40">
+              {/* มือถือ: แถบสรุปจาก AI ใต้หัวแชท — รู้เรื่องลูกค้าทันทีไม่ต้องไล่อ่านย้อน · แตะ = เปิดข้อมูลลูกค้า */}
+              {!hasSidePanel && !lockedBy && (selected.lead_interest_reason || selected.ai_summary) && (
+                <button type="button" className="chat-ai-bar" onClick={() => { setComposeMode("customer"); if (isTouchRef.current) markFormActivity(); }}>
+                  <Sparkles size={15} className="shrink-0 mt-0.5" />
+                  <span>AI: {selected.lead_interest_reason || selected.ai_summary}</span>
+                </button>
+              )}
+              <div className="chat-thread flex-1 min-h-[96px] overflow-y-auto overscroll-contain p-4 space-y-2 bg-night-surface2/40">
                 {selected.transcript === null ? <Spinner label="กำลังโหลดบทสนทนา..." /> : <>{tStart > 0 && (
                   <div className="flex justify-center">
                     <button type="button" onClick={() => setMsgWindow((n) => n + MSG_WINDOW_STEP * 2)}
@@ -3346,9 +3586,9 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                           : <>
                             {/* บับเบิลเป็น div ไม่ใช่ button — เดิมทั้งก้อนเป็นปุ่ม คลิกแล้วเปิดเมนู ทำให้ลากเลือก/ก๊อปข้อความไม่ได้
                                 เมนูย้ายไปปุ่ม ⋯ ที่โผล่ตอนเอาเมาส์ชี้ (เหมือน Messenger) */}
-                            <div className="chat-bubble-me block w-full text-left text-white rounded-2xl rounded-br-sm px-3 py-2 text-sm whitespace-pre-wrap break-words shadow-sm select-text cursor-text">{m.t}</div>
+                            <div className="chat-bubble chat-bubble-me block w-full text-left text-white rounded-2xl rounded-br-sm px-3 py-2 text-sm whitespace-pre-wrap break-words shadow-sm select-text cursor-text">{m.t}</div>
                             {showTh(m) && (
-                              <div className="text-[11px] text-night-accent-light mt-0.5 px-1 whitespace-pre-wrap break-words text-right">🇹🇭 {thOf(m) || "กำลังแปล..."}</div>
+                              <div className="chat-tr is-me text-[11px] text-night-accent-light mt-0.5 px-1 whitespace-pre-wrap break-words text-right">🇹🇭 {thOf(m) || "กำลังแปล..."}</div>
                             )}
                           </>}
                         {/* ปุ่ม ⋯ เปิดเมนูข้อความ — บนคอมโผล่ตอนชี้เมาส์ บนมือถือโชว์ตลอด (ไม่มี hover ให้ใช้) */}
@@ -3368,7 +3608,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                         )}
                       </div>
                       {/* ผู้ตอบ: ส่งจากแอปเรารู้อีเมล (m.by) · ตอบจากกล่องข้อความเพจ Meta ไม่ส่งชื่อมา = "ตอบจากเพจ" */}
-                      <div className="text-[10px] text-night-ink-3 mt-0.5 pr-1 flex items-center gap-1">
+                      <div className="chat-meta text-[10px] text-night-ink-3 mt-0.5 pr-1 flex items-center gap-1">
                         {m.auto_reply
                           ? <span className="text-amber-400 font-medium" title="LINE ตอบลูกค้าไปเองแล้ว (ตั้งใน LINE OA Manager) — ระบบบันทึกไว้ให้เห็นเท่านั้น ไม่ได้ส่งซ้ำ">🤖 {m.by || "ตอบอัตโนมัติ"}</span>
                           : <span className="text-emerald-400 font-medium">{m.by || "ตอบจากเพจ"}</span>}
@@ -3407,9 +3647,9 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                                 : <img src={m.img} alt="รูปลูกค้า" className="max-w-full max-h-60 rounded-2xl object-contain" />}
                             </button>
                           : <>
-                              <div className="block w-full text-left bg-night-surface border border-night-border rounded-2xl rounded-bl-sm px-3 py-2 text-sm whitespace-pre-wrap break-words text-night-ink select-text cursor-text">{m.t}</div>
+                              <div className="chat-bubble chat-bubble-cust block w-full text-left bg-night-surface border border-night-border rounded-2xl rounded-bl-sm px-3 py-2 text-sm whitespace-pre-wrap break-words text-night-ink select-text cursor-text">{m.t}</div>
                               {showTh(m) && (
-                                <div className="text-[11px] text-emerald-400 mt-0.5 px-1 whitespace-pre-wrap break-words">🇹🇭 {thOf(m) || "กำลังแปล..."}</div>
+                                <div className="chat-tr text-[11px] text-emerald-400 mt-0.5 px-1 whitespace-pre-wrap break-words">🇹🇭 {thOf(m) || "กำลังแปล..."}</div>
                               )}
                             </>}
                         {/* ปุ่ม ⋯ เปิดเมนูข้อความ — บนคอมโผล่ตอนชี้เมาส์ บนมือถือโชว์ตลอด (ไม่มี hover ให้ใช้) */}
@@ -3467,10 +3707,20 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                           </div>
                         );
                       })()}
-                      <div className="text-[10px] text-night-ink-3 mt-0.5 pl-1">{fmtMsgTime(m.at)}</div>
+                      <div className="chat-meta text-[10px] text-night-ink-3 mt-0.5 pl-1">{fmtMsgTime(m.at)}</div>
                     </div>
                   )
-                ))}<div ref={bottomRef} /></>}
+                ))}
+                {/* ลูกค้ารอตอบอยู่ — บอกท้ายบทสนทนาว่ารอมานานเท่าไหร่ (ต้นแบบรีโนเวท 14 ธ.ค. 69) */}
+                {selected.awaiting_reply && !selectedReadOnly && (() => {
+                  const last = [...tItems].reverse().find((x) => x?.w === "u" && x.at);
+                  const ms = last ? Date.now() - Date.parse(last.at) : NaN;
+                  if (!Number.isFinite(ms) || ms < 60_000) return null;
+                  const min = Math.round(ms / 60_000);
+                  const label = min < 60 ? `${min} นาที` : min < 1440 ? `${Math.round(min / 60)} ชม.` : `${Math.round(min / 1440)} วัน`;
+                  return <div className="chat-wait-pill"><Clock size={13} strokeWidth={2.4} /> ลูกค้ารอตอบ {label}</div>;
+                })()}
+                <div ref={bottomRef} /></>}
               </div>
               {/* ใครกำลังพิมพ์อยู่ในห้องนี้ — กันสองคนตอบทับกัน */}
               {Object.keys(typingBy).length > 0 && !lockedBy && (
@@ -3536,36 +3786,21 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                     </div>
                   </div>
                 )}
-                {!hasSidePanel && (
-                <div className="mb-2 flex items-center gap-1 rounded-xl bg-night-surface2 p-1">
-                  {[
-                    ["reply", "ตอบแชท"],
-                    ...(isBeSightPage(selected) ? [["trade", "เช็คไอดีเทรด"]] : []),
-                    ["customer", "ข้อมูลลูกค้า"],
-                  ].map(([key, label]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => { setComposeMode(key); if (key === "reply") clearFormActivity(); else if (isTouchRef.current) markFormActivity(); }}
-                      className={`flex-1 rounded-lg px-2 py-1.5 text-[12px] font-medium transition ${
-                        composeMode === key
-                          ? "bg-night-accent text-white shadow-sm"
-                          : "text-night-ink-2 hover:text-night-ink"
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                )}
+                {/* มือถือ: แท็บ ตอบแชท/เช็คไอดีเทรด/ข้อมูลลูกค้า ถอดออกแล้ว (รีโนเวท 14 ธ.ค. 69) — กินที่จนแทบไม่เหลือที่ให้อ่านแชท
+                    ข้อมูลลูกค้า = ปุ่ม ⓘ บนหัวแชท · เช็คไอดีเทรด = ปุ่มในแถวเครื่องมือใต้ช่องพิมพ์ · ทั้งสองเปิดเป็นแผ่นเลื่อนจากด้านล่าง */}
 
                 {activeCompose === "trade" && (
-                  <div {...formActivityProps} className="max-h-[32vh] overflow-y-auto overscroll-contain rounded-xl border border-night-border p-3">
+                  <MobileSheet title="เช็คไอดีเทรด" onClose={() => { setComposeMode("reply"); clearFormActivity(); }}>
+                  <div {...formActivityProps} className="m-sheet-body">
                     <TradeIdChecker darkMode />
                   </div>
+                  </MobileSheet>
                 )}
                 {activeCompose === "customer" && (
-                  <div {...formActivityProps} className="max-h-[32vh] overflow-y-auto overscroll-contain rounded-xl border border-night-border px-3 py-2.5">
+                  <MobileSheet title={chatName(selected, "ข้อมูลลูกค้า")} onClose={() => { setComposeMode("reply"); clearFormActivity(); }}>
+                  <div {...formActivityProps} className="m-sheet-body">
+                    {/* ความสนใจ (AI) + สรุป + ระยะ มาก่อน — ตัดสินใจได้ในจอแรก แล้วค่อยกรอกข้อมูลด้านล่าง */}
+                    <div className="mb-3">{ConversationInsights()}</div>
                     <CustomerDataForm
                       darkMode
                       compact
@@ -3582,7 +3817,6 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                       {selected.unread
                         ? <button onClick={() => setUnread(false)} className="w-full text-xs border border-emerald-500/40 text-emerald-400 rounded-lg px-2 py-1.5">ทำเป็นอ่านแล้ว</button>
                         : <button onClick={() => setUnread(true)} className="w-full text-xs border border-night-border text-night-ink-2 rounded-lg px-2 py-1.5">ทำเป็นยังไม่อ่าน</button>}
-                      {ConversationInsights()}
                       {retentionBox}
                       <button onClick={() => blockCustomer(selected.id, !selected.blocked_at)} disabled={blocking}
                         className={`w-full text-xs rounded-lg px-2 py-1.5 font-medium flex items-center justify-center gap-1 disabled:opacity-50 ${selected.blocked_at ? "border border-emerald-500/40 text-emerald-400" : "border border-rose-500/40 text-rose-400"}`}>
@@ -3590,6 +3824,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                       </button>
                     </div>
                   </div>
+                  </MobileSheet>
                 )}
 
                 {activeCompose === "reply" && selectedReadOnly && (
@@ -3600,7 +3835,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                 )}
                 {activeCompose === "reply" && !selectedReadOnly && (<>
                 {(
-                  <div className="chat-compose-guide flex items-center gap-2 mb-2 flex-wrap rounded-xl px-3 py-2">
+                  <div className="chat-compose-guide hidden lg:flex items-center gap-2 mb-2 flex-wrap rounded-xl px-3 py-2">
                     <div className="text-[11px] font-medium">✦ พิมพ์ไทย — ระบบแปลแล้วส่ง <span className="opacity-60">(Ctrl/⌘+Enter = ส่ง)</span></div>
                     <label className="chat-language-control text-[11px] flex items-center gap-1.5 ml-auto rounded-lg px-2 py-1">
                       <span className="font-semibold">🌐 แปลเป็น</span>
@@ -3641,7 +3876,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                     {savedReplies.length === 0 ? (
                       <div className="px-3 py-3 text-xs text-night-ink-2">{savedErr ? `ดึงไม่ได้: ${savedErr}` : "ยังไม่มีข้อความบันทึกไว้สำหรับช่องทางนี้ — เพิ่มได้ที่ ตั้งค่า › ข้อความบันทึกไว้"}</div>
                     ) : savedReplies.map((s, idx) => (
-                      <button key={s.id} onClick={() => { if (patternMode) { if (!savedPickAtRef.current) savedPickAtRef.current = Math.max(1, ...(selected?.transcript || []).filter((m) => m?.w === "p" && !m.pending && !m._tmp).map((m) => new Date(m.at || 0).getTime() || 0)); setPatternPick((p) => (p.includes(s.id) ? p.filter((x) => x !== s.id) : [...p, s.id])); return; } if (lockedBy) { setSavedOpen(false); setSendMsg(`🔒 ต้องให้ ${lockedBy.who.split("@")[0]} คุยเสร็จก่อน`); return; } if (!savedPickAtRef.current) savedPickAtRef.current = Math.max(1, ...(selected?.transcript || []).filter((m) => m?.w === "p" && !m.pending && !m._tmp).map((m) => new Date(m.at || 0).getTime() || 0)); if (s.message) setReply((r) => (r ? r + "\n" + s.message : s.message)); if (s.images.length) setPendingFiles((p) => [...p, ...s.images.map((u, i) => ({ url: u, name: `saved-image-${i + 1}`, type: "image", preview: u }))]); setSavedOpen(false); }} className={`w-full text-left px-3 py-2 hover:bg-night-surface2 flex gap-2 ${patternMode && patternPick.includes(s.id) ? "bg-night-surface2" : ""}`}>
+                      <button key={s.id} onClick={() => { if (patternMode) { if (!savedPickAtRef.current) savedPickAtRef.current = Math.max(1, ...(selected?.transcript || []).filter((m) => m?.w === "p" && !m.pending && !m._tmp).map((m) => new Date(m.at || 0).getTime() || 0)); setPatternPick((p) => (p.includes(s.id) ? p.filter((x) => x !== s.id) : [...p, s.id])); return; } insertSaved(s); }} className={`w-full text-left px-3 py-2 hover:bg-night-surface2 flex gap-2 ${patternMode && patternPick.includes(s.id) ? "bg-night-surface2" : ""}`}>
                         {patternMode && (
                           <span className={`shrink-0 w-5 h-5 mt-0.5 rounded-full border text-[10px] font-bold flex items-center justify-center ${patternPick.includes(s.id) ? "bg-night-accent border-night-accent text-white" : "border-night-border text-transparent"}`}>{patternPick.indexOf(s.id) + 1 || "·"}</span>
                         )}
@@ -3709,7 +3944,38 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                     </div>
                   </div>
                 )}
-                {aiDraft && aiDraft.chatId === selected.id && !aiDraft.loading && (
+                {/* ยังไม่มีร่างในห้องนี้ = ปุ่มเรียก AI ให้เห็นชัด ไม่ต้องไปหาในแถว + */}
+                {(!aiDraft || aiDraft.chatId !== selected.id) && !isReadOnlyChatPage(selected.page_id) && Array.isArray(selected.transcript) && selected.transcript.length > 0 && (
+                  <button type="button" className="ai-suggest-cta" onClick={() => requestAiDraft(false, { insert: false })} disabled={!!lockedBy}>
+                    <Sparkles size={14} /> ให้ AI ร่างคำตอบ 3 แบบ
+                  </button>
+                )}
+                {/* ร่างคำตอบ — รายการแนวตั้ง แตะแถวไหน = ใส่ช่องพิมพ์ (ยังไม่ส่ง) */}
+                {aiDraft?.loading && aiDraft.chatId === selected.id && (
+                  <div className="ai-suggest" role="status" aria-label="AI กำลังร่างคำตอบ">
+                    <div className="ai-suggest-head"><Loader2 size={14} className="animate-spin" /> AI กำลังร่างคำตอบ… <span className="ai-suggest-sub">ราว 10–20 วิ</span></div>
+                    {[0, 1, 2].map((i) => <div key={i} className="ai-suggest-row is-skeleton"><CornerDownRight size={18} aria-hidden="true" /><span /></div>)}
+                  </div>
+                )}
+                {aiDraft && aiDraft.chatId === selected.id && !aiDraft.loading && !aiDraft.error && aiDraft.options?.length > 0 && (
+                  <div className="ai-suggest" role="group" aria-label="คำตอบที่ AI ร่างไว้">
+                    <div className="ai-suggest-head">
+                      <Sparkles size={14} /> AI ร่างคำตอบ <span className="ai-suggest-sub">แตะเพื่อใช้</span>
+                      <button type="button" onClick={() => requestAiDraft(true, { insert: false })} disabled={!!lockedBy} aria-label="ร่างใหม่" title="ร่างใหม่"><RefreshCw size={14} /></button>
+                      <button type="button" onClick={() => setAiDraft(null)} aria-label="ปิดร่าง AI" title="ปิด"><X size={15} /></button>
+                    </div>
+                    {aiDraft.options.map((o, i) => (
+                      <button key={i} type="button" className={`ai-suggest-row ${aiDraft.picked === i ? "is-picked" : ""}`} onClick={() => pickAiOption(i)} aria-pressed={aiDraft.picked === i}
+                        title={`${o.label || "ร่าง AI"} · มั่นใจ ${Math.round((o.confidence || 0) * 100)}%`}>
+                        <CornerDownRight size={18} aria-hidden="true" />
+                        <span className="ai-suggest-text">{o.reply}</span>
+                        {o.confidence < 0.4 && <span className="ai-suggest-warn">ตรวจก่อนส่ง</span>}
+                      </button>
+                    ))}
+                    {aiDraft.note && <p className="ai-suggest-note" title={aiDraft.note}>{aiDraft.note}</p>}
+                  </div>
+                )}
+                {aiDraft && aiDraft.chatId === selected.id && !aiDraft.loading && aiDraft.error && (
                   <div className={`flex items-start justify-between gap-2 rounded-lg px-3 py-2 mb-1 text-xs border ${aiDraft.error ? "border-rose-500/40 bg-rose-500/10 text-rose-300" : "border-violet-500/30 bg-violet-500/10 text-night-ink-2"}`}>
                     {aiDraft.error ? <span className="flex flex-wrap items-center gap-x-2">{aiDraft.error}<button onClick={() => requestAiDraft(true)} className="underline underline-offset-2">ลองอีกครั้ง</button></span> : (
                       <div className="min-w-0 space-y-1">
@@ -3751,11 +4017,39 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                     ))}
                   </div>
                 )}
+                {/* มือถือ: ข้อความบันทึกเป็นชิปลัดเหนือช่องพิมพ์ — แตะแล้วใส่ช่องพิมพ์ (ยังไม่ส่ง) */}
+                {!hasSidePanel && !lockedBy && !patternMode && savedReplies.length > 0 && (
+                  <div className="m-quick-row" role="group" aria-label="ข้อความตอบกลับด่วน">
+                    {savedReplies.slice(0, 12).map((sr) => (
+                      <button key={sr.id} type="button" className="m-quick-chip" title={sr.message} onClick={() => insertSaved(sr)}>
+                        {sr.images.length > 0 && <span aria-hidden>🖼</span>}
+                        {(sr.title || sr.message || "").slice(0, 28)}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="relative">
-                  <div className={`flex items-end gap-2 rounded-lg border border-night-border bg-night-surface2 overflow-hidden pr-1.5 py-1.5`}>
-                    <textarea ref={replyInputRef} readOnly={!!lockedBy} value={reply} onChange={(e) => { if (lockedBy) return; setReply(e.target.value); setSendPreview(null); notifyTyping(!e.target.value.trim()); }} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) prepareSendPreview(); }} rows={2} placeholder={lockedBy ? `🔒 ${lockedBy.who.split("@")[0]} กำลังตอบแชทนี้ — ดูได้อย่างเดียว` : "พิมพ์คำตอบเป็นไทย..."} className="flex-1 bg-transparent border-0 px-3 py-1 text-sm leading-relaxed resize-none focus:outline-none" />
-                    <button onClick={prepareSendPreview} disabled={sending || !!lockedBy || (!reply.trim() && pendingFiles.length === 0)} className="bg-night-accent text-white rounded-md px-3.5 py-2 text-sm font-semibold disabled:opacity-50 flex items-center gap-1.5 shrink-0 self-end">
-                      {sending ? <Loader2 className="animate-spin" size={15} /> : (!reply.trim() && pendingFiles.length > 0) ? <ArrowUpCircle size={15} /> : <Send size={15} />} {(!reply.trim() && pendingFiles.length > 0) ? "ส่งรูป" : "ส่ง"}
+                  <div className={`chat-input-box flex items-end gap-2 rounded-lg border border-night-border bg-night-surface2 overflow-hidden pr-1.5 py-1.5`}>
+                    {/* มือถือ (ต้นแบบ): ปุ่ม + เปิดเครื่องมือ (แนบไฟล์/ข้อความบันทึก/เช็คไอดี/คลังคำตอบ/AI ร่าง) */}
+                    <button type="button" className={`m-plus-btn lg:hidden ${toolsOpen ? "is-open" : ""}`} aria-label="เครื่องมือ" aria-expanded={toolsOpen} onClick={() => setToolsOpen((v) => !v)}>
+                      <Plus size={22} />
+                    </button>
+                    <div className="chat-field flex-1 min-w-0 flex flex-col">
+                    {/* มือถือ: ป้ายภาษาที่ส่งอยู่ในช่องพิมพ์ — แตะเพื่อเปลี่ยนภาษา (select โปร่งใสทับป้าย) */}
+                    <label className="m-lang-label lg:hidden">
+                      <span>พิมพ์ไทย · {forceLang === "auto"
+                        // ภาษาที่ระบบเดาไม่ได้ (เช่น "Unknown") ไม่อยู่ในรายการ — อย่าโชว์คำดิบ ให้บอกว่าส่งตามภาษาลูกค้า
+                        ? (LANG_OPTIONS.find(([v]) => v !== "auto" && v === selected.cust_lang) ? `ส่งเป็น${LANG_OPTIONS.find(([v]) => v === selected.cust_lang)[1].replace(/\s*\(.*\)$/, "")}` : "ส่งตามภาษาลูกค้า")
+                        : `ส่งเป็น${(LANG_OPTIONS.find(([v]) => v === forceLang)?.[1] || forceLang).replace(/\s*\(.*\)$/, "")}`}</span>
+                      <ChevronDown size={12} aria-hidden="true" />
+                      <select aria-label="ภาษาที่ส่ง" value={forceLang} onChange={(e) => { setForceLang(e.target.value); if (selected) lsSet(`ui.forceLang.${selected.id}`, e.target.value); }}>
+                        {LANG_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                      </select>
+                    </label>
+                    <textarea ref={replyInputRef} readOnly={!!lockedBy} value={reply} onChange={(e) => { if (lockedBy) return; setReply(e.target.value); setSendPreview(null); notifyTyping(!e.target.value.trim()); }} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) prepareSendPreview(); }} rows={2} placeholder={lockedBy ? `🔒 ${lockedBy.who.split("@")[0]} กำลังตอบแชทนี้ — ดูได้อย่างเดียว` : "พิมพ์คำตอบเป็นไทย..."} className="flex-1 w-full bg-transparent border-0 px-3 py-1 text-sm leading-relaxed resize-none focus:outline-none" />
+                    </div>
+                    <button onClick={prepareSendPreview} disabled={sending || !!lockedBy || (!reply.trim() && pendingFiles.length === 0)} className="chat-send-btn bg-night-accent text-white rounded-md px-3.5 py-2 text-sm font-semibold disabled:opacity-50 flex items-center gap-1.5 shrink-0 self-end" aria-label="ตรวจและส่ง">
+                      {sending ? <Loader2 className="animate-spin" size={15} /> : (!reply.trim() && pendingFiles.length > 0) ? <ArrowUpCircle size={15} /> : <Send size={15} />} <span className="chat-send-label">{(!reply.trim() && pendingFiles.length > 0) ? "ส่งรูป" : "ส่ง"}</span>
                     </button>
                   </div>
                   {MSG_EMOJI_ENABLED && emojiOpen && (
@@ -3766,11 +4060,14 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                     </div>
                   )}
                 </div>
-                <div className="chat-tool-row flex flex-wrap items-center gap-1.5 mt-2 relative overflow-visible">
+                <div className={`chat-tool-row flex flex-wrap items-center gap-1.5 mt-2 relative overflow-visible ${toolsOpen ? "is-open" : ""}`}>
                   {MSG_EMOJI_ENABLED && <button onClick={() => setEmojiOpen((o) => !o)} className={`chat-tool-button chat-tool-emoji ${emojiOpen ? "is-active" : ""}`} title="อิโมจิ (แทรกในข้อความ)"><span className="text-base leading-none">😊</span><span>อีโมจิ</span></button>}
                   <button onClick={() => fileInputRef.current?.click()} disabled={isCommentChat(selected)} className="chat-tool-button chat-tool-attach disabled:opacity-30" title={isCommentChat(selected) ? "การตอบใต้คอมเมนต์ไม่รองรับไฟล์แนบ" : "แนบไฟล์/รูป"}><Paperclip size={16} /><span>แนบไฟล์</span></button>
                   <input ref={fileInputRef} type="file" multiple className="hidden" onChange={onFile} accept="image/*,video/*,application/pdf" />
                   <button onClick={() => setSavedOpen((o) => !o)} className={`chat-tool-button chat-tool-saved ${savedOpen ? "is-active" : ""}`} title="ข้อความตอบกลับที่บันทึกไว้"><MessageSquare size={16} /><span>ข้อความบันทึก</span><b>{savedReplies.length}</b></button>
+                  {!hasSidePanel && isBeSightPage(selected) && (
+                    <button type="button" onClick={() => { setComposeMode("trade"); if (isTouchRef.current) markFormActivity(); }} className="chat-tool-button" title="เช็คไอดีเทรด"><CheckCircle2 size={16} /><span>เช็คไอดี</span></button>
+                  )}
                   <button onClick={openKnowledgeSearch} className={`chat-tool-button chat-tool-knowledge ${knowledgeOpen ? "is-active" : ""}`} title="ค้นหาคำตอบเก่าที่อนุมัติแล้ว"><Search size={16} /><span>คลังคำตอบ</span></button>
                   {!isCommentChat(selected) && !isReadOnlyChatPage(selected.page_id) && (
                     <button onClick={() => requestAiDraft(false)} disabled={!!lockedBy || aiDraft?.loading} className="chat-tool-button chat-tool-ai disabled:opacity-40" title="ให้ AI ร่างคำตอบจากบทสนทนา + คำตอบที่แอดมินเคยใช้จริง (ไม่ส่งเอง)">

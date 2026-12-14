@@ -16,6 +16,8 @@ export const CLAUDE_TRANSLATE_MODEL = Deno.env.get("CLAUDE_TRANSLATE_MODEL") || 
 export const CLAUDE_DRAFT_MODEL = Deno.env.get("CLAUDE_DRAFT_MODEL") || "claude-sonnet-5-5";
 // ระบบติดตาม OTN (ร่างข้อความติดตาม + วิเคราะห์ความรู้สึก) ใช้ Sonnet — Danai สั่ง 10 ธ.ค. 69 · secret CLAUDE_OTN_MODEL
 export const CLAUDE_OTN_MODEL = Deno.env.get("CLAUDE_OTN_MODEL") || "claude-sonnet-5-5";
+// คัดกรองความสนใจลูกค้าจากแชท (cron ทุก 10 นาที) ใช้ Haiku — Danai เลือก 14 ธ.ค. 69 · secret CLAUDE_SCREEN_MODEL
+export const CLAUDE_SCREEN_MODEL = Deno.env.get("CLAUDE_SCREEN_MODEL") || "claude-haiku-5-5";
 
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 

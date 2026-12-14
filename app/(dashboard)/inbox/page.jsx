@@ -11,6 +11,8 @@ function InboxPageInner() {
   const router = useRouter();
   const params = useSearchParams();
   const chatId = params.get("chat");
+  // /inbox?lead=hot — มาจากหน้า "วันนี้" (ดูลูกค้าสนใจมากทั้งหมด)
+  const lead = params.get("lead");
 
   useEffect(() => {
     if (!chatId) return;
@@ -33,6 +35,7 @@ function InboxPageInner() {
   return (
     <ChatInboxTab
       gotoChat={gotoChat}
+      leadFilterRequest={lead}
       onGotoDone={() => setGotoChat(null)}
       // สิทธิ์ตอบแชทไม่ผูกกับเพจ — ใครเข้าหน้านี้ได้ ตอบได้ทุกเพจและทุก LINE OA
       // (allowed_pages ยังคุมงานโฆษณา/ตั้งค่าระดับเพจตามเดิม) · null = ไม่กรองเพจ
