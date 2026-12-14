@@ -7,6 +7,7 @@ import {
   TrendingUp,
   BarChart3,
   Inbox,
+  Bot,
   MessageSquare,
   Megaphone,
   UsersRound,
@@ -29,6 +30,8 @@ export const TABS = [
   { key: "campaigns", label: "แคมเปญ", icon: TrendingUp },
   { key: "analyze", label: "วิเคราะห์", icon: BarChart3 },
   { key: "inbox", label: "ตอบแชท", icon: Inbox },
+  // AI ตอบแชท (owner เท่านั้น) — ความแม่นของ AI เงา + log เทียบคำตอบแอดมิน (ไม่ใช่คีย์สิทธิ์ที่มอบให้คนอื่นได้)
+  { key: "ai_reply", label: "AI ตอบแชท", icon: Bot },
   // ซ่อนเมนู "ฟีด (คอมเมนต์)" ไว้ก่อนชั่วคราว — ยังติดปัญหาส่งไม่ได้หลังเกิน 24 ชม.
   // (คีย์สิทธิ์ "feed" ยังต้องคงไว้ใน lib/constants/roles.js/edge functions เหมือน tv_members
   // ด้านล่าง เพราะ messenger-reply/ad-source-details เช็ค tab: ["inbox","chat","feed"] อยู่ —
@@ -55,6 +58,7 @@ export const ROUTE_PATH = {
   analyze: "/analyze",
   ad_library: "/ad-library",
   inbox: "/inbox",
+  ai_reply: "/ai-reply",
   feed: "/feed",
   ad_chats: "/ad-chats",
   customerdb: "/customerdb",
@@ -174,7 +178,8 @@ export function DashboardProvider({ children }) {
       || (t.key === "customer_list" && roleTabKeys.includes("customerdb"))
       || (t.key === "leaderboard" && leaderboardVisible && restricted)))
     .filter((t) => t.key !== "office" || officeVisible)
-    .filter((t) => t.key !== "leaderboard" || leaderboardVisible);
+    .filter((t) => t.key !== "leaderboard" || leaderboardVisible)
+    .filter((t) => t.key !== "ai_reply" || perm?.role === "owner");
   const allowedPages = restricted ? (perm?.allowedPages || []) : null;
   // หัวข้อตั้งค่าที่เข้าได้ — null = ทุกหัวข้อ (owner) · admin/ads เห็นแค่ข้อความบันทึกไว้
   const allowedSettings = perm ? roleSettings(perm.role, perm.allowedSettings || []) : null;

@@ -9,6 +9,7 @@ import "./page-styles/leaderboard.css";
 import "./page-styles/campaigns.css";
 import "./page-styles/analyze.css";
 import "./page-styles/settings.css";
+import "./page-styles/ai-reply.css";
 import { IBM_Plex_Sans_Thai, Noto_Sans_Thai, Roboto } from "next/font/google";
 import UpdateBanner from "@/components/shared/UpdateBanner";
 import KeyboardViewport from "@/components/shared/KeyboardViewport";

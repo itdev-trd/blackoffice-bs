@@ -16,7 +16,7 @@ import { useWaitingChatCount } from "@/lib/hooks/useWaitingChatCount";
 const GROUPS = [
   { label: "ภาพรวม", keys: ["overview"] },
   { label: "โฆษณา", keys: ["campaigns", "analyze"] },
-  { label: "ลูกค้า", keys: ["inbox", "ad_chats", "customerdb", "customer_list"] },
+  { label: "ลูกค้า", keys: ["inbox", "ai_reply", "ad_chats", "customerdb", "customer_list"] },
   { label: "ระบบ", keys: ["leaderboard", "settings"] },
 ];
 // แถบล่างบนมือถือ (รีโนเวท 14 ธ.ค. 69 ตามต้นแบบ) — ชื่อสั้นให้อ่านออกในปุ่มเล็ก · หน้าอื่นอยู่ใน "เพิ่มเติม"

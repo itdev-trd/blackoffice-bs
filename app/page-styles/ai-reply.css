@@ -1,0 +1,127 @@
+/* หน้า "AI ตอบแชท" (14 ธ.ค. 69) — ภาษาเดียวกับ .cdb-* / .pa-* · สีสถานะ: ตรง=เขียว ต้องแก้=เหลือง ไม่ตรง=แดง (มีป้ายข้อความกำกับเสมอ) */
+
+.air { --air-match: #2E8B57; --air-partial: #D9A21B; --air-miss: #D2463A;
+  display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 1400px; min-width: 0; color: var(--ink); }
+html.dark .air { --air-match: #4CAF7A; --air-partial: #E3B341; --air-miss: #E5675C; }
+.air > * { min-width: 0; max-width: 100%; }
+
+.air-status {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 12px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--surface); font-size: 13px; font-weight: 600; color: var(--ink-3);
+}
+.air-status i { width: 8px; height: 8px; border-radius: 99px; background: var(--ink-3); }
+.air-status.is-on { color: var(--air-match); }
+.air-status.is-on i { background: var(--air-match); box-shadow: 0 0 0 3px color-mix(in srgb, var(--air-match) 22%, transparent); }
+
+.air-setup {
+  display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--air-partial) 45%, var(--line)); background: color-mix(in srgb, var(--air-partial) 10%, var(--surface));
+}
+.air-setup > svg { flex-shrink: 0; color: var(--air-partial); }
+.air-setup > div { flex: 1; min-width: 0; }
+.air-setup b { font-size: 14px; }
+.air-setup p { margin-top: 2px; font-size: 13px; color: var(--ink-2); line-height: 1.5; }
+@media (max-width: 640px) { .air-setup { flex-wrap: wrap; } .air-setup > .cdb-btn { width: 100%; } }
+
+.air-tiles b.is-good { color: var(--air-match); }
+.air-tiles b.is-bad { color: var(--air-miss); }
+@media (max-width: 1023px) { .air-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .air-tile-main { grid-column: 1 / -1; } }
+
+.air-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.air-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.air-card-head h2 { font-size: 15px; font-weight: 700; color: var(--ink); }
+.air-card-head span { font-size: 12.5px; color: var(--ink-3); }
+.air-hint { font-size: 12.5px; color: var(--ink-3); line-height: 1.55; }
+.air-hint b { color: var(--ink); }
+.air-empty { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 22px 12px; font-size: 13px; color: var(--ink-3); text-align: center; }
+.air-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 1023px) { .air-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* กราฟรายวัน: แท่งซ้อน 100% (ตรงล่างสุด) + เส้นเป้า 90% */
+.air-chart { display: flex; flex-direction: column; gap: 6px; }
+.air-chart-plot {
+  position: relative; display: flex; align-items: stretch; gap: 3px; height: 170px; padding-top: 4px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.air-col {
+  flex: 1 1 0; min-width: 4px; max-width: 34px; display: flex; flex-direction: column-reverse; gap: 2px;
+  border-radius: 4px 4px 0 0; overflow: hidden; background: transparent; padding: 0; cursor: default;
+}
+.air-col:hover, .air-col:focus-visible { outline: 2px solid var(--line-strong); outline-offset: 1px; }
+.air-seg { display: block; width: 100%; flex: 0 0 auto; }
+.air-seg:first-child { border-radius: 0; }
+.air-seg:last-child { border-radius: 4px 4px 0 0; }
+.air-seg.is-match, .air-legend i.is-match, .air-tip i.is-match { background: var(--air-match); }
+.air-seg.is-partial, .air-legend i.is-partial, .air-tip i.is-partial { background: var(--air-partial); }
+.air-seg.is-miss, .air-legend i.is-miss, .air-tip i.is-miss { background: var(--air-miss); }
+.air-target {
+  position: absolute; left: 0; right: 0; height: 0; border-top: 2px dashed var(--ink-2); opacity: .55; pointer-events: none; z-index: 1;
+}
+.air-target span {
+  position: absolute; right: 0; top: -20px; padding: 1px 6px; border-radius: 6px; font-size: 11px; font-weight: 600;
+  background: var(--surface); color: var(--ink-2);
+}
+.air-tip {
+  position: absolute; top: 6px; left: 8px; z-index: 2; display: flex; flex-direction: column; gap: 2px;
+  padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface);
+  box-shadow: 0 6px 18px rgb(15 23 42 / .12); font-size: 12px; color: var(--ink-2); pointer-events: none;
+}
+.air-tip b { color: var(--ink); }
+.air-tip span, .air-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.air-tip i, .air-legend i { width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; }
+.air-xaxis { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--ink-3); }
+.air-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--ink-2); }
+
+/* ตาราง */
+.air-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.air-table th { text-align: left; font-size: 12px; font-weight: 600; color: var(--ink-3); padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.air-table td { padding: 8px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; color: var(--ink); }
+.air-table tr:last-child td { border-bottom: 0; }
+.air-table th:not(:first-child), .air-table td:not(:first-child) { text-align: right; white-space: nowrap; }
+.air-table td small { color: var(--ink-3); }
+.air-table tr.is-good td { background: color-mix(in srgb, var(--air-match) 9%, transparent); }
+.air-table tr.is-good td:nth-child(3) { color: var(--air-match); font-weight: 700; }
+.air-meter { display: inline-block; vertical-align: middle; width: 54px; height: 6px; margin-right: 8px; border-radius: 99px; background: rgb(var(--n-surface2)); overflow: hidden; }
+.air-meter i { display: block; height: 100%; border-radius: 99px; background: var(--air-match); }
+@media (max-width: 640px) { .air-meter { display: none; } }
+
+/* ตั้งค่า */
+.air-settings { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.air-switch { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.air-switch input { width: 18px; height: 18px; accent-color: var(--brand); }
+.air-cap { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--ink-2); }
+html .air-cap input { width: 88px; min-height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* log */
+.air-logs { display: flex; flex-direction: column; gap: 10px; }
+.air-log-list { display: flex; flex-direction: column; gap: 10px; }
+.air-log {
+  display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px;
+  border: 1px solid var(--line); border-left: 4px solid var(--line-strong); background: var(--surface);
+}
+.air-log.is-match { border-left-color: var(--air-match); }
+.air-log.is-partial { border-left-color: var(--air-partial); }
+.air-log.is-miss, .air-log.is-error { border-left-color: var(--air-miss); }
+.air-log-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.air-badge {
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 99px;
+  font-size: 12px; font-weight: 700; color: #fff; background: var(--ink-3);
+}
+.air-badge.is-match { background: var(--air-match); }
+.air-badge.is-partial { background: var(--air-partial); color: #3b2a00; }
+.air-badge.is-miss, .air-badge.is-error, .air-badge.is-wrong { background: var(--air-miss); }
+.air-cat { font-size: 12px; font-weight: 600; color: var(--ink-3); padding: 0 8px; height: 24px; display: inline-flex; align-items: center; border-radius: 99px; background: rgb(var(--n-surface2)); }
+.air-log-meta { font-size: 12px; color: var(--ink-3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.air-open { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--brand); }
+.air-q span, .air-ans span { display: block; margin-bottom: 3px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
+.air-q p, .air-ans p { font-size: 13.5px; line-height: 1.55; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.air-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.air-ans { padding: 10px 12px; border-radius: 12px; background: rgb(var(--n-surface2)); min-width: 0; }
+.air-ans.is-ai { background: var(--brand-soft); }
+.air-reason { font-size: 12.5px; color: var(--ink-2); line-height: 1.5; }
+.air-reason::before { content: "ผู้ตรวจ: "; font-weight: 600; color: var(--ink-3); }
+.air-more { align-self: center; }
+@media (max-width: 767px) {
+  .air-compare { grid-template-columns: minmax(0, 1fr); }
+  .air-open { margin-left: 0; }
+}

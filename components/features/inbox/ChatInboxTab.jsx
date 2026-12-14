@@ -1696,29 +1696,8 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   // เลื่อนไปยัง "ข้อความที่ตอบช้า/ยังไม่ตอบ" แล้วไฮไลต์ไว้สักครู่ — ไม่ต้องไล่หาเอง
   // เปลี่ยนห้อง = กลับไปวาดแค่ช่วงท้าย
   useEffect(() => { setMsgWindow(MSG_WINDOW_STEP); }, [selected?.id]);
-  // เปิดห้องที่ข้อความล่าสุดเป็นของลูกค้า → ให้ AI ร่างคำตอบ 3 แบบไว้ก่อนเลย (14 ธ.ค. 69) — แอดมินแตะเลือกแบบที่ตรงใจ
-  //   ไม่ผูกกับธง awaiting_reply แล้ว: ห้องที่เพื่อนเปิดอ่านไปแล้วธงหาย แต่ลูกค้ายังไม่ได้คำตอบ ก็ยังควรมีร่าง
-  //   ห้องที่เราพูดล่าสุด = ไม่ร่างเอง (โชว์ปุ่ม "ให้ AI ร่าง 3 แบบ" เหนือช่องพิมพ์แทน)
-  // คุมค่า AI: เฉพาะ BeSight/LINE ที่ตอบได้ · ลูกค้าพิมพ์มาภายใน 7 วัน · ห้องละครั้งต่อข้อความใหม่ (ref + แคชฝั่ง server 30 นาที)
-  // · หน่วง 1.2 วิ กันกดไล่ดูหลายห้องแล้วยิงทุกห้อง · ไม่ยิงตอนเพื่อนกำลังตอบห้องนี้อยู่
-  const autoDraftedRef = useRef(new Set());
-  useEffect(() => {
-    const row = selected;
-    if (!row?.id || !Array.isArray(row.transcript) || lockedBy) return;
-    if (!CHAT_PAGE_IDS.includes(String(row.page_id)) || isReadOnlyChatPage(row.page_id) || isCommentChat(row)) return;
-    const last = [...row.transcript].reverse().find((m) => m && (m.w === "u" || m.w === "p") && !m.pending && String(m.t || "").trim());
-    if (!last || last.w !== "u") return;
-    if (last.at && Date.now() - Date.parse(last.at) > 7 * 86400_000) return;
-    const key = `${row.id}:${last.at || row.last_message_at || ""}`;
-    if (autoDraftedRef.current.has(key)) return;
-    const timer = setTimeout(() => {
-      if (selRef.current?.id !== row.id) return;
-      autoDraftedRef.current.add(key);
-      requestAiDraft(false, { auto: true });
-    }, 1200);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected?.id, Array.isArray(selected?.transcript), selected?.transcript?.length, !!lockedBy]);
+  // (14 ธ.ค. 69) เลิกให้ AI ร่างเองตอนเปิดห้อง — ร่างขึ้นเฉพาะเมื่อแอดมินกดปุ่ม "AI ร่าง" ในแถวเครื่องมือ
+  //   ส่วนการเรียนรู้/วัดความแม่นทำเบื้องหลังโดย edge function ai-shadow (ดูหน้า "AI ตอบแชท")
   useEffect(() => {
     if (!highlightAt || !Array.isArray(selected?.transcript)) return;
     // ข้อความเป้าหมายอาจเก่ากว่าช่วงที่วาดอยู่ — เผยทั้งห้องก่อน ไม่งั้นหา element ไม่เจอ
@@ -4035,12 +4014,6 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                     </div>
                   </div>
                 )}
-                {/* ยังไม่มีร่างในห้องนี้ = ปุ่มเรียก AI ให้เห็นชัด ไม่ต้องไปหาในแถว + */}
-                {(!aiDraft || aiDraft.chatId !== selected.id) && !isReadOnlyChatPage(selected.page_id) && Array.isArray(selected.transcript) && selected.transcript.length > 0 && (
-                  <button type="button" className="ai-suggest-cta" onClick={() => requestAiDraft(false, { insert: false })} disabled={!!lockedBy}>
-                    <Sparkles size={14} /> ให้ AI ร่างคำตอบ 3 แบบ
-                  </button>
-                )}
                 {/* ร่างคำตอบ — รายการแนวตั้ง แตะแถวไหน = ใส่ช่องพิมพ์ (ยังไม่ส่ง) */}
                 {aiDraft?.loading && aiDraft.chatId === selected.id && (
                   <div className="ai-suggest" role="status" aria-label="AI กำลังร่างคำตอบ">
@@ -4077,7 +4050,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                         </div>
                         {aiDraft.note && <div className="text-amber-300 whitespace-pre-wrap">{aiDraft.note}</div>}
                         {aiDraft.sources?.some((s) => s.used) && (
-                          <div className="text-night-ink-3 line-clamp-2">อ้างอิง: {aiDraft.sources.filter((s) => s.used).map((s) => s.kind === "saved" ? `ข้อความบันทึก "${s.title || ""}"` : s.kind === "knowledge" ? "คลังคำตอบ" : `คำตอบที่แอดมินเคยใช้ ${s.uses} ครั้ง`).join(" · ")}</div>
+                          <div className="text-night-ink-3 line-clamp-2">อ้างอิง: {aiDraft.sources.filter((s) => s.used).map((s) => s.kind === "saved" ? `ข้อความบันทึก "${s.title || ""}"` : s.kind === "knowledge" ? "คลังคำตอบ" : s.kind === "recent" ? "คำตอบที่แอดมินเพิ่งใช้" : `คำตอบที่แอดมินเคยใช้ ${s.uses} ครั้ง`).join(" · ")}</div>
                         )}
                       </div>
                     )}
@@ -4112,17 +4085,6 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                           : <div className="w-16 h-16 rounded-lg border border-night-border bg-night-surface2 flex items-center justify-center text-[9px] text-night-ink-2 text-center p-1 break-all">{pf.name}</div>}
                         <button onClick={() => removePending(idx)} className="absolute -top-1.5 -right-1.5 bg-rose-500 text-white rounded-full w-5 h-5 flex items-center justify-center shadow" title="ลบ"><X size={12} /></button>
                       </div>
-                    ))}
-                  </div>
-                )}
-                {/* มือถือ: ข้อความบันทึกเป็นชิปลัดเหนือช่องพิมพ์ — แตะแล้วใส่ช่องพิมพ์ (ยังไม่ส่ง) */}
-                {!hasSidePanel && !lockedBy && !patternMode && savedReplies.length > 0 && (
-                  <div className="m-quick-row" role="group" aria-label="ข้อความตอบกลับด่วน">
-                    {savedReplies.slice(0, 12).map((sr) => (
-                      <button key={sr.id} type="button" className="m-quick-chip" title={sr.message} onClick={() => insertSaved(sr)}>
-                        {sr.images.length > 0 && <span aria-hidden>🖼</span>}
-                        {(sr.title || sr.message || "").slice(0, 28)}
-                      </button>
                     ))}
                   </div>
                 )}
