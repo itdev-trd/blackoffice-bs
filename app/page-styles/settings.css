@@ -1,0 +1,145 @@
+/* ออกแบบหน้า /settings ใหม่ (14 ธ.ค. 69) — โหลดหลัง design.css
+   แทนธีมกระจก settings-pro เดิม (ฟอนต์/สีเขียวของตัวเอง) ด้วยภาษาเดียวกับหน้าอื่น:
+   หัวกะทัดรัดแบบ .cdb-head · เมนูหัวข้อแบนติดข้าง (คอม) · ลิสต์แบบตั้งค่ามือถือ (มือถือ) · การ์ดเรียบตามตัวแปรธีม
+   แผงย่อย ~27 อันเขียนด้วย Tailwind — จัดให้เข้าชุดด้วย selector ใต้ .stg-content ไม่ต้องแก้ทีละไฟล์ */
+
+.stg { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 1400px; min-width: 0; color: var(--ink); }
+
+/* ---------- หัวหน้า ---------- */
+.stg-head { align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.stg-title { font-size: 22px; font-weight: 700; color: var(--ink); letter-spacing: -.01em; line-height: 1.2; }
+.stg-sub { margin-top: 3px; font-size: 13px; color: var(--ink-3); }
+
+/* ---------- โครง: แถบข้าง + เนื้อหา ---------- */
+.stg-layout { display: block; min-width: 0; }
+@media (min-width: 768px) {
+  .stg-layout { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 24px; align-items: start; }
+  .stg-aside {
+    position: sticky; top: calc(60px + var(--update-banner-h, 0px) + var(--nova-safe-top, 0px) + 14px);
+    max-height: calc(100dvh - 60px - var(--update-banner-h, 0px) - 28px);
+    display: flex !important; flex-direction: column; min-height: 0;
+  }
+}
+@media (min-width: 1024px) {
+  .stg-layout { grid-template-columns: 248px minmax(0, 1fr); gap: 28px; }
+  .stg-aside {
+    top: calc(144px + var(--update-banner-h, 0px) + var(--nova-safe-top, 0px) + 16px);
+    max-height: calc(100dvh - 144px - var(--update-banner-h, 0px) - 32px);
+  }
+}
+
+/* ค้นหาหัวข้อ */
+.stg-aside-search { padding-bottom: 10px; }
+.stg-search {
+  display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 10px;
+  border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink-3);
+}
+.stg-search:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+html .stg-search input {
+  flex: 1; min-width: 0; height: 36px; padding: 0 !important; border: 0 !important;
+  background: transparent !important; box-shadow: none !important; outline: none; font-size: 13.5px; color: var(--ink);
+}
+.stg-search button { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; font-size: 12px; color: var(--ink-3); }
+.stg-search button:hover { background: rgb(var(--n-surface2)); color: var(--ink); }
+
+/* ---------- เมนูหัวข้อ (คอม) ---------- */
+.stg-nav { flex-direction: column; gap: 14px; }
+.stg-nav-d { overflow-y: auto; min-height: 0; padding: 2px 4px 12px 0; scrollbar-width: thin; }
+.stg-nav-group-label {
+  padding: 0 10px 4px; font-size: 11.5px; font-weight: 600; letter-spacing: .02em; color: var(--ink-3);
+}
+.stg-nav-items { display: flex; flex-direction: column; gap: 1px; }
+.stg-nav-item {
+  position: relative; display: flex; align-items: center; gap: 10px; width: 100%;
+  min-height: 34px; padding: 6px 10px; border-radius: 8px; text-align: left;
+  font-size: 13.5px; font-weight: 500; color: var(--ink-2); transition: background .12s, color .12s;
+}
+.stg-nav-item:hover { background: rgb(var(--n-surface2)); color: var(--ink); }
+.stg-nav-item.is-on { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
+.stg-nav-icon { flex-shrink: 0; color: var(--ink-3); }
+.stg-nav-item.is-on .stg-nav-icon { color: var(--brand); }
+.stg-nav-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.stg-nav-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stg-nav-desc { margin-top: 1px; font-size: 12px; font-weight: 400; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stg-nav-go { flex-shrink: 0; color: var(--ink-3); }
+.stg-empty { padding: 16px 10px; font-size: 13px; color: var(--ink-3); }
+.stg-nav-item:focus-visible, .stg-back:focus-visible, .stg-save-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* ---------- มือถือ: ลิสต์แบบหน้าตั้งค่าของโทรศัพท์ ---------- */
+@media (max-width: 767px) {
+  .stg-nav-m { display: flex; gap: 18px; }
+  .stg-nav-m .stg-nav-group-label { padding: 0 4px 6px; font-size: 12.5px; }
+  .stg-nav-m .stg-nav-items {
+    gap: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden;
+  }
+  .stg-nav-m .stg-nav-item { min-height: 56px; padding: 9px 12px; border-radius: 0; gap: 12px; font-size: 14.5px; color: var(--ink); }
+  .stg-nav-m .stg-nav-item + .stg-nav-item { border-top: 1px solid var(--line); }
+  .stg-nav-m .stg-nav-icon {
+    box-sizing: content-box; padding: 7px; border-radius: 9px; background: var(--brand-soft); color: var(--brand);
+  }
+  .stg-aside-search { padding-bottom: 14px; }
+  .stg-search { min-height: 44px; border-radius: 12px; }
+}
+
+/* ---------- เนื้อหา ---------- */
+.stg-content { min-width: 0; }
+.stg-content { display: flex; flex-direction: column; gap: 14px; }
+.stg-content.hidden { display: none; }
+@media (min-width: 768px) { .stg-content.hidden { display: flex; } }
+@media (min-width: 768px) { .stg-content > .stg-back { display: none; } }
+.stg-back {
+  display: inline-flex; align-items: center; gap: 4px; align-self: flex-start;
+  min-height: 40px; margin: -6px 0 -4px -6px; padding: 0 8px; border-radius: 10px;
+  font-size: 14px; font-weight: 600; color: var(--brand);
+}
+.stg-section-head { padding: 0 2px 2px; }
+.stg-section-group { font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.stg-section-title { margin-top: 1px; font-size: 20px; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; color: var(--ink); }
+.stg-section-desc { margin-top: 3px; font-size: 13px; line-height: 1.5; color: var(--ink-3); }
+
+/* แผงย่อย (Tailwind) — การ์ดระดับบนสุดให้หน้าตาเดียวกัน */
+.stg-content > :is(.bg-white, .ds-card, section, form, [class*="bg-[var(--surface)]"], [class*="rounded-2xl"]),
+.stg-content > div > :is(.bg-white, .ds-card, [class*="bg-[var(--surface)]"]):is([class*="rounded"]) {
+  background: var(--surface) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 14px !important;
+  box-shadow: none !important;
+}
+.stg-content :is(h3, h4) { color: var(--ink); }
+.stg-content :is(.rounded-2xl) { border-radius: 14px; }
+.stg-content :is(.rounded-xl) { border-radius: 12px; }
+.stg-content :is(.border-slate-100, .border-slate-200) { border-color: var(--line) !important; }
+.stg-content :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), select, textarea) {
+  border-radius: 10px;
+}
+.stg-content :is(input, select, textarea):focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.stg-content :is(input[type="checkbox"], input[type="radio"]) { accent-color: var(--brand); }
+.stg-content :is(.font-mono, code, kbd, pre) { font-family: var(--font-plex-mono, ui-monospace), ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+/* ---------- แถบบันทึก (หัวข้อที่เป็นฟอร์ม) ---------- */
+.stg-savebar {
+  position: sticky; bottom: 14px; z-index: 5;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 10px 10px 16px; border: 1px solid var(--line-strong); border-radius: 14px;
+  background: var(--surface); box-shadow: 0 8px 24px rgb(15 23 42 / .10);
+}
+html.dark .stg-savebar { box-shadow: 0 8px 24px rgb(0 0 0 / .35); }
+.stg-savebar-msg { min-width: 0; font-size: 13px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stg-savebar-msg .is-ok { color: #15803d; font-weight: 600; }
+.stg-savebar-msg .is-err { color: #be123c; font-weight: 600; white-space: normal; }
+html.dark .stg-savebar-msg .is-ok { color: #4ade80; }
+html.dark .stg-savebar-msg .is-err { color: #fb7185; }
+.stg-save-btn {
+  flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 18px;
+  border-radius: 10px; background: var(--brand); color: #fff; font-size: 14px; font-weight: 600;
+}
+.stg-save-btn:hover:not(:disabled) { filter: brightness(.95); }
+.stg-save-btn:disabled { opacity: .6; cursor: not-allowed; }
+@media (max-width: 1023px) {
+  .stg-savebar { bottom: calc(84px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 767px) {
+  .stg-savebar-msg { display: none; }
+  .stg-savebar { padding: 8px; }
+  .stg-save-btn { width: 100%; justify-content: center; min-height: 44px; }
+}

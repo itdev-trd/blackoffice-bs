@@ -1263,6 +1263,17 @@ function TvBackfillPanel({ scripts }) {
 }
 
 
+// กลุ่มหัวข้อในเมนูตั้งค่า — ลำดับนี้คือลำดับที่เห็นในเมนู (หัวข้อแรกที่เข้าได้ = หัวข้อที่เปิดเป็นค่าเริ่มต้น)
+const SETTINGS_GROUPS = [
+  { label: "การเชื่อมต่อและ API", keys: ["meta", "openai_key", "line", "crm_api"] },
+  { label: "แชทและการตอบกลับ", keys: ["leadfields", "synccfg", "ghost", "savedreplies", "chatmenu", "knowledge"] },
+  { label: "AI และคอนเทนต์", keys: ["general", "ai_models", "ai_prompts", "brand"] },
+  { label: "แคมเปญและการวิเคราะห์", keys: ["campaign", "decision", "prefetch", "replystats"] },
+  { label: "งานอัตโนมัติและแจ้งเตือน", keys: ["health", "jobs", "notifications"] },
+  { label: "ทีมและความปลอดภัย", keys: ["permissions", "activity", "import_old"] },
+  { label: "TradingView และแต้มทีม", keys: ["tv_settings", "tv_campaigns", "leaderboard"] },
+];
+
 function SettingsTab({ settings, onSaved, allowedSettings = null, allowedPages = null, onOpenChat }) {
   // allowedSettings = null → เห็นทุกหัวข้อ (admin) ; array → เห็นเฉพาะหัวข้อที่ได้รับสิทธิ์
   // permissions/tv_settings/openai_key/crm_api สงวนให้แอดมินสูงสุดเสมอ ต่อให้ติ๊กสิทธิ์ให้ก็ยังมองไม่เห็น
@@ -1274,11 +1285,10 @@ function SettingsTab({ settings, onSaved, allowedSettings = null, allowedPages =
   // เปิดหัวข้อตรงจาก ?section= ได้ (แจ้งเตือนสุขภาพระบบกดแล้วพามาหน้านี้)
   const [section, setSection] = useState(() => {
     const want = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("section") : null;
-    return (want && visibleSections.some((s) => s.key === want) ? want : null) || visibleSections[0]?.key || "general";
+    const firstInMenu = SETTINGS_GROUPS.flatMap((g) => g.keys).find((k) => visibleSections.some((s) => s.key === k));
+    return (want && visibleSections.some((s) => s.key === want) ? want : null) || firstInMenu || visibleSections[0]?.key || "general";
   });
   const [sectionQuery, setSectionQuery] = useState("");
-  const [openSettingsGroups, setOpenSettingsGroups] = useState({});
-  const [secMenuOpen, setSecMenuOpen] = useState(false);   // (เดิม) มือถือ: กางรายการหัวข้อตั้งค่า
   const [mobileDetail, setMobileDetail] = useState(false);  // มือถือ: false = โชว์ลิสต์เมนู (แบบหน้าโฮม), true = เข้าไปดูเนื้อหาหัวข้อ
   // ถ้าหัวข้อปัจจุบันไม่มีสิทธิ์เข้า → เด้งไปหัวข้อแรกที่เข้าได้
   useEffect(() => { if (visibleSections.length && !visibleSections.some((s) => s.key === section)) setSection(visibleSections[0].key); }, [allowedSettings]);
@@ -1402,16 +1412,7 @@ function SettingsTab({ settings, onSaved, allowedSettings = null, allowedPages =
 
   const cur = visibleSections.find((s) => s.key === section) || visibleSections[0];
   const filteredSections = visibleSections.filter((s) => s.label.toLowerCase().includes(sectionQuery.trim().toLowerCase()));
-  const settingsGroups = [
-    { label: "การเชื่อมต่อและ API", keys: ["meta", "openai_key", "line", "crm_api"] },
-    { label: "แชทและการตอบกลับ", keys: ["leadfields", "synccfg", "ghost", "savedreplies", "chatmenu", "knowledge"] },
-    { label: "AI และคอนเทนต์", keys: ["general", "ai_models", "ai_prompts", "brand"] },
-    { label: "แคมเปญและการวิเคราะห์", keys: ["campaign", "decision", "prefetch", "replystats"] },
-    { label: "งานอัตโนมัติและแจ้งเตือน", keys: ["health", "jobs", "notifications"] },
-    { label: "ทีมและความปลอดภัย", keys: ["permissions", "activity", "import_old"] },
-    { label: "TradingView และแต้มทีม", keys: ["tv_settings", "tv_campaigns", "leaderboard"] },
-  ];
-  const groupedSections = settingsGroups.map((group) => ({
+  const groupedSections = SETTINGS_GROUPS.map((group) => ({
     ...group,
     items: group.keys.map((key) => filteredSections.find((s) => s.key === key)).filter(Boolean),
   })).filter((group) => group.items.length > 0);
@@ -1419,86 +1420,72 @@ function SettingsTab({ settings, onSaved, allowedSettings = null, allowedPages =
     return <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-800">ยังไม่ได้รับสิทธิ์เข้าถึงหัวข้อย่อยในหน้าตั้งค่า</div>;
   }
 
-  // กลุ่มที่เปิดอยู่: ค่าที่ผู้ใช้กดไว้ ไม่งั้นเปิดเฉพาะกลุ่มที่มีหัวข้อปัจจุบัน · ค้นหาอยู่ = เปิดทุกกลุ่ม
-  const groupOpen = (group) => sectionQuery.trim() ? true : (openSettingsGroups[group.label] ?? group.items.some((s) => s.key === section));
-  const toggleGroup = (group) => setOpenSettingsGroups((open) => ({ ...open, [group.label]: !groupOpen(group) }));
-  const curGroup = settingsGroups.find((g) => g.keys.includes(cur.key));
-  const pick = (key, groupLabel, mobile = false) => {
+  // ออกแบบใหม่ 14 ธ.ค. 69 — ภาษาเดียวกับหน้าอื่น (หัวกะทัดรัด · เมนูหัวข้อแบนติดข้าง · การ์ดเรียบ)
+  // คอม: แถบข้างแสดงทุกกลุ่ม (ไม่ต้องกางทีละกลุ่ม) · มือถือ: ลิสต์แบบหน้าตั้งค่ามือถือ แตะแล้วเข้าไปในหัวข้อ
+  const curGroup = SETTINGS_GROUPS.find((g) => g.keys.includes(cur.key));
+  const pick = (key, mobile = false) => {
     setSection(key);
-    setOpenSettingsGroups((open) => ({ ...open, [groupLabel]: true }));
-    if (mobile) { setMobileDetail(true); window.scrollTo({ top: 0, behavior: "smooth" }); }
+    if (mobile) setMobileDetail(true);
+    window.scrollTo({ top: 0, behavior: mobile ? "auto" : "smooth" });
   };
-  // รายการเมนูตั้งค่า — ใช้ร่วมกันทั้งมือถือ (ลิสต์เต็มจอ) และคอม (แถบข้างติดขอบ)
   const navList = (mobile) => (
     <>
       {groupedSections.map((group) => (
-        <div key={group.label} className="sp-nav-group">
-          <button type="button" className="sp-nav-group-head" onClick={() => toggleGroup(group)} aria-expanded={groupOpen(group)}>
-            <span>{group.label}</span>
-            <span className="sp-nav-count">{group.items.length}</span>
-            <ChevronDown size={14} className={`sp-nav-chevron ${groupOpen(group) ? "" : "-rotate-90"}`} aria-hidden="true" />
-          </button>
-          {groupOpen(group) && (
-            <div className="sp-nav-items">
-              {group.items.map((s) => (
-                <button key={s.key} type="button" onClick={() => pick(s.key, group.label, mobile)}
-                  className={`sp-nav-item ${section === s.key ? "is-active" : ""}`} aria-current={section === s.key ? "page" : undefined}>
-                  <span className="sp-nav-icon"><s.icon size={16} aria-hidden="true" /></span>
-                  <span className="sp-nav-label">{s.label}</span>
-                  {mobile && <ChevronDown size={15} className="-rotate-90 sp-nav-go" aria-hidden="true" />}
-                </button>
-              ))}
-            </div>
-          )}
+        <div key={group.label} className="stg-nav-group">
+          <div className="stg-nav-group-label">{group.label}</div>
+          <div className="stg-nav-items">
+            {group.items.map((s) => (
+              <button key={s.key} type="button" onClick={() => pick(s.key, mobile)}
+                className={`stg-nav-item ${!mobile && section === s.key ? "is-on" : ""}`}
+                aria-current={!mobile && section === s.key ? "page" : undefined}>
+                <s.icon size={mobile ? 17 : 15} className="stg-nav-icon" aria-hidden="true" />
+                <span className="stg-nav-text">
+                  <span className="stg-nav-label">{s.label}</span>
+                  {mobile && s.desc && <span className="stg-nav-desc">{s.desc}</span>}
+                </span>
+                {mobile && <ChevronDown size={16} className="-rotate-90 stg-nav-go" aria-hidden="true" />}
+              </button>
+            ))}
+          </div>
         </div>
       ))}
-      {filteredSections.length === 0 && <div className="sp-empty">ไม่พบหัวข้อ "{sectionQuery}"</div>}
+      {filteredSections.length === 0 && <div className="stg-empty">ไม่พบหัวข้อ “{sectionQuery}”</div>}
     </>
+  );
+  const searchBox = (
+    <label className="stg-search">
+      <Search size={15} aria-hidden="true" />
+      <input value={sectionQuery} onChange={(e) => setSectionQuery(e.target.value)} placeholder="ค้นหาหัวข้อ…" aria-label="ค้นหาหัวข้อตั้งค่า" />
+      {sectionQuery && <button type="button" onClick={() => setSectionQuery("")} aria-label="ล้างคำค้น">✕</button>}
+    </label>
   );
 
   return (
-    <div className="w-full max-w-[1400px] settings-page settings-pro">
-      {/* หัวหน้า: ชื่อหน้า + หัวข้อปัจจุบัน + ค้นหาหัวข้อ */}
-      <header className="sp-hero">
-        <div className="sp-hero-text">
-          <div className="sp-eyebrow">WORKSPACE SETTINGS</div>
-          <h1 className="sp-title">ตั้งค่า</h1>
-          <p className="sp-subtitle">ปรับการทำงานของระบบ คีย์ API สิทธิ์ผู้ใช้ และงานอัตโนมัติ</p>
-        </div>
-        <div className="sp-hero-side">
-          <label className="sp-search">
-            <Search size={16} aria-hidden="true" />
-            <input value={sectionQuery} onChange={(e) => setSectionQuery(e.target.value)} placeholder="ค้นหาหัวข้อตั้งค่า..." aria-label="ค้นหาหัวข้อตั้งค่า" />
-            {sectionQuery && <button type="button" onClick={() => setSectionQuery("")} aria-label="ล้างคำค้น">✕</button>}
-          </label>
-          <div className="sp-crumb">
-            <span>{curGroup?.label || "ตั้งค่า"}</span>
-            <ChevronDown size={13} className="-rotate-90" aria-hidden="true" />
-            <b>{cur.label}</b>
-          </div>
+    <div className="stg">
+      {/* หัวหน้า — มือถือซ่อนตอนเข้าไปในหัวข้อ (มีปุ่มย้อนกลับแทน) */}
+      <header className={`stg-head ${mobileDetail ? "hidden md:flex" : "flex"}`}>
+        <div>
+          <h1 className="stg-title">ตั้งค่า</h1>
+          <p className="stg-sub">การเชื่อมต่อ แชท AI สิทธิ์ผู้ใช้ และงานอัตโนมัติ · {visibleSections.length} หัวข้อ</p>
         </div>
       </header>
 
-      <div className="settings-page-layout sp-layout">
-        {/* มือถือ: ลิสต์หัวข้อเต็มจอ (ซ่อนเมื่อเข้าไปดูหัวข้อ) · คอม: แถบข้างติดขอบ */}
-        <aside className={`settings-page-nav sp-aside ${mobileDetail ? "hidden md:block" : "block"}`}>
-          <nav className="sp-nav flex md:hidden" aria-label="หัวข้อตั้งค่า">{navList(true)}</nav>
-          <nav className="settings-page-nav-desktop sp-nav sp-nav-desktop hidden md:flex" aria-label="หัวข้อตั้งค่า">{navList(false)}</nav>
+      <div className="stg-layout">
+        <aside className={`stg-aside ${mobileDetail ? "hidden md:block" : "block"}`}>
+          <div className="stg-aside-search">{searchBox}</div>
+          <nav className="stg-nav stg-nav-m md:hidden" aria-label="หัวข้อตั้งค่า">{navList(true)}</nav>
+          <nav className="stg-nav stg-nav-d hidden md:flex" aria-label="หัวข้อตั้งค่า">{navList(false)}</nav>
         </aside>
 
-      {/* เนื้อหาของหมวดที่เลือก — มือถือโชว์เฉพาะตอนเข้าไปในหัวข้อ (มีปุ่มย้อนกลับ) */}
-      <div className={`settings-page-content sp-content flex-1 min-w-0 ${mobileDetail ? "block" : "hidden md:block"}`}>
-        <button type="button" onClick={() => { setMobileDetail(false); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="sp-back flex md:hidden">
+      <div className={`stg-content ${mobileDetail ? "block" : "hidden md:block"}`}>
+        <button type="button" onClick={() => { setMobileDetail(false); window.scrollTo({ top: 0 }); }} className="stg-back md:hidden">
           <ChevronDown size={18} className="rotate-90 shrink-0" aria-hidden="true" />
           <span>ตั้งค่า</span>
-          <span className="sp-back-cur">/ {cur.label}</span>
         </button>
-        <div className="sp-section-head">
-          <span className="sp-section-icon"><cur.icon size={18} aria-hidden="true" /></span>
-          <div className="min-w-0">
-            <div className="sp-section-group">{curGroup?.label}</div>
-            <h2 className="sp-section-title">{cur.label}</h2>
-          </div>
+        <div className="stg-section-head">
+          <div className="stg-section-group">{curGroup?.label}</div>
+          <h2 className="stg-section-title">{cur.label}</h2>
+          {cur.desc && <p className="stg-section-desc">{cur.desc}</p>}
         </div>
       {section === "general" && (
         <AiAssistPanel
@@ -1789,18 +1776,16 @@ function SettingsTab({ settings, onSaved, allowedSettings = null, allowedPages =
       </div>
       )}
 
+      {/* หัวข้อที่เป็นฟอร์ม — แถบบันทึกค้างล่างจอ กดได้โดยไม่ต้องเลื่อนลงไปสุดฟอร์ม */}
       {cur?.form && (
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            className="bg-brand-600 text-white rounded-lg px-5 py-2.5 text-sm font-medium hover:bg-brand-700 disabled:opacity-60 flex items-center gap-2"
-          >
-            {saving ? <Loader2 className="animate-spin" size={16} /> : null}
+        <div className="stg-savebar">
+          <span className="stg-savebar-msg">
+            {saveError ? <span className="is-err">{saveError}</span> : saved ? <span className="is-ok">บันทึกแล้ว</span> : `บันทึกการเปลี่ยนแปลงใน “${cur.label}”`}
+          </span>
+          <button type="button" onClick={handleSave} disabled={saving} className="stg-save-btn">
+            {saving ? <Loader2 className="animate-spin" size={15} /> : null}
             บันทึกตั้งค่า
           </button>
-          {saved && <span className="text-sm text-emerald-700 bg-emerald-50 rounded-lg px-3 py-2">บันทึกแล้ว</span>}
-          {saveError && <span className="text-sm text-rose-700 bg-rose-50 rounded-lg px-3 py-2">{saveError}</span>}
         </div>
       )}
       </div>
