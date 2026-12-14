@@ -3915,19 +3915,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                   </div>
                 )}
                 {activeCompose === "reply" && !selectedReadOnly && (<>
-                {(
-                  <div className="chat-compose-guide hidden lg:flex items-center gap-2 mb-2 flex-wrap rounded-xl px-3 py-2">
-                    <div className="text-[11px] font-medium">✦ พิมพ์ไทย — ระบบแปลแล้วส่ง <span className="opacity-60">(Ctrl/⌘+Enter = ส่ง)</span></div>
-                    <label className="chat-language-control text-[11px] flex items-center gap-1.5 ml-auto rounded-lg px-2 py-1">
-                      <span className="font-semibold">🌐 แปลเป็น</span>
-                      <select value={forceLang} onChange={(e) => { setForceLang(e.target.value); if (selected) lsSet(`ui.forceLang.${selected.id}`, e.target.value); }}
-                        className="rounded-md border-0 px-2 py-1 text-[11px] font-semibold bg-night-surface">
-                        {LANG_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                      </select>
-                    </label>
-                    {forceLang === "auto" && selected.cust_lang && <span className="chat-language-hint rounded-full px-2 py-1 text-[10px] font-medium">อ้างอิงภาษาหัวแชท: {selected.cust_lang}</span>}
-                  </div>
-                )}
+                {/* แถบ "พิมพ์ไทย — ระบบแปลแล้วส่ง" + ตัวเลือกภาษาแบบเดิมเอาออกแล้ว (14 ธ.ค. 69) — ใช้ป้ายภาษาในช่องพิมพ์แทนทั้งมือถือและจอคอม */}
                 {savedOpen && (
                   <div className="absolute bottom-full left-3 right-3 mb-1 bg-night-surface border border-night-border rounded-lg shadow-lg max-h-80 overflow-y-auto z-10 divide-y divide-night-border-subtle">
                     {savedReplies.length > 0 && (
@@ -4123,8 +4111,8 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                       <Plus size={22} />
                     </button>
                     <div className="chat-field flex-1 min-w-0 flex flex-col">
-                    {/* มือถือ: ป้ายภาษาที่ส่งอยู่ในช่องพิมพ์ — แตะเพื่อเปลี่ยนภาษา (select โปร่งใสทับป้าย) */}
-                    <label className="m-lang-label lg:hidden">
+                    {/* ป้ายภาษาที่ส่งอยู่ในช่องพิมพ์ — แตะเพื่อเปลี่ยนภาษา (select โปร่งใสทับป้าย) · Ctrl/⌘+Enter = ส่ง */}
+                    <label className="m-lang-label" title={forceLang === "auto" && selected.cust_lang ? `อัตโนมัติ — อ้างอิงภาษาหัวแชท: ${selected.cust_lang} · แตะเพื่อเลือกภาษาเอง` : "แตะเพื่อเลือกภาษาที่ส่ง"}>
                       <span>พิมพ์ไทย · {forceLang === "auto"
                         // ภาษาที่ระบบเดาไม่ได้ (เช่น "Unknown") ไม่อยู่ในรายการ — อย่าโชว์คำดิบ ให้บอกว่าส่งตามภาษาลูกค้า
                         ? (LANG_OPTIONS.find(([v]) => v !== "auto" && v === selected.cust_lang) ? `ส่งเป็น${LANG_OPTIONS.find(([v]) => v === selected.cust_lang)[1].replace(/\s*\(.*\)$/, "")}` : "ส่งตามภาษาลูกค้า")

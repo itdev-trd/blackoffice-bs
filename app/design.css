@@ -674,3 +674,35 @@ html.dark .update-toast-x:hover { background: rgb(0 0 0 / .06); color: #17211B; 
 @media (prefers-reduced-motion: reduce) { .update-toast { animation: none; } }
 /* มือถือ: ลอยเหนือแถบเมนูล่าง (สูง ~76px) */
 @media (max-width: 1023px) { .update-toast { bottom: calc(90px + env(safe-area-inset-bottom)); } }
+
+/* ---------- กล่องพิมพ์ (รอบ 3): ช่องเดียวสะอาด ๆ ทั้งมือถือและจอคอม ---------- */
+/* ช่องพิมพ์ไม่มีกรอบ/วงโฟกัสของตัวเอง — กรอบโฟกัสอยู่ที่กล่องรอบนอกอันเดียว (เดิมมีกรอบซ้อนข้างในบน iPhone) */
+html .nova-inbox .chat-field textarea,
+html .nova-inbox .chat-field textarea:focus,
+html .nova-inbox .chat-field textarea:focus-visible {
+  border: 0 !important; outline: none !important; box-shadow: none !important; background: transparent !important; border-radius: 0 !important;
+}
+/* ป้ายภาษา (ใช้ทั้งสองขนาดจอแล้ว) */
+.nova-inbox .m-lang-label {
+  position: relative; display: inline-flex; align-items: center; gap: 4px; align-self: flex-start;
+  margin: 0 10px 2px; padding: 2px 0; font-size: 12px; font-weight: 700; color: var(--brand); cursor: pointer;
+}
+.nova-inbox .m-lang-label select { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 16px; }
+.nova-inbox .m-lang-label:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (min-width: 1024px) {
+  .nova-inbox .chat-input-box {
+    background: var(--surface) !important; border: 1px solid var(--line-strong) !important; border-radius: 24px !important;
+    padding: 10px 10px 10px 8px !important; gap: 8px; align-items: flex-end;
+    box-shadow: 0 1px 2px rgb(0 0 0 / .04);
+  }
+  .nova-inbox .chat-input-box:focus-within { border-color: var(--brand) !important; box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 12%, transparent); background: var(--surface) !important; }
+  .nova-inbox .chat-field { background: transparent; }
+  .nova-inbox .chat-input-box textarea { padding: 4px 10px 4px !important; min-height: 48px !important; font-size: 15px !important; }
+  .nova-inbox .chat-send-btn { min-height: 44px; }
+  /* แถวเครื่องมือใต้กล่อง: ปุ่มโปร่ง ไม่มีกรอบหนา */
+  .nova-inbox .chat-composer .chat-tool-row { margin-top: 8px; gap: 4px; }
+  .nova-inbox .chat-composer .chat-tool-button { border-color: transparent !important; background: transparent !important; min-height: 36px; padding: 0 12px !important; border-radius: 999px !important; color: var(--ink-2); }
+  .nova-inbox .chat-composer .chat-tool-button:hover { background: rgb(var(--n-surface2)) !important; color: var(--ink); }
+  .nova-inbox .chat-composer .chat-tool-button.is-active { background: var(--brand-soft) !important; color: var(--brand); }
+  .nova-inbox .ai-suggest-cta { margin-bottom: 8px; }
+}
