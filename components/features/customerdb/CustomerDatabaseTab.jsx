@@ -296,10 +296,16 @@ export function CustomerAddressBox({ row, onSaved, draft = null, compact = false
 // section (14 ธ.ค. 69 — Danai ขอแยก "เพิ่มสิทธิ์อินดิเคเตอร์" ออกมาไว้แบบเดียวกับ "เช็คไอดีเทรด"):
 //   "all" = ฟอร์มเดิมครบ · "data" = ข้อมูลลูกค้าอย่างเดียว (ไม่มีส่วน TV) · "tv" = เพิ่มสิทธิ์อินดิเคเตอร์อย่างเดียว
 //   สองอินสแตนซ์ (data + tv) อยู่พร้อมกันได้ — ช่องในฟอร์ม resync จาก row ทุกครั้งที่บันทึก
+// ร่างที่แอดมินพิมพ์ค้างไว้ในฟอร์มของแต่ละแชท — บนมือถือฟอร์มอยู่ในแผ่นเลื่อน แอดมินปิดแผ่นไป
+// ก๊อปข้อความในแชทแล้วเปิดใหม่ ฟอร์มเคยรีเซ็ตเป็นค่าที่บันทึกไว้ (ต้องกรอกใหม่หมด) — เก็บไว้ในหน่วยความจำ
+// ของแท็บนี้ ล้างเองเมื่อค่าในฟอร์มตรงกับที่บันทึกแล้ว (15 ธ.ค. 69)
+const formDrafts = new Map();   // chat id → { f, pineIds, ib, cycle }
+
 export function CustomerDataForm({ row, onSaved, darkMode = false, compact = false, addressDraft = null, section = "all", hideWhenOff = false }) {
   // country อยู่ในฟอร์มเดียวกัน — ตัวตรวจอัตโนมัติเดาไม่ได้ทุกภาษา (อังกฤษ/ตากาล็อกเดาไม่ได้เลย)
   // แอดมินที่คุยอยู่รู้ดีที่สุด และค่าที่คนระบุจะไม่ถูกตัวตรวจเขียนทับ (country_source = manual)
   const [f, setF] = useState({ trade_id: "", username: "", phone: "", email: "", country: "", broker: "XM" });
+  const [fRowId, setFRowId] = useState(null);   // f เป็นของแชทไหน — กันเก็บร่างของแชทก่อนหน้าไปใส่แชทใหม่
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);   // {ok, text}
   const [grantSuccess, setGrantSuccess] = useState(null);   // { username, items, fails } — popup ยืนยันตอนเพิ่มสิทธิ์ TV สำเร็จ
@@ -357,8 +363,10 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
   };
   useEffect(() => {
     // เคยให้สิทธิ์แค่ user TV โดยไม่มีไอดีเทรด = ลูกค้าซื้อ → เปิดมาที่ "ไม่ต่อ IB" เลย
-    setIb(!(String(row?.username || "").trim() && !String(row?.trade_id || "").trim()));
-    setCycle("monthly");
+    const d = formDrafts.get(row?.id);
+    setIb(d ? d.ib : !(String(row?.username || "").trim() && !String(row?.trade_id || "").trim()));
+    setCycle(d?.cycle || "monthly");
+    if (d?.pineIds?.length) setPineIds(d.pineIds);
   }, [row?.id]);   // eslint-disable-line react-hooks/exhaustive-deps
   // คืน null = ผ่าน · ข้อความ = ไม่ผ่าน/เช็คไม่ได้ (บอกแอดมินตรงๆ ว่าเป็นแบบไหน)
   // Exness ส่ง force เสมอ — บัญชีเพิ่งเปิดมักยังไม่ขึ้นใต้ BeSight ถ้าใช้ผลไม่ผ่านที่แคชไว้ จะติดอยู่อย่างนั้น
@@ -379,10 +387,21 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
       trade_id: row?.trade_id || "", username: row?.username || "", phone: row?.phone || "",
       email: row?.email || "", country: normalizeCountry(row?.country) || (guessed !== "อื่นๆ" ? guessed : ""),
       broker: row?.broker === "Exness" ? "Exness" : "XM",
+      ...(formDrafts.get(row?.id)?.f || {}),
     });
+    setFRowId(row?.id ?? null);
     setMsg(null);
     setAi(null);
   }, [row?.id, row?.trade_id, row?.username, row?.phone, row?.email, row?.country, row?.entry_ad_name, row?.broker]);
+
+  // เก็บร่างทุกครั้งที่พิมพ์ · ค่าตรงกับที่บันทึกไว้แล้วและไม่ได้เลือกสคริปต์ค้าง = ลบร่าง
+  useEffect(() => {
+    if (!row?.id || fRowId !== row.id) return;
+    const saved = { trade_id: row.trade_id || "", username: row.username || "", phone: row.phone || "", email: row.email || "" };
+    const dirtyF = Object.fromEntries(Object.entries(f).filter(([k, v]) => k in saved ? String(v) !== saved[k] : false));
+    if (Object.keys(dirtyF).length || pineIds.length) formDrafts.set(row.id, { f: dirtyF, pineIds, ib, cycle });
+    else formDrafts.delete(row.id);
+  }, [f, pineIds, ib, cycle, fRowId, row?.id, row?.trade_id, row?.username, row?.phone, row?.email]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // โหลด role + flag ปล่อยอัปเดต + สคริปต์ ครั้งเดียว
   // โหลด role + สถานะปล่อยอัปเดต (ครั้งเดียว)
@@ -699,7 +718,7 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
             : { ok: false, text: `✓ บันทึกข้อมูลลูกค้าแล้ว · แต่เพิ่มสิทธิ์ TV ไม่สำเร็จ: ${fails.join(" · ") || "ลองใหม่"}` }
       );
       // เดิมเห็นแค่แถบข้อความเล็ก ๆ ใต้ฟอร์ม — เพิ่ม popup ให้เห็นชัดว่าให้สิทธิ์สำเร็จจริง
-      if (summ.length) setGrantSuccess({ username: userTv, items: summ, fails });
+      if (summ.length) { setGrantSuccess({ username: userTv, items: summ, fails }); formDrafts.delete(row.id); setPineIds([]); }
       return;
     }
 
@@ -942,7 +961,7 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
         {(ib || !tvUi) && inp("trade_id", "ไอดีเทรด", "เลขบัญชีเทรด")}
         {inp("username", "User TradingView", "username TV")}
         {!isTv && inp("phone", "เบอร์โทร", "เบอร์โทร")}
-        {!isTv && inp("email", "อีเมล", "อีเมล")}
+        {inp("email", "อีเมล", "อีเมล")}
       </div>
       {/* ช่องเต็มแถวแยกออกจาก grid — ถ้าอยู่ใน grid เดียวกันแบบ col-span-2 ข้อความยาวใต้ปุ่ม broker
           ทำให้เบราว์เซอร์ยกความกว้างให้คอลัมน์ขวาทั้งหมด คอลัมน์ซ้าย (ไอดีเทรด/เบอร์โทร) เหลือ 0px ในแผงขวาที่แคบ */}

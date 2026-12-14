@@ -2049,6 +2049,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
     setSavedPatterns(list);
     return list;
   }
+  useEffect(() => { loadSavedPatterns(); }, []);   // ชิปแพทเทิร์นเหนือช่องพิมพ์บนมือถือต้องเห็นตั้งแต่เปิดแชท
   useEffect(() => { if (savedOpen) loadSavedPatterns(); }, [savedOpen]);
   // อ่านค่าล่าสุดก่อนเขียนทุกครั้ง กันทับแพทเทิร์นที่คนอื่นเพิ่งบันทึก
   async function writeSavedPatterns(mutate) {
@@ -4086,6 +4087,20 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                         <button onClick={() => removePending(idx)} className="absolute -top-1.5 -right-1.5 bg-rose-500 text-white rounded-full w-5 h-5 flex items-center justify-center shadow" title="ลบ"><X size={12} /></button>
                       </div>
                     ))}
+                  </div>
+                )}
+                {/* มือถือ: แพทเทิร์น (ส่งหลายข้อความตามลำดับ) เป็นชิปเหนือช่องพิมพ์ + ทางลัดเปิดข้อความบันทึก
+                    — แถบชิปรูปทีละอันเอาออกแล้วตามที่ owner สั่ง (14 ธ.ค.) แต่แอดมินหาแพทเทิร์นไม่เจอ (ต้องกด + ก่อน) — 15 ธ.ค. 69 */}
+                {!hasSidePanel && !lockedBy && !patternMode && !patternRun && savedReplies.length > 0 && (
+                  <div className="m-quick-row" role="group" aria-label="แพทเทิร์นข้อความ">
+                    {savedPatterns.filter((p) => p.ids?.some((id) => savedReplies.some((x) => x.id === id))).map((p) => (
+                      <button key={p.id} type="button" className="m-quick-chip" onClick={() => { applyPattern(p); setSavedOpen(true); }}>
+                        <span aria-hidden>📋</span>{p.name}
+                      </button>
+                    ))}
+                    <button type="button" className="m-quick-chip is-ghost" onClick={() => setSavedOpen(true)}>
+                      <MessageSquare size={14} aria-hidden /> ข้อความบันทึก
+                    </button>
                   </div>
                 )}
                 <div className="relative">

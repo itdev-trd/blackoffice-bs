@@ -184,6 +184,7 @@ html.dark .m-chip.is-on { color: #052e1c; }
   transition: transform .3s var(--ui-spring);
 }
 .m-quick-chip:active { transform: scale(.94); }
+.m-quick-chip.is-ghost { background: transparent; border-color: rgb(var(--n-border)); color: var(--ink-2); }
 
 @media (max-width: 1023px) {
   /* แถวรายชื่อ: แตะง่ายขึ้น รูปใหญ่ขึ้น */
@@ -343,4 +344,21 @@ html.dark .chat-wait-pill { color: #FCA5A5; background: rgb(244 63 94 / .16); }
   .chat-conversation-panel .chat-head-page { display: none !important; }
   /* ช่องพิมพ์เริ่มที่บรรทัดเดียว แล้วสูงตามข้อความ (เบราว์เซอร์ที่ยังไม่รองรับ field-sizing ใช้ 2 บรรทัดเหมือนเดิม) */
   .nova-inbox .chat-input-box textarea { field-sizing: content; min-height: 40px; max-height: 132px; }
+}
+
+/* ฟอร์มในแผ่นเลื่อนบนมือถือ (เพิ่มสิทธิ์ / ข้อมูลลูกค้า) — ตัวอักษรเดิม 10.5–14px เล็กเกินอ่านบนจอมือถือ
+   ช่องกรอก 16px = iOS ไม่ซูมหน้าจอตอนแตะช่อง (15 ธ.ค. 69) */
+@media (max-width: 767px) {
+  .m-sheet-body .chat-customer-form input,
+  .m-sheet-body .chat-customer-form select,
+  .m-sheet-body .chat-customer-form textarea { font-size: 16px !important; padding-block: 9px !important; }
+  .m-sheet-body .chat-customer-form label,
+  .m-sheet-body .chat-customer-form .text-\[11px\],
+  .m-sheet-body .chat-customer-form .text-\[10\.5px\],
+  .m-sheet-body .chat-customer-form .text-\[10px\] { font-size: 13px !important; }
+  .m-sheet-body .chat-customer-form .text-xs { font-size: 14px !important; }
+  .m-sheet-body .chat-customer-form button.text-sm,
+  .m-sheet-body .chat-customer-form .text-sm { font-size: 15px !important; }
+  .m-sheet-body .tv-grant-title { font-size: 16px; }
+  .m-sheet-body .tv-grant-chip { font-size: 14px; }
 }
