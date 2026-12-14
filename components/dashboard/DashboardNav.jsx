@@ -15,7 +15,7 @@ import { useWaitingChatCount } from "@/lib/hooks/useWaitingChatCount";
 
 const GROUPS = [
   { label: "ภาพรวม", keys: ["overview"] },
-  { label: "โฆษณา", keys: ["generate", "review", "campaigns", "analyze", "ad_library"] },
+  { label: "โฆษณา", keys: ["campaigns", "analyze"] },
   { label: "ลูกค้า", keys: ["inbox", "ad_chats", "customerdb", "customer_list"] },
   { label: "ระบบ", keys: ["leaderboard", "settings"] },
 ];

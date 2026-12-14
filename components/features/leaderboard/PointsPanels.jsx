@@ -227,36 +227,36 @@ export function DisputesPanel({ period, isOwner, onChanged }) {
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [period, status]);
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="lb-bar">
         <Select value={status} onChange={(e) => setStatus(e.target.value)} className="w-44">
           <option value="open">รอพิจารณา</option><option value="approved">อนุมัติแล้ว</option><option value="rejected">ไม่อนุมัติ</option><option value="">ทั้งหมด</option>
         </Select>
-        <span className="text-xs" style={{ color: "var(--ink-3)" }}>{isOwner ? "คำร้องของทุกคน" : "คำร้องของฉัน"} · {periodLabel(period)}</span>
-        <Button size="sm" variant="secondary" icon={Flag} className="ml-auto" onClick={() => setGeneral(true)}>ยื่นคำร้องใหม่</Button>
+        <span className="lb-bar-meta">{isOwner ? "คำร้องของทุกคน" : "คำร้องของฉัน"} · {periodLabel(period)}</span>
+        <Button size="sm" variant="secondary" icon={Flag} className="lb-bar-end" onClick={() => setGeneral(true)}>ยื่นคำร้องใหม่</Button>
       </div>
       {err && <div className="text-xs" style={{ color: "var(--bad)" }}>{err}</div>}
       {!rows && !err && <div className="py-6 flex justify-center"><Loader2 className="animate-spin" style={{ color: "var(--ink-3)" }} /></div>}
       {rows && rows.length === 0 && <EmptyState title="ไม่มีคำร้อง" hint="ถ้าเห็นแต้มไม่ถูกต้อง กด 'โต้แย้ง' ที่รายการนั้น หรือ 'ยื่นคำร้องใหม่'" />}
       {(rows || []).map((d) => (
-        <div key={d.id} className="ds-card p-3 text-[12.5px]" style={{ color: "var(--ink-2)" }}>
-          <div className="flex flex-wrap items-center gap-2">
-            <b style={{ color: "var(--ink)" }}>#{d.id}</b>
+        <div key={d.id} className="ds-card lb-dispute">
+          <div className="lb-dispute-head">
+            <b>#{d.id}</b>
             <Badge tone={d.status === "open" ? "gold" : d.status === "approved" ? "green" : "slate"}>{d.status === "open" ? "รอพิจารณา" : d.status === "approved" ? "อนุมัติ" : "ไม่อนุมัติ"}</Badge>
-            <span>{shortName(d.staff_email)}</span>
-            <span style={{ color: "var(--ink-3)" }}>· ยื่น {fmtDT(d.created_at)}</span>
-            {d.requested_points !== null && <span style={{ color: "var(--ink-3)" }}>· ขอ {d.requested_points > 0 ? "+" : ""}{fmtPts(d.requested_points)} แต้ม</span>}
+            <span style={{ color: "var(--ink)", fontWeight: 600 }}>{shortName(d.staff_email)}</span>
+            <span className="lb-dispute-meta">· ยื่น {fmtDT(d.created_at)}</span>
+            {d.requested_points !== null && <span className="lb-dispute-meta">· ขอ {d.requested_points > 0 ? "+" : ""}{fmtPts(d.requested_points)} แต้ม</span>}
           </div>
-          {d.event && <div className="mt-1" style={{ color: "var(--ink-3)" }}>รายการ #{d.event.id} · {KIND_LABEL[d.event.kind]} · {fmtPts(d.event.points)} แต้ม ของ {shortName(d.event.staff_email)} · {fmtDT(d.event.occurred_at)}</div>}
-          <div className="mt-1.5 whitespace-pre-wrap">{d.reason}</div>
+          {d.event && <div className="lb-dispute-meta">รายการ #{d.event.id} · {KIND_LABEL[d.event.kind]} · {fmtPts(d.event.points)} แต้ม ของ {shortName(d.event.staff_email)} · {fmtDT(d.event.occurred_at)}</div>}
+          <div className="lb-dispute-reason">{d.reason}</div>
           {d.status !== "open" && (
-            <div className="mt-2 rounded-control p-2" style={{ background: "var(--ground)" }}>
+            <div className="lb-soft lb-dispute-res">
               <b>{d.status === "approved" ? "อนุมัติ" : "ไม่อนุมัติ"}</b> โดย {shortName(d.resolved_by)} · {fmtDT(d.resolved_at)}
               {d.adjustment_event_id && <> · ปรับแต้มรายการ #{d.adjustment_event_id}</>}
               <div className="whitespace-pre-wrap">{d.resolution_note}</div>
             </div>
           )}
           {isOwner && d.status === "open" && (
-            <div className="mt-2 flex gap-2">
+            <div className="lb-dispute-actions">
               <Button size="sm" variant="primary" icon={CheckCircle2} onClick={() => setResolving({ d, approve: true })}>อนุมัติ</Button>
               <Button size="sm" variant="secondary" icon={XCircle} onClick={() => setResolving({ d, approve: false })}>ไม่อนุมัติ</Button>
             </div>
@@ -350,7 +350,7 @@ function OffTableView({ rows, breakSlot, max }) {
 
 function Stat({ value, label, unit = "แต้ม" }) {
   return (
-    <div className="rounded-control px-3 py-2.5" style={{ background: "var(--ground)" }}>
+    <div className="lb-soft px-3 py-2.5">
       <div className="text-xs" style={{ color: "var(--ink-3)" }}>{label}</div>
       <div className="mt-0.5 tabular-nums"><b className="text-xl" style={{ color: "var(--ink)" }}>{value}</b> <span className="text-xs" style={{ color: "var(--ink-3)" }}>{unit}</span></div>
     </div>
@@ -369,7 +369,7 @@ export function RulesPanel({ rules, isOwner, onChanged }) {
   const cap = (n) => (n ? `${n} ครั้ง` : "ไม่จำกัด");
   return (
     <div className="space-y-4 text-[13px]" style={{ color: "var(--ink-2)" }}>
-      <div className="ds-card flex flex-wrap items-center gap-x-5 gap-y-2 p-4">
+      <div className="ds-card lb-rules-head flex flex-wrap items-center gap-x-5 gap-y-2 p-4">
         <Badge tone="brand">กติกาเวอร์ชัน {rules.version}</Badge>
         <span className="flex items-center gap-1.5"><Clock size={14} style={{ color: "var(--ink-3)" }} />
           เวลาทำการ <b style={{ color: "var(--ink)" }}>{oh.days?.map((d) => RULE_DAYS[d]).join(" ")} {oh.open}–{oh.close}</b>
@@ -409,14 +409,14 @@ export function RulesPanel({ rules, isOwner, onChanged }) {
       </div>
 
       <div className="ds-card p-4">
-        <div className="mb-3 flex items-center gap-1.5 font-semibold" style={{ color: "var(--ink)" }}><History size={15} /> ประวัติการเปลี่ยนกติกา</div>
+        <div className="lb-sec-title mb-3"><History size={15} /> ประวัติการเปลี่ยนกติกา</div>
         {!history && <Loader2 size={16} className="animate-spin" style={{ color: "var(--ink-3)" }} />}
         <ol className="space-y-0">
           {(history || []).map((v, i) => (
             <li key={v.version} className="relative flex gap-3 pb-3 last:pb-0">
               {i < history.length - 1 && <span className="absolute left-[15px] top-7 bottom-0 w-px" style={{ background: "var(--line)" }} />}
               <span className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-full text-2xs font-semibold"
-                style={i === 0 ? { background: "var(--brand-soft)", color: "var(--brand)" } : { background: "var(--ground)", color: "var(--ink-3)", border: "1px solid var(--line)" }}>v{v.version}</span>
+                style={i === 0 ? { background: "var(--brand-soft)", color: "var(--brand)" } : { background: "rgb(var(--n-surface2))", color: "var(--ink-3)", border: "1px solid var(--line)" }}>v{v.version}</span>
               <div className="min-w-0 pt-1">
                 <div className="text-xs" style={{ color: "var(--ink-3)" }}>{fmtDT(v.created_at)} · {v.created_by}{i === 0 && <span style={{ color: "var(--brand)" }}> · ใช้อยู่</span>}</div>
                 <div className="mt-0.5 text-[12.5px]" style={{ color: "var(--ink-2)" }}>{v.note}</div>
@@ -455,7 +455,7 @@ function NumField({ label, value, before, onChange, unit, step = "0.25", help })
       {label && <span className="text-[12.5px] font-medium" style={{ color: "var(--ink-2)" }}>{label}</span>}
       <div className={`${label ? "mt-1" : ""} flex items-center gap-1.5`}>
         <Input type="number" step={step} min="0" value={value} onChange={(e) => onChange(e.target.value === "" ? "" : Number(e.target.value))}
-          className="!py-1.5 tabular-nums" style={changed ? { borderColor: "var(--warn)", background: "var(--ground)" } : undefined} />
+          className="!py-1.5 tabular-nums" style={changed ? { borderColor: "var(--warn)" } : undefined} />
         {unit && <span className="shrink-0 text-xs" style={{ color: "var(--ink-3)" }}>{unit}</span>}
       </div>
       {changed ? <span className="mt-0.5 block text-2xs" style={{ color: "var(--warn)" }}>เดิม {before}{unit ? ` ${unit}` : ""}</span>
@@ -567,7 +567,7 @@ function RulesEditor({ open, rules, onClose, onDone }) {
         </div>
       </>}>
       <div className="space-y-3 text-[12.5px]" style={{ color: "var(--ink-2)" }}>
-        <div className="rounded-control p-3 text-xs leading-relaxed" style={{ background: "var(--ground)" }}>
+        <div className="lb-soft p-3 text-xs leading-relaxed">
           <b style={{ color: "var(--ink)" }}>แต้มตอบแชทคิดยังไง</b> — ลูกค้าทักมา 1 รอบ คนที่ตอบได้แต้มตามช่วงเวลา ·
           <b> ตอบทัน</b> = ตอบภายใน {slowMin} นาที, เกินนั้น = <b>ตอบช้า</b> ·
           เวลาทำการคือ {oh.days?.map((d) => dayNames[d]).join(" ") || "-"} {oh.open || "-"}–{oh.close || "-"} นอกนั้นนับเป็น "นอกเวลา" ·
@@ -644,11 +644,11 @@ export function OwnerTools({ overview, onChanged }) {
   };
   return (
     <div className="space-y-5 text-[13px]" style={{ color: "var(--ink-2)" }}>
-      {err && <div className="rounded-control p-2 text-xs" style={{ color: "var(--bad)", background: "var(--ground)" }}>{err}</div>}
-      {msg && <div className="rounded-control p-2 text-xs" style={{ color: "var(--ok)", background: "var(--ground)" }}>{msg}</div>}
+      {err && <div className="lb-alert is-error">{err}</div>}
+      {msg && <div className="lb-alert is-ok">{msg}</div>}
 
       <section className="ds-card p-4 space-y-3">
-        <div className="font-semibold" style={{ color: "var(--ink)" }}>ปรับแต้มด้วยมือ</div>
+        <div className="lb-sec-title">ปรับแต้มด้วยมือ</div>
         <div className="grid gap-2 sm:grid-cols-4">
           <Field label="พนักงาน">
             <Input list="points-staff" value={adj.staff} onChange={(e) => setAdj({ ...adj, staff: e.target.value })} placeholder="อีเมล" />
@@ -663,12 +663,12 @@ export function OwnerTools({ overview, onChanged }) {
             await callPoints({ action: "adjust", staff_email: adj.staff, points: Number(adj.points), reason: adj.reason, adjusts_period: adj.adjusts || null });
             setAdj({ staff: "", points: "", reason: "", adjusts: "" }); setMsg("บันทึกการปรับแต้มแล้ว (ลงในเดือนปัจจุบัน)"); onChanged?.();
           })}>บันทึกการปรับแต้ม</Button>
-        <div className="text-xs" style={{ color: "var(--ink-3)" }}>การปรับทุกครั้งลงในเดือนปัจจุบันเสมอ ถ้าเป็นการแก้ของเดือนที่ปิดไปแล้ว ให้ระบุ "ปรับของเดือน"</div>
+        <div className="lb-sec-hint">การปรับทุกครั้งลงในเดือนปัจจุบันเสมอ ถ้าเป็นการแก้ของเดือนที่ปิดไปแล้ว ให้ระบุ "ปรับของเดือน"</div>
       </section>
 
       <section className="ds-card p-4 space-y-3">
-        <div className="flex items-center gap-1.5 font-semibold" style={{ color: "var(--ink)" }}><Database size={14} /> ย้อนบันทึกแต้มจากระบบเดิม — {periodLabel(period)}</div>
-        <div className="text-xs" style={{ color: "var(--ink-3)" }}>ดึงประวัติการตอบแชทและการให้สิทธิ์ TV ของเดือนนี้มาคิดด้วยกติกาปัจจุบัน · กดซ้ำได้ ไม่นับซ้ำ · รายการที่ไม่รู้ว่าใครตอบจะไม่ได้แต้ม (แสดงให้ดูด้านล่าง)</div>
+        <div className="lb-sec-title"><Database size={15} /> ย้อนบันทึกแต้มจากระบบเดิม — {periodLabel(period)}</div>
+        <div className="lb-sec-hint">ดึงประวัติการตอบแชทและการให้สิทธิ์ TV ของเดือนนี้มาคิดด้วยกติกาปัจจุบัน · กดซ้ำได้ ไม่นับซ้ำ · รายการที่ไม่รู้ว่าใครตอบจะไม่ได้แต้ม (แสดงให้ดูด้านล่าง)</div>
         <Button size="sm" variant="secondary" loading={busy === "bf"} disabled={closed}
           onClick={() => run("bf", async () => { const d = await callPoints({ action: "backfill", period }); setBackfill(d); onChanged?.(); })}>ย้อนบันทึกเดือนนี้</Button>
         {backfill && (
@@ -689,7 +689,7 @@ export function OwnerTools({ overview, onChanged }) {
       </section>
 
       <section className="ds-card p-4 space-y-3">
-        <div className="flex items-center gap-1.5 font-semibold" style={{ color: "var(--ink)" }}><Lock size={14} /> ปิดยอด {periodLabel(period)}</div>
+        <div className="lb-sec-title"><Lock size={15} /> ปิดยอด {periodLabel(period)}</div>
         {closed ? (
           <div className="text-xs">ปิดยอดแล้วเมื่อ {fmtDT(overview.closed_at)} โดย {overview.closed_by}{overview.close_note ? ` · ${overview.close_note}` : ""}</div>
         ) : !isPast ? (

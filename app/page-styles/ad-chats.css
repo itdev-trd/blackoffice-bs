@@ -1,0 +1,183 @@
+/* ออกแบบหน้า /ad-chats ใหม่ (14 ธ.ค. 69) — โหลดหลัง design.css
+   ภาษาเดียวกับ /customerdb (.cdb-*) และหน้าวิเคราะห์แต้ม (.pa-*) — ยืมคลาสพวกนั้นมาใช้ตรง ๆ ที่เข้ากัน
+   จอคอม: ตาราง · มือถือ (<1024px): การ์ดต่อแอด */
+.adc {
+  --adc-new: #1F7A45; --adc-old: #A15C00; --adc-new-bg: #E3F2E8; --adc-old-bg: #FBEFD9;
+  display: flex; flex-direction: column; gap: 14px; min-width: 0; color: var(--ink);
+}
+html.dark .adc { --adc-new: #7FD7A2; --adc-old: #F2C46B; --adc-new-bg: rgb(52 168 83 / .16); --adc-old-bg: rgb(217 162 27 / .16); }
+.adc > * { min-width: 0; max-width: 100%; }
+.adc-new { color: var(--adc-new); }
+.adc-old { color: var(--adc-old); }
+.adc-zero { color: var(--ink-3); opacity: .55; font-weight: 400; }
+
+/* หัวหน้า */
+.adc-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.adc-title { font-size: 22px; font-weight: 700; color: var(--ink); letter-spacing: -.01em; line-height: 1.2; }
+.adc-sub { margin-top: 3px; font-size: 13px; color: var(--ink-3); }
+.adc-actions { display: flex; align-items: center; gap: 8px; }
+.adc-seg button { white-space: nowrap; }
+
+/* หมายเหตุค่าโฆษณา — ย่อเป็นบรรทัดเดียว เงียบ ๆ */
+.adc-note { border-radius: 12px; background: rgb(var(--n-surface2)); color: var(--ink-2); font-size: 12.5px; }
+.adc-note > summary, .adc-method > summary {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px; cursor: pointer; list-style: none; user-select: none;
+}
+.adc-note > summary::-webkit-details-marker, .adc-method > summary::-webkit-details-marker { display: none; }
+.adc-note > summary > span, .adc-method > summary > span { flex: 1; min-width: 0; }
+.adc-note-icon { flex: 0 0 auto; color: var(--adc-old); }
+.adc-caret { flex: 0 0 auto; color: var(--ink-3); transition: transform .18s ease; }
+details[open] > summary .adc-caret { transform: rotate(180deg); }
+.adc-note > p { padding: 0 12px 10px 34px; line-height: 1.6; color: var(--ink-2); }
+
+/* การ์ดตัวเลขสรุป */
+.adc-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.adc-tile > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.adc-tile > b { color: var(--ink); }
+.adc-tile.is-new > b { color: var(--adc-new); }
+.adc-tile.is-old > b { color: var(--adc-old); }
+.adc-tile > small b { color: var(--ink-2); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* กล่องรายการแอด */
+.adc-list { border-radius: 18px; border: 1px solid var(--line); background: var(--surface); overflow: hidden; }
+.adc-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px; border-bottom: 1px solid var(--line); }
+.adc-search { flex: 1 1 260px; min-width: 0; }
+/* ช่องกรอกของระบบ (html.dark input:not(...)) ใส่พื้นทึบ — ต้องโปร่งให้เห็นพื้นแคปซูล */
+html .adc .adc-search input { min-height: 0; padding: 0; border: 0 !important; box-shadow: none !important; background: transparent !important; }
+.adc-sort { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-3); white-space: nowrap; }
+html .adc-sort .cdb-select { min-height: 40px; }
+.adc-count { margin-left: auto; font-size: 12.5px; color: var(--ink-3); white-space: nowrap; }
+.adc-count b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.adc-empty { padding: 32px 16px; text-align: center; font-size: 13px; color: var(--ink-3); }
+
+/* ชื่อแอด (ใช้ทั้งตารางและการ์ด) */
+.adc-ad-text { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.adc-ad-name {
+  font-weight: 600; color: var(--ink); line-height: 1.35;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+}
+.adc-ad-id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--ink-3); overflow-wrap: anywhere; }
+.adc-chev { flex: 0 0 auto; color: var(--ink-3); transition: transform .18s ease; }
+.is-open > td .adc-chev, li.is-open .adc-chev { transform: rotate(90deg); color: var(--brand); }
+.adc-extra { margin-left: 4px; font-size: 11px; font-weight: 400; color: var(--ink-3); }
+
+/* ตารางจอคอม */
+.adc-table-wrap { width: 100%; overflow-x: auto; }
+html .nova-main .adc-table, .adc-table {
+  width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px;
+  border: 0; border-radius: 0; overflow: visible; background: transparent;
+}
+html .nova-main .adc-table thead { background: rgb(var(--n-surface2) / .5); }
+html .nova-main .adc-table th {
+  padding: 9px 12px; text-align: left; font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none;
+  color: var(--ink-3); border-bottom: 1px solid var(--line); white-space: nowrap;
+}
+.adc-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); color: var(--ink-2); vertical-align: middle; }
+.adc-table tbody tr:last-child td { border-bottom: 0; }
+html .nova-main .adc-table th.num, .adc-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.adc-table td b { font-weight: 700; }
+.adc-table td b > span:not(.adc-zero):not(.adc-new):not(.adc-old) { color: var(--ink); }
+.adc-col-ad { width: 40%; min-width: 240px; }
+.adc-time { font-size: 12px; color: var(--ink-3) !important; }
+html .nova-main .adc-table tbody tr:hover { background: transparent; }
+.adc-row { cursor: pointer; }
+.adc-row:hover td { background: rgb(var(--n-surface2) / .55); }
+.adc-row.is-open td { background: rgb(var(--n-surface2)); border-bottom-color: transparent; }
+.adc-ad { display: flex; align-items: flex-start; gap: 6px; width: 100%; min-width: 0; text-align: left; background: transparent; border: 0; padding: 0; color: inherit; font: inherit; }
+.adc-ad .adc-chev { margin-top: 2px; }
+.adc-ad:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; border-radius: 4px; }
+html .nova-main .adc-table tr.adc-people-row > td { padding: 4px 14px 14px; background: rgb(var(--n-surface2)); }
+
+/* การ์ดมือถือ */
+.adc-cards { display: none; list-style: none; margin: 0; padding: 0; }
+.adc-cards > li + li { border-top: 1px solid var(--line); }
+.adc-cards > li.is-open { background: rgb(var(--n-surface2) / .6); }
+.adc-card { width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; text-align: left; background: transparent; color: inherit; }
+.adc-card:active { background: rgb(var(--n-surface2)); }
+.adc-card:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.adc-card-top { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.adc-card-top .adc-ad-text { flex: 1; }
+.adc-card-top .adc-ad-name { font-size: 14.5px; }
+.adc-card-top .adc-chev { margin-top: 2px; }
+.adc-card-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.adc-card-stats > span {
+  display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 7px 8px; border-radius: 10px;
+  background: rgb(var(--n-surface2)); border: 1px solid var(--line);
+}
+.adc-cards > li.is-open .adc-card-stats > span { background: var(--surface); }
+.adc-card-stats i { font-style: normal; font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.adc-card-stats b { font-size: 16px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.25; }
+.adc-card-stats .adc-extra { font-size: 10.5px; }
+.adc-card-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.adc-card-time { margin-left: auto; }
+.adc-card-people { padding: 0 14px 14px; }
+
+/* รายชื่อคนที่ทักมาจากแอด */
+.adc-people { display: flex; flex-direction: column; gap: 12px; }
+.adc-people-msg { padding: 6px 0; font-size: 12.5px; color: var(--ink-3); }
+.adc-people-msg.is-error { color: #C2412F; }
+html.dark .adc-people-msg.is-error { color: #FCA5A5; }
+.adc-group-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12.5px; font-weight: 700; color: var(--ink-2); }
+.adc-group-head b { font-weight: 500; color: var(--ink-3); }
+.adc-group.is-old .adc-group-head svg { color: var(--adc-old); }
+.adc-group.is-new .adc-group-head svg { color: var(--adc-new); }
+.adc-person-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.adc-person {
+  display: flex; align-items: flex-start; gap: 10px; min-width: 0; padding: 10px 12px; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--line-strong);
+}
+.adc-group.is-old .adc-person { border-left-color: var(--adc-old); }
+.adc-group.is-new .adc-person { border-left-color: var(--adc-new); }
+.adc-person-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.adc-person-top { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
+.adc-person-name { min-width: 0; max-width: 100%; font-size: 13.5px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adc-person-why { font-size: 11.5px; line-height: 1.45; color: var(--ink-3); }
+.adc-person-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.adc-person-meta > span { overflow-wrap: anywhere; }
+.adc-tag {
+  display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  background: rgb(var(--n-surface2)); color: var(--ink-3); white-space: nowrap;
+}
+.adc-tag.is-new, .adc-tag.is-opened { background: var(--adc-new-bg); color: var(--adc-new); }
+.adc-tag.is-old, .adc-tag.is-waiting { background: var(--adc-old-bg); color: var(--adc-old); }
+.adc-open-chat {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px;
+  border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-3);
+}
+.adc-open-chat:hover { color: var(--brand); border-color: var(--brand); background: var(--brand-soft); }
+
+/* กล่อง "ตัวเลขในหน้านี้นับมาจากไหน" ท้ายหน้า */
+.adc-method { border-radius: 16px; border: 1px solid var(--line); background: var(--surface); font-size: 13px; color: var(--ink-2); }
+.adc-method > summary { padding: 11px 14px; font-weight: 600; }
+.adc-method > summary > svg:first-child { color: var(--ink-3); flex: 0 0 auto; }
+.adc-method-body { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 16px; border-top: 1px solid var(--line); font-size: 12.5px; line-height: 1.65; color: var(--ink-2); }
+.adc-method-body h5 { margin-bottom: 2px; font-size: 13px; font-weight: 700; color: var(--ink); }
+.adc-method-body ul { margin: 2px 0 0 18px; list-style: disc; display: flex; flex-direction: column; gap: 2px; }
+.adc-method-body b { color: var(--ink); }
+.adc-method-body code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; padding: 0 4px; border-radius: 5px; background: rgb(var(--n-surface2)); overflow-wrap: anywhere; }
+
+@media (max-width: 1279px) and (min-width: 1024px) {
+  .adc-tile > b { font-size: 21px; }
+}
+
+@media (max-width: 1023px) {
+  .adc-actions { width: 100%; }
+  .adc-seg { flex: 1; }
+  .adc-seg button { flex: 1; padding: 0 8px; }
+  .adc-refresh { padding: 0 11px; }
+  .adc-refresh > span { display: none; }
+  .adc-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .adc-tile { padding: 12px; }
+  .adc-tile > b { font-size: 21px; }
+  .adc-tile > span { font-size: 12px; }
+  .adc-table-wrap { display: none; }
+  .adc-cards { display: block; }
+  .adc-search { flex-basis: 100%; }
+  .adc-sort { flex: 1; min-width: 0; }
+  .adc-sort .cdb-select { flex: 1; min-width: 0; }
+  .adc-person-grid { grid-template-columns: minmax(0, 1fr); }
+  .adc-method-body { padding: 12px 14px 14px; }
+}
+@media (max-width: 340px) {
+  .adc-card-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

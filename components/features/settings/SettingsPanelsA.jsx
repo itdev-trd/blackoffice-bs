@@ -1131,8 +1131,7 @@ export function OpenAIKeyPanel() {
 // จัดการสิทธิ์ผู้ใช้ (เฉพาะ admin) — เพิ่ม/แก้/ลบ user, เลือก role และบัญชีที่อนุญาต
 // เมนูที่มอบสิทธิ์ได้ (รวม "ตั้งค่า" — แต่เลือกหัวข้อย่อยในตั้งค่าได้อีกที)
 const GRANTABLE_TABS = [
-  { key: "overview", label: "ภาพรวม" }, { key: "generate", label: "สร้างคอนเทนต์" },
-  { key: "review", label: "รออนุมัติ" }, { key: "campaigns", label: "แคมเปญ" },
+  { key: "overview", label: "ภาพรวม" }, { key: "campaigns", label: "แคมเปญ" },
   { key: "analyze", label: "วิเคราะห์" }, { key: "inbox", label: "ตอบแชท" },
   { key: "feed", label: "ฟีด (คอมเมนต์)" },
   { key: "ad_chats", label: "แอดไหนได้ลูกค้า" },

@@ -23,22 +23,22 @@ const RANGES = [
   ["maximum", "ทั้งหมด"],
 ];
 
-// สถานะที่ Meta ส่งกลับมีหลายสิบค่า จัดกลุ่มให้อ่านรู้เรื่อง
+// สถานะที่ Meta ส่งกลับมีหลายสิบค่า จัดกลุ่มให้อ่านรู้เรื่อง — สีคุมด้วย .cmp-status.is-* ใน page-styles/campaigns.css
 const STATUS_LABEL = {
-  ACTIVE: ["กำลังแสดง", "text-emerald-700 bg-emerald-50 border-emerald-200"],
-  PAUSED: ["หยุดชั่วคราว", "text-slate-600 bg-slate-100 border-slate-200"],
-  CAMPAIGN_PAUSED: ["แคมเปญหยุดอยู่", "text-slate-600 bg-slate-100 border-slate-200"],
-  ADSET_PAUSED: ["ชุดโฆษณาหยุดอยู่", "text-slate-600 bg-slate-100 border-slate-200"],
-  IN_PROCESS: ["กำลังตรวจ", "text-amber-700 bg-amber-50 border-amber-200"],
-  PENDING_REVIEW: ["รอ Meta ตรวจ", "text-amber-700 bg-amber-50 border-amber-200"],
-  DISAPPROVED: ["ถูกปฏิเสธ", "text-rose-700 bg-rose-50 border-rose-200"],
-  WITH_ISSUES: ["มีปัญหา", "text-rose-700 bg-rose-50 border-rose-200"],
-  DELETED: ["ลบแล้ว", "text-slate-400 bg-slate-50 border-slate-200"],
-  ARCHIVED: ["เก็บถาวร", "text-slate-400 bg-slate-50 border-slate-200"],
+  ACTIVE: ["กำลังแสดง", "on"],
+  PAUSED: ["หยุดชั่วคราว", "off"],
+  CAMPAIGN_PAUSED: ["แคมเปญหยุดอยู่", "off"],
+  ADSET_PAUSED: ["ชุดโฆษณาหยุดอยู่", "off"],
+  IN_PROCESS: ["กำลังตรวจ", "warn"],
+  PENDING_REVIEW: ["รอ Meta ตรวจ", "warn"],
+  DISAPPROVED: ["ถูกปฏิเสธ", "bad"],
+  WITH_ISSUES: ["มีปัญหา", "bad"],
+  DELETED: ["ลบแล้ว", "dim"],
+  ARCHIVED: ["เก็บถาวร", "dim"],
 };
 function statusChip(effective) {
-  const [label, cls] = STATUS_LABEL[effective] || [effective || "-", "text-slate-600 bg-slate-100 border-slate-200"];
-  return <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-medium ${cls}`}>{label}</span>;
+  const [label, tone] = STATUS_LABEL[effective] || [effective || "-", "off"];
+  return <span className={`cmp-status is-${tone}`}><i aria-hidden="true" />{label}</span>;
 }
 
 // จำนวนเงินต้องแสดงทศนิยม 2 ตำแหน่งเสมอ — ตัวเลขพวกนี้ถูกเอาไปกระทบยอดกับฝ่ายบัญชี
@@ -191,7 +191,7 @@ export default function AdsTable() {
 
   if (adAccountId === undefined) {
     return (
-      <div className="ds-card flex items-center justify-center gap-2 p-10 text-sm text-slate-400">
+      <div className="cmp-panel cmp-state">
         <Loader2 size={16} className="animate-spin" /> กำลังโหลดการตั้งค่า…
       </div>
     );
@@ -202,15 +202,15 @@ export default function AdsTable() {
   if (!adAccountId) {
     const usable = accounts.filter((a) => Number(a.status) === 1);
     return (
-      <div className="ds-card space-y-3 p-5">
-        <div className="flex items-start gap-2.5 text-sm text-amber-700">
-          <AlertTriangle size={17} className="mt-0.5 shrink-0" />
+      <div className="cmp-panel cmp-pick">
+        <div className="cmp-pick-warn">
+          <AlertTriangle size={17} aria-hidden="true" />
           <div>ยังไม่ได้เลือกบัญชีโฆษณา — เลือกได้เลยด้านล่าง (ตั้งเป็นค่าเริ่มต้นถาวรได้ที่ ตั้งค่า → ค่าเริ่มต้นแคมเปญ)</div>
         </div>
         {accounts.length === 0 ? (
-          <div className="text-sm text-slate-400">กำลังโหลดรายการบัญชี… ถ้าไม่ขึ้น ให้เช็ค Meta Token ในหน้าตั้งค่า</div>
+          <div className="cmp-muted">กำลังโหลดรายการบัญชี… ถ้าไม่ขึ้น ให้เช็ค Meta Token ในหน้าตั้งค่า</div>
         ) : (
-          <div className="flex flex-wrap gap-2">
+          <div className="cmp-pick-list">
             {accounts.map((a) => {
               const id = String(a.account_id || a.id || "").replace(/^act_/, "");
               const disabled = Number(a.status) !== 1;
@@ -221,29 +221,26 @@ export default function AdsTable() {
                   disabled={disabled}
                   onClick={() => pickAccount(id)}
                   title={disabled ? a.status_label || "Meta จำกัดบัญชีนี้" : `ดูข้อมูลบัญชี ${a.name || id}`}
-                  className={`rounded-control border px-3.5 py-2 text-[13px] font-medium transition ${
-                    disabled
-                      ? "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400 line-through"
-                      : "border-slate-300 bg-white text-slate-700 hover:border-brand-400 hover:text-brand-700"
-                  }`}
+                  className={`cmp-pick-btn ${disabled ? "is-disabled" : ""}`}
                 >
-                  {a.name || id}
-                  {a.currency ? <span className="ml-1.5 text-[11px] text-slate-400">{a.currency}</span> : null}
-                  {disabled ? <span className="ml-1.5 text-[11px]">({a.status_label || "ใช้งานไม่ได้"})</span> : null}
+                  <span>{a.name || id}</span>
+                  {a.currency ? <small>{a.currency}</small> : null}
+                  {disabled ? <small>({a.status_label || "ใช้งานไม่ได้"})</small> : null}
                 </button>
               );
             })}
           </div>
         )}
         {usable.length === 0 && accounts.length > 0 && (
-          <div className="text-[12px] text-rose-600">ทุกบัญชีถูก Meta จำกัดอยู่ — ต้องยืนยันตัวตน/อุทธรณ์ใน Ads Manager ก่อน</div>
+          <div className="cmp-pick-bad">ทุกบัญชีถูก Meta จำกัดอยู่ — ต้องยืนยันตัวตน/อุทธรณ์ใน Ads Manager ก่อน</div>
         )}
       </div>
     );
   }
 
   const canDrill = !!LEVELS[level].child;
-  const totals = (rows || []).reduce(
+  const list = rows || [];
+  const totals = list.reduce(
     (a, r) => ({
       spend: a.spend + (r.metrics?.spend || 0),
       impressions: a.impressions + (r.metrics?.impressions || 0),
@@ -253,38 +250,47 @@ export default function AdsTable() {
     }),
     { spend: 0, impressions: 0, reach: 0 }
   );
+  // สรุปผลลัพธ์ด้านบน — คำนวณจากแถวที่โหลดมาแล้ว (ไม่ยิง API เพิ่ม)
+  // ผลลัพธ์คนละประเภท (ลีด/บทสนทนา/คลิก) บวกกันไม่ได้ความหมาย → บอกตรงๆ และไม่คิดต้นทุนเฉลี่ยให้
+  const resList = list.map((r) => resultOf(r.metrics)).filter((x) => x.value !== null);
+  const resLabels = [...new Set(resList.map((x) => x.label))];
+  const resTotal = resList.reduce((n, x) => n + (Number(x.value) || 0), 0);
+  const resSingle = resLabels.length === 1;
+  const avgCost = resSingle && resTotal > 0 ? totals.spend / resTotal : null;
+  const drill = (r) => setPath([...path, { id: r.id, name: r.name }]);
+
+  const toggleBtn = (r) => {
+    const on = r.status === "ACTIVE";
+    return (
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        onClick={() => toggle(r)}
+        disabled={busyId === r.id}
+        title={on ? "หยุดชั่วคราว" : "เปิดแสดง"}
+        aria-label={`${on ? "หยุด" : "เปิด"} ${r.name}`}
+        className={`cmp-switch ${on ? "is-on" : ""}`}
+      >
+        <span>
+          {busyId === r.id ? <Loader2 size={11} className="animate-spin" /> : on ? <Play size={10} /> : <Pause size={10} />}
+        </span>
+      </button>
+    );
+  };
 
   return (
-    <div className="ds-card overflow-hidden">
-      {/* แถบเครื่องมือ: เส้นทางที่เจาะลงมา + ช่วงวัน + รีเฟรช */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4">
-        <div className="flex min-w-0 items-center gap-1.5 text-sm">
-          <button
-            onClick={() => setPath([])}
-            className={`shrink-0 font-semibold ${path.length === 0 ? "text-slate-800" : "text-brand-600 hover:underline"}`}
-          >
-            แคมเปญ
-          </button>
-          {path.map((p, i) => (
-            <span key={p.id} className="flex min-w-0 items-center gap-1.5">
-              <ChevronRight size={14} className="shrink-0 text-slate-400" />
-              <button
-                onClick={() => setPath(path.slice(0, i + 1))}
-                title={p.name}
-                className={`max-w-[180px] truncate ${i === path.length - 1 ? "font-semibold text-slate-800" : "text-brand-600 hover:underline"}`}
-              >
-                {p.name}
-              </button>
-            </span>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="cmp-ads">
+      {/* แถบเครื่องมือ: บัญชี + ดึงบัญชีเพิ่ม · ช่วงวัน + รีเฟรช (มือถือ: ช่วงวันปัดซ้ายขวาแถวเดียว) */}
+      <section className="cmp-toolbar" aria-label="บัญชีและช่วงวัน">
+        <div className="cmp-toolbar-acct">
           {accounts.length > 0 && (
             <select
               value={adAccountId || ""}
               onChange={(e) => pickAccount(e.target.value)}
               title="สลับบัญชีโฆษณา"
-              className="max-w-[220px] rounded-control border border-slate-300 bg-white px-2.5 py-1.5 text-[12.5px] font-medium"
+              aria-label="บัญชีโฆษณา"
+              className="cdb-select cmp-acct"
             >
               {accounts.map((a) => {
                 const id = String(a.account_id || a.id || "").replace(/^act_/, "");
@@ -298,45 +304,51 @@ export default function AdsTable() {
             </select>
           )}
           <button
+            type="button"
             onClick={fetchMoreAccounts}
             disabled={accBusy}
             title="ดึงรายชื่อบัญชีโฆษณาจาก Meta ใหม่ทั้งหมด (ไม่ใช้แคช)"
-            className="flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="cdb-btn cmp-btn"
           >
-            {accBusy ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} ดึงบัญชีเพิ่ม
+            {accBusy ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}<span>ดึงบัญชีเพิ่ม</span>
           </button>
-          {/* มือถือ: แถวเดียวปัดซ้ายขวา (เดิมตกบรรทัด "ทั้งหมด" ไปแถวสอง) */}
-          <div className="flex max-w-full flex-nowrap gap-1 overflow-x-auto rounded-control border border-slate-200 bg-slate-100 p-1 [scrollbar-width:none] md:flex-wrap">
+        </div>
+        <div className="cmp-toolbar-range">
+          <div className="cmp-range" role="tablist" aria-label="ช่วงวัน">
             {RANGES.map(([v, l]) => (
               <button
                 key={v}
+                type="button"
+                role="tab"
+                aria-selected={range === v}
                 onClick={() => setRange(v)}
-                className={`shrink-0 whitespace-nowrap rounded-control px-2.5 py-1 text-[12.5px] font-medium transition ${
-                  range === v ? "bg-brand-600 text-white" : "text-slate-500 hover:text-slate-700"
-                }`}
+                className={range === v ? "is-on" : ""}
               >
                 {l}
               </button>
             ))}
           </div>
           <button
+            type="button"
             onClick={() => load({ refresh: true })}
             disabled={loading}
-            className="flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="cdb-btn cmp-btn cmp-refresh"
+            title="ดึงตัวเลขล่าสุดจาก Meta"
+            aria-label="รีเฟรช"
           >
-            {loading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} รีเฟรช
+            {loading ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}<span>รีเฟรช</span>
           </button>
         </div>
-      </div>
+      </section>
 
       {accMsg && (
-        <div className={`relative border-b px-4 py-2.5 pr-10 text-sm ${accMsg.ok ? "border-emerald-100 bg-emerald-50/60 text-slate-700" : "border-rose-100 bg-rose-50 text-rose-700"}`}>
-          <button onClick={() => setAccMsg(null)} className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600" title="ปิด"><X size={14} /></button>
-          <div className="font-medium">{accMsg.text}</div>
+        <div className={`cmp-alert ${accMsg.ok ? "is-ok" : "is-error"}`} role="status">
+          <button type="button" onClick={() => setAccMsg(null)} className="cmp-alert-x" title="ปิด" aria-label="ปิด"><X size={14} /></button>
+          <div className="cmp-alert-title">{accMsg.text}</div>
           {accMsg.help && (
-            <div className="mt-1.5 space-y-0.5 text-[12.5px] text-slate-600">
+            <div className="cmp-alert-help">
               <div>บัญชีที่อยู่คนละ Business Portfolio กับ token ของระบบจะไม่ขึ้น ต้องให้สิทธิ์ใน Meta ก่อน:</div>
-              <ol className="list-decimal space-y-0.5 pl-5">
+              <ol>
                 <li>
                   เปิด Business Settings ของ portfolio ที่เป็นเจ้าของบัญชี (เช่น ADS 1Shot) → บัญชีโฆษณา → เลือกบัญชี → <b>มอบหมายพาร์ทเนอร์</b>
                   {accMsg.businessId
@@ -344,183 +356,220 @@ export default function AdsTable() {
                     : <> → ใส่ Business ID ของ portfolio ที่สร้าง token ของระบบ</>}
                 </li>
                 <li>เปิด Business Settings ของ {accMsg.businessName || "portfolio ที่สร้าง token"} → ผู้ใช้ระบบ (System users) → เลือกผู้ใช้ของ token → <b>มอบหมายสินทรัพย์</b> → เลือกบัญชีนั้น</li>
-                <li>กลับมากด "ดึงบัญชีเพิ่ม" อีกครั้ง</li>
+                <li>กลับมากด &quot;ดึงบัญชีเพิ่ม&quot; อีกครั้ง</li>
               </ol>
             </div>
           )}
         </div>
       )}
-      {error && <div className="border-b border-rose-100 bg-rose-50 px-4 py-2.5 text-sm text-rose-700">{error}</div>}
+      {error && <div className="cdb-alert is-error">{error}</div>}
 
-      {/* มือถือ: การ์ด / คอม: ตาราง */}
-      <div className="hidden overflow-x-auto md:block">
-        <table className="w-full min-w-[900px] text-sm">
-          <thead>
-            <tr className="border-b border-slate-100 text-left text-[12px] text-slate-500">
-              <th className="px-4 py-2.5 font-medium">เปิด/ปิด</th>
-              <th className="px-3 py-2.5 font-medium">ชื่อ</th>
-              <th className="px-3 py-2.5 font-medium">สถานะ</th>
-              <th className="px-3 py-2.5 text-right font-medium">งบ/วัน</th>
-              <th className="px-3 py-2.5 text-right font-medium">ผลลัพธ์</th>
-              <th className="px-3 py-2.5 text-right font-medium">ต้นทุน/ผลลัพธ์</th>
-              <th className="px-3 py-2.5 text-right font-medium">ใช้จ่ายไป</th>
-              <th className="px-3 py-2.5 text-right font-medium">อิมเพรสชัน</th>
-              <th className="px-3 py-2.5 text-right font-medium">การเข้าถึง</th>
-              <th className="px-3 py-2.5 text-right font-medium">CTR</th>
-              <th className="px-3 py-2.5" />
-            </tr>
-          </thead>
-          <tbody>
-            {(rows || []).map((r) => {
-              const res = resultOf(r.metrics);
-              const on = r.status === "ACTIVE";
-              return (
-                <tr key={r.id} className="border-b border-slate-50 hover:bg-slate-50/60">
-                  <td className="px-4 py-3">
-                    <button
-                      onClick={() => toggle(r)}
-                      disabled={busyId === r.id}
-                      title={on ? "หยุดชั่วคราว" : "เปิดแสดง"}
-                      className={`flex h-7 w-12 items-center rounded-full p-0.5 transition disabled:opacity-50 ${on ? "bg-emerald-500" : "bg-slate-300"}`}
-                    >
-                      <span
-                        className={`flex h-6 w-6 items-center justify-center rounded-full bg-white shadow transition-transform ${on ? "translate-x-5" : ""}`}
-                      >
-                        {busyId === r.id ? (
-                          <Loader2 size={12} className="animate-spin text-slate-500" />
-                        ) : on ? (
-                          <Play size={11} className="text-emerald-600" />
-                        ) : (
-                          <Pause size={11} className="text-slate-500" />
-                        )}
-                      </span>
-                    </button>
-                  </td>
-                  <td className="max-w-[260px] px-3 py-3">
-                    <div className="flex items-center gap-2">
-                      {r.thumbnail && <img src={r.thumbnail} alt="" className="h-8 w-8 shrink-0 rounded object-cover" />}
-                      <div className="min-w-0">
-                        <div className="truncate font-medium text-slate-800" title={r.name}>
-                          {r.name}
-                        </div>
-                        {r.objective && <div className="text-[11px] text-slate-400">{r.objective}</div>}
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-3 py-3">{statusChip(r.effective_status)}</td>
-                  <td className="px-3 py-3 text-right tabular-nums text-slate-600">{money(r.daily_budget_thb)}</td>
-                  <td className="px-3 py-3 text-right tabular-nums">
-                    <div className="font-semibold text-slate-800">{int(res.value)}</div>
-                    {res.value !== null && <div className="text-[11px] text-slate-400">{res.label}</div>}
-                  </td>
-                  <td className="px-3 py-3 text-right tabular-nums text-slate-600">{money(res.cost)}</td>
-                  <td className="px-3 py-3 text-right tabular-nums font-medium text-slate-800">{money(r.metrics?.spend)}</td>
-                  <td className="px-3 py-3 text-right tabular-nums text-slate-600">{int(r.metrics?.impressions)}</td>
-                  <td className="px-3 py-3 text-right tabular-nums text-slate-600">{int(r.metrics?.reach)}</td>
-                  <td className="px-3 py-3 text-right tabular-nums text-slate-600">{pct(r.metrics?.ctr)}</td>
-                  <td className="px-3 py-3 text-right">
-                    {canDrill && (
-                      <button
-                        onClick={() => setPath([...path, { id: r.id, name: r.name }])}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:underline"
-                      >
-                        {LEVELS[level].childTitle} <ChevronRight size={13} />
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-            {rows && rows.length > 0 && (
-              <tr className="bg-slate-50 text-[12.5px] font-semibold text-slate-700">
-                <td className="px-4 py-2.5" colSpan={6}>
-                  รวม {rows.length} รายการ
-                </td>
-                <td className="px-3 py-2.5 text-right tabular-nums">{money(totals.spend)}</td>
-                <td className="px-3 py-2.5 text-right tabular-nums">{int(totals.impressions)}</td>
-                <td className="px-3 py-2.5 text-right tabular-nums" title="ผลรวมตรงๆ ยังไม่ตัดคนซ้ำระหว่างแคมเปญ จึงสูงกว่าตัวเลขรวมใน Ads Manager ได้">
-                  ~{int(totals.reach)}
-                </td>
-                <td colSpan={2} />
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* มือถือ */}
-      <div className="divide-y divide-slate-100 md:hidden">
-        {(rows || []).map((r) => {
-          const res = resultOf(r.metrics);
-          const on = r.status === "ACTIVE";
-          return (
-            <div key={r.id} className="p-4 space-y-2.5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="truncate font-medium text-slate-800">{r.name}</div>
-                  <div className="mt-1">{statusChip(r.effective_status)}</div>
-                </div>
-                <button
-                  onClick={() => toggle(r)}
-                  disabled={busyId === r.id}
-                  className={`flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition disabled:opacity-50 ${on ? "bg-emerald-500" : "bg-slate-300"}`}
-                >
-                  <span className={`flex h-6 w-6 items-center justify-center rounded-full bg-white shadow transition-transform ${on ? "translate-x-5" : ""}`}>
-                    {busyId === r.id ? <Loader2 size={12} className="animate-spin text-slate-500" /> : on ? <Play size={11} className="text-emerald-600" /> : <Pause size={11} className="text-slate-500" />}
-                  </span>
-                </button>
-              </div>
-              <div className="grid grid-cols-2 gap-2 text-[12.5px]">
-                <div><span className="text-slate-400">ใช้จ่ายไป</span> <span className="font-medium text-slate-800">{money(r.metrics?.spend)}</span></div>
-                <div><span className="text-slate-400">งบ/วัน</span> <span className="text-slate-700">{money(r.daily_budget_thb)}</span></div>
-                <div><span className="text-slate-400">{res.label}</span> <span className="font-medium text-slate-800">{int(res.value)}</span></div>
-                <div><span className="text-slate-400">ต้นทุน/ผล</span> <span className="text-slate-700">{money(res.cost)}</span></div>
-                <div><span className="text-slate-400">อิมเพรสชัน</span> <span className="text-slate-700">{int(r.metrics?.impressions)}</span></div>
-                <div><span className="text-slate-400">CTR</span> <span className="text-slate-700">{pct(r.metrics?.ctr)}</span></div>
-              </div>
-              {canDrill && (
-                <button
-                  onClick={() => setPath([...path, { id: r.id, name: r.name }])}
-                  className="flex w-full items-center justify-center gap-1 rounded-lg border border-slate-300 py-2 text-xs font-medium text-brand-600"
-                >
-                  ดู{LEVELS[level].childTitle} <ChevronRight size={13} />
-                </button>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      {loading && !rows && (
-        <div className="flex items-center justify-center gap-2 p-10 text-sm text-slate-400">
-          <Loader2 size={16} className="animate-spin" /> กำลังดึงข้อมูลจาก Meta…
+      {/* สรุปตัวเลขของรายการที่เห็นอยู่ */}
+      {list.length > 0 && (
+        <div className="cmp-kpis">
+          <div className="cmp-kpi">
+            <span>ใช้จ่ายไป</span>
+            <b>{money(totals.spend)}</b>
+            <small>{list.length} {LEVELS[level].title}</small>
+          </div>
+          <div className="cmp-kpi">
+            <span>ผลลัพธ์</span>
+            <b>{resList.length ? int(resTotal) : "—"}</b>
+            <small>{resList.length ? (resSingle ? resLabels[0] : "รวมหลายประเภท") : "ยังไม่มีผลลัพธ์"}</small>
+          </div>
+          <div className="cmp-kpi">
+            <span>ต้นทุน/ผลลัพธ์</span>
+            <b>{money(avgCost)}</b>
+            <small>{avgCost !== null ? "เฉลี่ยทั้งหมด" : resLabels.length > 1 ? "ผลลัพธ์ต่างประเภท ดูรายแถว" : "—"}</small>
+          </div>
+          <div className="cmp-kpi">
+            <span>อิมเพรสชัน</span>
+            <b>{int(totals.impressions)}</b>
+            <small title="ผลรวมตรงๆ ยังไม่ตัดคนซ้ำระหว่างแคมเปญ จึงสูงกว่าตัวเลขรวมใน Ads Manager ได้">เข้าถึง ~{int(totals.reach)}</small>
+          </div>
         </div>
       )}
-      {rows && rows.length === 0 && !loading && (
-        <div className="p-10 text-center text-sm text-slate-400">
+
+      <section className={`cmp-list ${loading && rows ? "is-loading" : ""}`} aria-label={LEVELS[level].title}>
+        {/* หัวรายการ: เส้นทางที่เจาะลงมา */}
+        <div className="cmp-list-head">
           {path.length > 0 && (
-            <button onClick={() => setPath(path.slice(0, -1))} className="mb-2 inline-flex items-center gap-1 text-brand-600 hover:underline">
-              <ChevronLeft size={14} /> ย้อนกลับ
+            <button type="button" onClick={() => setPath(path.slice(0, -1))} className="cmp-back" title="ย้อนกลับ" aria-label="ย้อนกลับ">
+              <ChevronLeft size={16} />
             </button>
           )}
-          <div>ไม่มี{LEVELS[level].title}ในช่วงวันที่เลือก</div>
+          <nav className="cmp-crumbs" aria-label="เส้นทาง">
+            <button type="button" onClick={() => setPath([])} className={path.length === 0 ? "is-here" : ""}>
+              แคมเปญ
+            </button>
+            {path.map((p, i) => (
+              <span key={p.id} className="cmp-crumb">
+                <ChevronRight size={13} aria-hidden="true" />
+                <button
+                  type="button"
+                  onClick={() => setPath(path.slice(0, i + 1))}
+                  title={p.name}
+                  className={i === path.length - 1 ? "is-here" : ""}
+                >
+                  {p.name}
+                </button>
+              </span>
+            ))}
+          </nav>
+          {path.length > 0 && <span className="cmp-level">{LEVELS[level].title}</span>}
+          {loading && rows && <Loader2 size={14} className="animate-spin cmp-list-spin" aria-label="กำลังโหลด" />}
         </div>
-      )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-4 py-2.5 text-[11px] text-slate-400">
-        <span>
-          {fetchedAt ? `ข้อมูลเมื่อ ${new Date(fetchedAt).toLocaleString("th-TH")}` : ""}
-          {" · แก้กลุ่มเป้าหมาย/ครีเอทีฟ/งบ ต้องทำใน Ads Manager"}
-        </span>
-        <a
-          href={`https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=${String(adAccountId).replace(/^act_/, "")}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-brand-600 hover:underline"
-        >
-          เปิดใน Ads Manager <ExternalLink size={11} />
-        </a>
-      </div>
+        {/* จอคอม: ตาราง */}
+        {list.length > 0 && (
+          <div className="cmp-table-wrap">
+            <table className="cmp-table">
+              <thead>
+                <tr>
+                  <th className="cmp-col-toggle">เปิด/ปิด</th>
+                  <th className="cmp-col-name">ชื่อ</th>
+                  <th>สถานะ</th>
+                  <th className="num">งบ/วัน</th>
+                  <th className="num">ผลลัพธ์</th>
+                  <th className="num">ต้นทุน/ผลลัพธ์</th>
+                  <th className="num">ใช้จ่ายไป</th>
+                  <th className="num">อิมเพรสชัน</th>
+                  <th className="num cmp-col-xl">การเข้าถึง</th>
+                  <th className="num">CTR</th>
+                  {canDrill && <th className="cmp-col-drill" aria-label={LEVELS[level].childTitle} />}
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((r) => {
+                  const res = resultOf(r.metrics);
+                  return (
+                    <tr key={r.id}>
+                      <td className="cmp-col-toggle">{toggleBtn(r)}</td>
+                      <td className="cmp-col-name">
+                        <div className="cmp-name-cell">
+                          {r.thumbnail && <img src={r.thumbnail} alt="" className="cmp-thumb" />}
+                          <div className="min-w-0">
+                            {canDrill ? (
+                              <button type="button" className="cmp-name is-link" title={`${r.name} — ดู${LEVELS[level].childTitle}`} onClick={() => drill(r)}>
+                                {r.name}
+                              </button>
+                            ) : (
+                              <div className="cmp-name" title={r.name}>{r.name}</div>
+                            )}
+                            {r.objective && <div className="cmp-obj">{r.objective}</div>}
+                          </div>
+                        </div>
+                      </td>
+                      <td>{statusChip(r.effective_status)}</td>
+                      <td className="num">{money(r.daily_budget_thb)}</td>
+                      <td className="num">
+                        <b>{int(res.value)}</b>
+                        {res.value !== null && <small>{res.label}</small>}
+                      </td>
+                      <td className="num">{money(res.cost)}</td>
+                      <td className="num"><b>{money(r.metrics?.spend)}</b></td>
+                      <td className="num">{int(r.metrics?.impressions)}</td>
+                      <td className="num cmp-col-xl">{int(r.metrics?.reach)}</td>
+                      <td className="num">{pct(r.metrics?.ctr)}</td>
+                      {canDrill && (
+                        <td className="cmp-col-drill">
+                          <button type="button" onClick={() => drill(r)} className="cmp-drill">
+                            {LEVELS[level].childTitle} <ChevronRight size={13} />
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={6}>รวม {list.length} รายการ</td>
+                  <td className="num">{money(totals.spend)}</td>
+                  <td className="num">{int(totals.impressions)}</td>
+                  <td className="num cmp-col-xl" title="ผลรวมตรงๆ ยังไม่ตัดคนซ้ำระหว่างแคมเปญ จึงสูงกว่าตัวเลขรวมใน Ads Manager ได้">
+                    ~{int(totals.reach)}
+                  </td>
+                  <td colSpan={canDrill ? 2 : 1} />
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+
+        {/* มือถือ: การ์ดต่อรายการ */}
+        {list.length > 0 && (
+          <ul className="cmp-cards">
+            {list.map((r) => {
+              const res = resultOf(r.metrics);
+              return (
+                <li key={r.id} className="cmp-card">
+                  <div className="cmp-card-top">
+                    {r.thumbnail && <img src={r.thumbnail} alt="" className="cmp-thumb" />}
+                    <div className="cmp-card-id">
+                      {canDrill ? (
+                        <button type="button" className="cmp-card-name" onClick={() => drill(r)}>{r.name}</button>
+                      ) : (
+                        <div className="cmp-card-name">{r.name}</div>
+                      )}
+                      <div className="cmp-card-sub">
+                        {statusChip(r.effective_status)}
+                        {r.objective && <span className="cmp-obj">{r.objective}</span>}
+                      </div>
+                    </div>
+                    {toggleBtn(r)}
+                  </div>
+                  <dl className="cmp-metrics">
+                    <div><dt>ใช้จ่ายไป</dt><dd><b>{money(r.metrics?.spend)}</b></dd></div>
+                    <div><dt>{res.value !== null ? res.label : "ผลลัพธ์"}</dt><dd><b>{int(res.value)}</b></dd></div>
+                    <div><dt>ต้นทุน/ผล</dt><dd>{money(res.cost)}</dd></div>
+                    <div><dt>CTR</dt><dd>{pct(r.metrics?.ctr)}</dd></div>
+                  </dl>
+                  <div className="cmp-card-foot">
+                    <span>งบ/วัน <b>{money(r.daily_budget_thb)}</b></span>
+                    <span>อิมเพรสชัน <b>{int(r.metrics?.impressions)}</b></span>
+                    {canDrill && (
+                      <button type="button" onClick={() => drill(r)} className="cmp-drill">
+                        ดู{LEVELS[level].childTitle} <ChevronRight size={14} />
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {loading && !rows && (
+          <div className="cmp-state">
+            <Loader2 size={16} className="animate-spin" /> กำลังดึงข้อมูลจาก Meta…
+          </div>
+        )}
+        {rows && rows.length === 0 && !loading && (
+          <div className="cmp-state is-empty">
+            {path.length > 0 && (
+              <button type="button" onClick={() => setPath(path.slice(0, -1))} className="cmp-drill">
+                <ChevronLeft size={14} /> ย้อนกลับ
+              </button>
+            )}
+            <div>ไม่มี{LEVELS[level].title}ในช่วงวันที่เลือก</div>
+          </div>
+        )}
+
+        <div className="cmp-list-foot">
+          <span>
+            {fetchedAt ? `ข้อมูลเมื่อ ${new Date(fetchedAt).toLocaleString("th-TH")}` : ""}
+            {" · แก้กลุ่มเป้าหมาย/ครีเอทีฟ/งบ ต้องทำใน Ads Manager"}
+          </span>
+          <a
+            href={`https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=${String(adAccountId).replace(/^act_/, "")}`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            เปิดใน Ads Manager <ExternalLink size={11} />
+          </a>
+        </div>
+      </section>
     </div>
   );
 }

@@ -81,19 +81,19 @@ export default function HolidayCalendar({ isOwner, onChanged }) {
 
   return (
     <div className="space-y-4 text-[13px]" style={{ color: "var(--ink-2)" }}>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="text-xs" style={{ color: "var(--ink-3)" }}>
+      <div className="lb-bar">
+        <div className="lb-bar-meta">
           หยุดประจำสัปดาห์: {WD.filter((_, i) => !info.days.includes(i)).join(" ") || "—"} · เวลาทำการ {info.open}–{info.close}
           {isOwner ? " · คลิกวันที่เพื่อตั้ง/แก้/ยกเลิกวันหยุด" : " · owner เป็นคนตั้งวันหยุด"}
         </div>
         {isOwner && (
-          <Button size="sm" variant="secondary" icon={CalendarPlus} className="ml-auto" disabled={!fixedForYear.length} onClick={() => setFillOpen(true)}>
+          <Button size="sm" variant="secondary" icon={CalendarPlus} className="lb-bar-end" disabled={!fixedForYear.length} onClick={() => setFillOpen(true)}>
             เติมวันหยุดราชการ {ym.y + 543}
           </Button>
         )}
       </div>
-      {err && <div className="text-xs" style={{ color: "var(--bad)" }}>{err}</div>}
-      {msg && <div className="rounded-control p-2 text-xs" style={{ color: "var(--ok)", background: "var(--ground)" }}>{msg}</div>}
+      {err && <div className="lb-alert is-error">{err}</div>}
+      {msg && <div className="lb-alert is-ok">{msg}</div>}
 
       <div className="ds-card p-3 sm:p-4">
         <div className="mb-3 flex items-center justify-between gap-2">
@@ -118,12 +118,12 @@ export default function HolidayCalendar({ isOwner, onChanged }) {
             const name = byDate.get(date);
             const isHoliday = byDate.has(date);
             const isToday = date === info.today;
-            const bg = isHoliday ? "rgb(var(--n-bad) / .13)" : weekly ? "var(--ground)" : "transparent";
+            const bg = isHoliday ? "rgb(var(--n-bad) / .13)" : weekly ? "rgb(var(--n-surface2))" : "transparent";
             return (
               <button key={date} type="button" disabled={!isOwner}
                 onClick={() => setEdit({ date, name: name || "", isHoliday })}
                 title={isHoliday ? (name || "วันหยุดพิเศษ") : weekly ? "หยุดประจำสัปดาห์" : ""}
-                className="flex min-h-[54px] flex-col items-start rounded-control p-1.5 text-left sm:min-h-[78px] disabled:cursor-default"
+                className="lb-cal-day flex min-h-[54px] min-w-0 flex-col items-start rounded-control p-1.5 text-left sm:min-h-[78px] disabled:cursor-default"
                 style={{ background: bg, border: `1px solid ${isToday ? "var(--brand)" : isHoliday ? "rgb(var(--n-bad) / .35)" : "var(--line)"}`, cursor: isOwner ? "pointer" : "default" }}>
                 <span className="text-xs font-semibold tabular-nums" style={{ color: isHoliday || weekly ? "var(--bad)" : "var(--ink)" }}>{d}</span>
                 {isHoliday && <span className="mt-0.5 line-clamp-2 text-[10px] leading-tight sm:text-[11px]" style={{ color: "var(--bad)" }}>{name || "วันหยุด"}</span>}
@@ -133,17 +133,17 @@ export default function HolidayCalendar({ isOwner, onChanged }) {
         </div>
         <div className="mt-3 flex flex-wrap gap-3 text-2xs" style={{ color: "var(--ink-3)" }}>
           <span className="inline-flex items-center gap-1"><span className="inline-block h-3 w-3 rounded-sm" style={{ background: "rgb(var(--n-bad) / .13)", border: "1px solid rgb(var(--n-bad) / .35)" }} /> วันหยุดพิเศษ (ได้แต้มตารางวันหยุด)</span>
-          <span className="inline-flex items-center gap-1"><span className="inline-block h-3 w-3 rounded-sm" style={{ background: "var(--ground)", border: "1px solid var(--line)" }} /> หยุดประจำสัปดาห์</span>
+          <span className="inline-flex items-center gap-1"><span className="inline-block h-3 w-3 rounded-sm" style={{ background: "rgb(var(--n-surface2))", border: "1px solid var(--line)" }} /> หยุดประจำสัปดาห์</span>
           <span className="inline-flex items-center gap-1"><span className="inline-block h-3 w-3 rounded-sm" style={{ border: "1px solid var(--brand)" }} /> วันนี้</span>
         </div>
       </div>
 
-      <div>
-        <div className="mb-1 font-semibold" style={{ color: "var(--ink)" }}>วันหยุดพิเศษปี {ym.y + 543} ({yearList.length} วัน)</div>
-        {yearList.length === 0 && <div className="text-xs" style={{ color: "var(--ink-3)" }}>ยังไม่ได้ตั้งวันหยุดของปีนี้</div>}
+      <div className="ds-card lb-cal-list p-3 sm:p-4">
+        <div className="lb-sec-title mb-2">วันหยุดพิเศษปี {ym.y + 543} <span className="lb-sec-hint">({yearList.length} วัน)</span></div>
+        {yearList.length === 0 && <div className="lb-sec-hint">ยังไม่ได้ตั้งวันหยุดของปีนี้</div>}
         {yearList.map((h) => (
           <button key={h.date} type="button" disabled={!isOwner} onClick={() => setEdit({ date: h.date, name: h.name, isHoliday: true })}
-            className="flex w-full items-center gap-3 py-1.5 text-left text-xs" style={{ borderTop: "1px solid var(--line)", cursor: isOwner ? "pointer" : "default" }}>
+            className="flex w-full items-center gap-3 py-2 text-left text-xs" style={{ cursor: isOwner ? "pointer" : "default" }}>
             <span className="w-32 shrink-0 tabular-nums" style={{ color: "var(--ink)" }}>
               {new Date(`${h.date}T00:00:00+07:00`).toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", weekday: "short", day: "numeric", month: "short" })}
             </span>
@@ -190,12 +190,12 @@ function HolidayDialog({ edit, busy, today, closed, onClose, onSave, onRemove })
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="ชื่อวันหยุด" autoFocus />
         </Field>
         {past && !isClosed && (
-          <div className="rounded-control p-2" style={{ background: "var(--ground)", color: "var(--ink-2)" }}>
+          <div className="lb-soft p-2" style={{ color: "var(--ink-2)" }}>
             วันนี้ผ่านมาแล้ว — ระบบจะ{edit.isHoliday ? "คิดแต้มของวันนี้ใหม่ถ้ายกเลิกวันหยุด" : "คิดแต้มของวันนี้ใหม่ด้วยตารางวันหยุด"} และบันทึกเป็นรายการปรับแต้มที่ทุกคนตรวจได้
           </div>
         )}
         {isClosed && (
-          <div className="rounded-control p-2" style={{ background: "var(--ground)", color: "var(--warn)" }}>
+          <div className="lb-soft p-2" style={{ color: "var(--warn)" }}>
             เดือนนี้ปิดยอดแล้ว — เปลี่ยนวันหยุดได้ แต่แต้มของเดือนนี้จะไม่เปลี่ยน
           </div>
         )}

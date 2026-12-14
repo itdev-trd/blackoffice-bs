@@ -5,7 +5,7 @@ import { AlertTriangle, Loader2, PauseCircle, ArrowUpCircle, TrendingUp } from "
 import { supabase } from "@/lib/supabase/client";
 import { readFunctionErrorMessage } from "@/lib/utils/errors";
 import StatusBadge from "@/components/shared/StatusBadge";
-import { Badge, Card, EmptyState, SectionTitle } from "@/components/ui";
+import { EmptyState } from "@/components/ui";
 import AdsTable from "@/components/features/campaigns/AdsTable";
 
 // ---------------------------------------------------------------
@@ -78,46 +78,48 @@ function CampaignRow({ item, latestMetric, onChanged }) {
   }
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="font-medium text-slate-800">{item.headline}</div>
-          <div className="text-xs text-slate-400 mt-0.5">
+    <div className="cmp-mine">
+      <div className="cmp-mine-top">
+        <div className="min-w-0">
+          <div className="cmp-mine-name">{item.headline}</div>
+          <div className="cmp-mine-sub">
             งบ/วัน: {item.daily_budget_thb ?? "-"} บาท · Ad ID: {item.ad_id || "-"}
           </div>
         </div>
         <StatusBadge status={item.status} />
       </div>
       {latestMetric && (
-        <div className="flex gap-4 text-sm text-slate-600 pt-1">
-          <span>Spend: {latestMetric.spend?.toLocaleString?.() ?? latestMetric.spend}</span>
-          <span>Leads: {latestMetric.leads}</span>
-          <span>CPA: {latestMetric.cpa ? Math.round(latestMetric.cpa).toLocaleString() : "-"}</span>
-        </div>
+        <dl className="cmp-metrics is-3">
+          <div><dt>Spend</dt><dd><b>{latestMetric.spend?.toLocaleString?.() ?? latestMetric.spend}</b></dd></div>
+          <div><dt>Leads</dt><dd><b>{latestMetric.leads}</b></dd></div>
+          <div><dt>CPA</dt><dd>{latestMetric.cpa ? Math.round(latestMetric.cpa).toLocaleString() : "-"}</dd></div>
+        </dl>
       )}
       {item.status === "paused_auto" && item.notes && (
-        <div className="text-xs text-rose-600 bg-rose-50 rounded-lg px-2.5 py-1.5">{item.notes}</div>
+        <div className="cdb-alert is-error">{item.notes}</div>
       )}
       <GhostAlert item={item} onChanged={onChanged} />
-      {error && <div className="text-xs text-rose-600 bg-rose-50 rounded-lg px-2.5 py-1.5">{error}</div>}
+      {error && <div className="cdb-alert is-error">{error}</div>}
       {item.scale_suggested && (
-        <div className="flex items-center justify-between bg-blue-50 rounded-lg px-3 py-2 mt-2">
-          <div className="text-sm text-blue-700 flex items-center gap-1.5">
-            <ArrowUpCircle size={16} />
+        <div className="cmp-scale">
+          <div className="cmp-scale-text">
+            <ArrowUpCircle size={16} aria-hidden="true" />
             เสนอเพิ่มงบเป็น {item.suggested_budget_thb} บาท/วัน
           </div>
-          <div className="flex gap-2">
+          <div className="cmp-scale-actions">
             <button
+              type="button"
               disabled={busy}
               onClick={() => respondScale(true)}
-              className="text-xs bg-blue-600 text-white rounded-lg px-3 py-1.5 font-medium hover:bg-blue-700 disabled:opacity-60"
+              className="cdb-btn is-primary"
             >
               อนุมัติ
             </button>
             <button
+              type="button"
               disabled={busy}
               onClick={() => respondScale(false)}
-              className="text-xs bg-white border border-blue-200 text-blue-700 rounded-lg px-3 py-1.5 font-medium hover:bg-blue-100 disabled:opacity-60"
+              className="cdb-btn"
             >
               ข้ามไปก่อน
             </button>
@@ -217,49 +219,53 @@ function CampaignsTab({ adContent, metricsByAdId, onChanged, filter = "all", onF
   const activeFilterLabel = filters.find((f) => f.key === filter)?.label || "";
 
   return (
-    <div className="w-full max-w-[1400px] space-y-4">
-      <SectionTitle
-        eyebrow="CAMPAIGN PERFORMANCE"
-        title="แคมเปญ"
-        subtitle="ดูผลโฆษณาทั้งบัญชีแบบ Ads Manager หรือดูเฉพาะชิ้นที่ระบบยิงพร้อมคำแนะนำ AI"
-        right={<Badge tone={launched.length ? "brand" : "slate"}>ระบบยิงแล้ว {launched.length} ชิ้น</Badge>}
-      />
-      {/* สองมุมมอง: ทั้งบัญชี (ดึงสดจาก Meta) กับเฉพาะที่ระบบยิง (มี AI แนะนำ/แจ้งแชทผี ซึ่ง Ads Manager ไม่มี) */}
-      <div className="studio-mode-tabs" role="tablist" aria-label="มุมมองแคมเปญ">
-        {[
-          ["all", "ทั้งบัญชี (แบบ Ads Manager)"],
-          ["mine", "ที่ระบบยิง + คำแนะนำ AI"],
-        ].map(([key, label]) => (
-          <button
-            key={key}
-            role="tab"
-            aria-selected={view === key}
-            onClick={() => setView(key)}
-          >
-            {label}
+    <div className="cmp">
+      {/* หัวหน้า — ชื่อ + สลับมุมมอง (แบบเดียวกับหน้าจัดการลูกค้า) */}
+      <header className="cmp-head">
+        <div className="min-w-0">
+          <h2 className="cmp-title">แคมเปญ</h2>
+          <p className="cmp-sub">ดูผลโฆษณาทั้งบัญชีแบบ Ads Manager หรือดูเฉพาะชิ้นที่ระบบยิงพร้อมคำแนะนำ AI</p>
+        </div>
+        {/* สองมุมมอง: ทั้งบัญชี (ดึงสดจาก Meta) กับเฉพาะที่ระบบยิง (มี AI แนะนำ/แจ้งแชทผี ซึ่ง Ads Manager ไม่มี) */}
+        <div className="cmp-views" role="tablist" aria-label="มุมมองแคมเปญ">
+          <button type="button" role="tab" aria-selected={view === "all"} className={view === "all" ? "is-on" : ""} onClick={() => setView("all")}>
+            ทั้งบัญชี<span className="cmp-views-extra"> (แบบ Ads Manager)</span>
           </button>
-        ))}
-      </div>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === "mine"}
+            className={view === "mine" ? "is-on" : ""}
+            onClick={() => setView("mine")}
+            title={`ระบบยิงแล้ว ${launched.length} ชิ้น`}
+          >
+            ที่ระบบยิง<span className="cmp-views-extra"> + คำแนะนำ AI</span>
+            <b className={launched.length ? "has" : ""}>{launched.length}</b>
+          </button>
+        </div>
+      </header>
+
       {view === "all" && <AdsTable />}
       {view === "all" ? null : (<>
-      <ArchiveBar a={arch} visibleIds={campaigns.map((c) => c.id)} archivedCount={archivedAll.length} />
-      <div className="flex flex-wrap gap-2">
-        {filters.map((f) => (
-          <button
-            key={f.key}
-            onClick={() => onFilterChange?.(f.key)}
-            className={`text-xs px-3 py-1.5 rounded-full font-medium border transition ${
-              filter === f.key
-                ? "bg-brand-600 text-white border-brand-600"
-                : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
-            }`}
-          >
-            {f.label} ({f.count})
-          </button>
-        ))}
-      </div>
+      <section className="cmp-toolbar is-mine" aria-label="กรองแคมเปญที่ระบบยิง">
+        <div className="cdb-chips" role="tablist" aria-label="สถานะแคมเปญ">
+          {filters.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              role="tab"
+              aria-selected={filter === f.key}
+              onClick={() => onFilterChange?.(f.key)}
+              className={`cdb-chip ${filter === f.key ? "is-on" : ""}`}
+            >
+              {f.label}<b>{f.count}</b>
+            </button>
+          ))}
+        </div>
+        <ArchiveBar a={arch} visibleIds={campaigns.map((c) => c.id)} archivedCount={archivedAll.length} />
+      </section>
       {campaigns.length === 0 ? (
-        <Card>
+        <div className="cmp-list">
           <EmptyState
             icon={TrendingUp}
             title={arch.showArchived ? "ไม่มีรายการที่ซ่อนไว้" : `ยังไม่มีแคมเปญในหมวด "${activeFilterLabel}"`}
@@ -269,22 +275,25 @@ function CampaignsTab({ adContent, metricsByAdId, onChanged, filter = "all", onF
                 : "แคมเปญจะมาแสดงที่นี่หลังอนุมัติคอนเทนต์และยิงโฆษณาขึ้น Meta"
             }
           />
-        </Card>
+        </div>
       ) : (
-        campaigns.map((item) => (
-          <div key={item.id} className="flex items-start gap-2">
-            <input
-              type="checkbox"
-              checked={arch.isSel(item.id)}
-              onChange={() => arch.toggle(item.id)}
-              className="w-4 h-4 mt-4 shrink-0 cursor-pointer"
-              title={arch.showArchived ? "เลือกเพื่อกู้คืน" : "เลือกเพื่อซ่อนออกจากรายการ"}
-            />
-            <div className="flex-1 min-w-0">
-              <CampaignRow item={item} latestMetric={metricsByAdId[item.id]} onChanged={onChanged} />
-            </div>
-          </div>
-        ))
+        <ul className="cmp-mine-list">
+          {campaigns.map((item) => (
+            <li key={item.id} className={arch.isSel(item.id) ? "is-sel" : ""}>
+              <input
+                type="checkbox"
+                checked={arch.isSel(item.id)}
+                onChange={() => arch.toggle(item.id)}
+                className="cmp-check"
+                title={arch.showArchived ? "เลือกเพื่อกู้คืน" : "เลือกเพื่อซ่อนออกจากรายการ"}
+                aria-label={`${arch.showArchived ? "เลือกเพื่อกู้คืน" : "เลือกเพื่อซ่อน"} ${item.headline || ""}`}
+              />
+              <div className="min-w-0 flex-1">
+                <CampaignRow item={item} latestMetric={metricsByAdId[item.id]} onChanged={onChanged} />
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
       </>)}
     </div>

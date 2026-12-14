@@ -132,10 +132,10 @@ export function GaugeMeter({ value, max = 100, label, display, tone = "#9D6BFF" 
   const [rx, ry] = pt(1);
   return (
     <div className="flex flex-col items-center">
-      <svg viewBox="0 0 140 84" className="w-full max-w-[150px]">
-        <path d={`M ${lx} ${ly} A ${r} ${r} 0 0 1 ${rx} ${ry}`} fill="none" stroke="rgba(255,255,255,.09)" strokeWidth="12" strokeLinecap="round" />
+      <svg viewBox="0 0 140 84" className="w-full max-w-[150px] az-svg-ink">
+        <path d={`M ${lx} ${ly} A ${r} ${r} 0 0 1 ${rx} ${ry}`} fill="none" stroke="currentColor" strokeOpacity="0.12" strokeWidth="12" strokeLinecap="round" />
         <path d={`M ${lx} ${ly} A ${r} ${r} 0 0 1 ${ex} ${ey}`} fill="none" stroke={tone} strokeWidth="12" strokeLinecap="round" />
-        <text x="70" y="60" textAnchor="middle" className="fill-slate-800" style={{ fontSize: 18, fontWeight: 700 }}>{display}</text>
+        <text x="70" y="60" textAnchor="middle" fill="currentColor" style={{ fontSize: 18, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{display}</text>
       </svg>
       <div className="text-xs text-slate-500 -mt-1">{label}</div>
     </div>
@@ -157,7 +157,7 @@ export function BarList({ items, valueKey = "impressions", labelMap, format, ton
             <div className="flex-1 bg-slate-100 rounded-full h-3 overflow-hidden">
               <div className="h-3 rounded-full" style={{ width: `${(v / maxVal) * 100}%`, background: tone }} />
             </div>
-            <div className="w-16 shrink-0 text-right text-slate-700">{format ? format(v, it) : fmtNum(v)}</div>
+            <div className="w-16 shrink-0 text-right text-slate-700 tabular-nums">{format ? format(v, it) : fmtNum(v)}</div>
           </div>
         );
       })}
@@ -198,7 +198,7 @@ export function BarListMulti({ items, metrics, labelMap, empty = "ไม่ม�
                     <div className="flex-1 bg-slate-100 rounded-full h-2.5 overflow-hidden">
                       <div className="h-2.5 rounded-full" style={{ width: `${width}%`, background: m.color }} />
                     </div>
-                    <div className="w-20 shrink-0 text-right text-slate-700">
+                    <div className="w-20 shrink-0 text-right text-slate-700 tabular-nums">
                       {fmtNum(v)}{!single && <span className="text-slate-400"> · {Math.round(pct)}%</span>}
                     </div>
                   </div>
@@ -222,8 +222,8 @@ export function GenderDonut({ gender, valueKey = "impressions" }) {
   let offset = 0;
   return (
     <div className="flex items-center gap-4">
-      <svg viewBox="0 0 120 120" className="w-28 h-28 shrink-0">
-        <circle cx="60" cy="60" r="42" fill="none" stroke="rgba(255,255,255,.09)" strokeWidth="16" />
+      <svg viewBox="0 0 120 120" className="w-28 h-28 shrink-0 az-svg-ink">
+        <circle cx="60" cy="60" r="42" fill="none" stroke="currentColor" strokeOpacity="0.1" strokeWidth="16" />
         {items.map((g) => {
           const frac = (g[valueKey] || 0) / total;
           const seg = (
@@ -338,7 +338,7 @@ export function Funnel({ impressions, clicks, result }) {
                 {s.label}
                 {s.jargon && <span className="ml-1 text-[10px] uppercase tracking-wide text-slate-400">{s.jargon}</span>}
               </span>
-              <span className="font-medium text-slate-800">
+              <span className="font-medium text-slate-800 tabular-nums">
                 {fmtNum(s.value)}
                 {conv != null && <span className="text-slate-400 font-normal"> · {conv}%</span>}
               </span>
@@ -355,22 +355,24 @@ export function Funnel({ impressions, clicks, result }) {
 
 export function RangePicker({ value, onChange, disabled }) {
   return (
-    <div className="flex items-center gap-2 flex-wrap justify-end">
+    <div className="az-range">
+      <CalendarDays size={15} className="az-range-icon" aria-hidden="true" />
       <select
         value={value.preset}
         onChange={(e) => onChange({ ...value, preset: e.target.value })}
         disabled={disabled}
-        className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs bg-white"
+        className="cdb-select az-range-select"
+        aria-label="ช่วงเวลา"
       >
         {DATE_PRESETS.map((p) => (
           <option key={p.value} value={p.value}>{p.label}</option>
         ))}
       </select>
       {value.preset === "custom" && (
-        <div className="flex items-center gap-1">
-          <input type="date" value={value.since || ""} max={value.until || undefined} onChange={(e) => onChange({ ...value, since: e.target.value })} className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs" />
-          <span className="text-xs text-slate-400">-</span>
-          <input type="date" value={value.until || ""} min={value.since || undefined} onChange={(e) => onChange({ ...value, until: e.target.value })} className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs" />
+        <div className="az-range-dates">
+          <input type="date" value={value.since || ""} max={value.until || undefined} onChange={(e) => onChange({ ...value, since: e.target.value })} className="cdb-select" aria-label="ตั้งแต่วันที่" />
+          <span className="az-dim">–</span>
+          <input type="date" value={value.until || ""} min={value.since || undefined} onChange={(e) => onChange({ ...value, until: e.target.value })} className="cdb-select" aria-label="ถึงวันที่" />
         </div>
       )}
     </div>

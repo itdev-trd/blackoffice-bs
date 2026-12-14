@@ -16,6 +16,8 @@ import {
   ArrowUpCircle,
   CheckCircle2,
   Minus,
+  Search,
+  X,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import {
@@ -40,7 +42,6 @@ import { exportPageNavHtml } from "@/lib/utils/export";
 import Spinner from "@/components/shared/Spinner";
 import StatusBadge from "@/components/shared/StatusBadge";
 import { GhostAlert, useArchive, ArchiveBar } from "@/components/features/campaigns/CampaignsTab";
-import { SectionTitle } from "@/components/ui";
 import AdKeywordCountryScanner from "@/components/features/analyze/AdKeywordCountryScanner";
 
 function DrillCard({ node, level, range, onDash }) {
@@ -48,13 +49,13 @@ function DrillCard({ node, level, range, onDash }) {
   const isAdset = level === "adsets";
   const m = node.metrics || {};
   return (
-    <div className={`rounded-lg border ${isAdset ? "border-brand-100 bg-brand-50/40" : "border-slate-200 bg-white"} p-3 space-y-2`}>
-      <div className="flex items-start justify-between gap-2">
+    <div className={`az-drill ${isAdset ? "is-adset" : ""}`}>
+      <div className="az-drill-top">
         <div className="min-w-0 flex items-start gap-2">
           {isAdset ? (
             <button
               onClick={() => setExpanded((v) => !v)}
-              className="text-slate-600 hover:text-slate-900 mt-0.5 shrink-0"
+              className="az-drill-toggle"
               title={expanded ? "ซ่อนโฆษณา" : "ดูโฆษณาในชุดนี้"}
             >
               {expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
@@ -63,8 +64,8 @@ function DrillCard({ node, level, range, onDash }) {
             <span className="w-4 shrink-0" />
           )}
           <div className="min-w-0">
-            <div className="font-medium text-slate-800 text-sm truncate">{node.name}</div>
-            <div className="text-[11px] text-slate-400">
+            <div className="az-drill-name">{node.name}</div>
+            <div className="az-drill-sub">
               {isAdset ? "ชุดโฆษณา" : "โฆษณา"} · {node.effective_status}
               {node.daily_budget_thb ? ` · งบ/วัน ${fmtNum(node.daily_budget_thb)}฿` : ""}
             </div>
@@ -72,22 +73,22 @@ function DrillCard({ node, level, range, onDash }) {
         </div>
         <button
           onClick={() => onDash({ ad_id: node.id, headline: node.name, level })}
-          className="text-xs border border-slate-300 rounded-lg px-2.5 py-1 text-slate-600 hover:bg-slate-50 flex items-center gap-1 shrink-0"
+          className="cdb-btn az-btn-sm shrink-0"
         >
-          <BarChart3 size={13} /> แดชบอร์ด
+          <BarChart3 size={14} /> แดชบอร์ด
         </button>
       </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
-        <span>Spend: <b>{fmtNum(m.spend)}฿</b></span>
-        <span>Leads: <b>{fmtNum(m.leads)}</b></span>
-        <span>CPL: <b>{m.cpl ? fmtNum(m.cpl) + "฿" : "—"}</b></span>
-        <span>CTR: {fmtNum(m.ctr, 2)}%</span>
-        <span>CPM: {fmtNum(m.cpm)}฿</span>
-        <span>คลิก: {fmtNum(m.clicks)}</span>
-        {m.reply_rate != null && <span className={m.reply_rate < 0.4 ? "text-rose-600" : ""}>อัตราตอบ: {Math.min(100, Math.round(m.reply_rate * 100))}%</span>}
+      <div className="az-substats">
+        <span>Spend <b>{fmtNum(m.spend)}฿</b></span>
+        <span>Leads <b>{fmtNum(m.leads)}</b></span>
+        <span>CPL <b>{m.cpl ? fmtNum(m.cpl) + "฿" : "—"}</b></span>
+        <span>CTR <b>{fmtNum(m.ctr, 2)}%</b></span>
+        <span>CPM <b>{fmtNum(m.cpm)}฿</b></span>
+        <span>คลิก <b>{fmtNum(m.clicks)}</b></span>
+        {m.reply_rate != null && <span className={m.reply_rate < 0.4 ? "is-bad" : ""}>อัตราตอบ <b>{Math.min(100, Math.round(m.reply_rate * 100))}%</b></span>}
       </div>
       {isAdset && expanded && (
-        <div className="pl-3 border-l-2 border-brand-200 mt-2">
+        <div className="az-drill-children">
           <ChildrenList parentId={node.id} level="ads" range={range} onDash={onDash} />
         </div>
       )}
@@ -121,11 +122,11 @@ function ChildrenList({ parentId, level, range, onDash }) {
   }, [parentId, level, rangeKey]);
 
   if (loading) return <div className="py-2"><Spinner label={level === "adsets" ? "กำลังโหลดชุดโฆษณา..." : "กำลังโหลดโฆษณา..."} /></div>;
-  if (error) return <div className="text-xs text-rose-600 bg-rose-50 rounded-lg px-2.5 py-1.5">{error}</div>;
-  if (nodes.length === 0) return <div className="text-xs text-slate-400 py-2">{level === "adsets" ? "ไม่พบชุดโฆษณาในแคมเปญนี้" : "ไม่พบโฆษณาในชุดนี้"}</div>;
+  if (error) return <div className="cdb-alert is-error">{error}</div>;
+  if (nodes.length === 0) return <div className="az-empty">{level === "adsets" ? "ไม่พบชุดโฆษณาในแคมเปญนี้" : "ไม่พบโฆษณาในชุดนี้"}</div>;
 
   return (
-    <div className="space-y-2">
+    <div className="az-drill-list">
       {nodes.map((n) => (
         <DrillCard key={n.id} node={n} level={level} range={range} onDash={onDash} />
       ))}
@@ -173,42 +174,44 @@ function ChangeComparePanel({ adId, range }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  if (loading) return <div className="rounded-xl border border-slate-200 bg-white p-4"><Spinner label="กำลังดึงประวัติการเปลี่ยนแปลง..." /></div>;
+  if (loading) return <div className="pa-card az-dcard"><Spinner label="กำลังดึงประวัติการเปลี่ยนแปลง..." /></div>;
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
-      <div className="font-medium text-slate-800 text-sm">การเปลี่ยนแปลง & เทียบผลก่อน/หลังแก้</div>
-      {err && <div className="text-xs text-rose-600 bg-rose-50 rounded-lg px-2.5 py-1.5">{err}</div>}
-      {events.length === 0 && !err && <div className="text-xs text-slate-400">ไม่พบการเปลี่ยนแปลงในช่วงนี้</div>}
+    <div className="pa-card az-dcard space-y-3">
+      <h4 className="az-card-title">การเปลี่ยนแปลง & เทียบผลก่อน/หลังแก้</h4>
+      {err && <div className="cdb-alert is-error">{err}</div>}
+      {events.length === 0 && !err && <div className="az-fine">ไม่พบการเปลี่ยนแปลงในช่วงนี้</div>}
 
       {segs && segs.length >= 2 && (
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
-            <thead><tr className="text-left text-slate-500 border-b border-slate-200">
-              <th className="py-1.5 pr-2 font-medium">ช่วง</th><th className="py-1.5 px-2 font-medium">Spend</th><th className="py-1.5 px-2 font-medium">ลีด</th><th className="py-1.5 px-2 font-medium">ตอบกลับ</th><th className="py-1.5 px-2 font-medium">CPL</th><th className="py-1.5 px-2 font-medium">CTR</th>
-            </tr></thead>
-            <tbody className="divide-y divide-slate-100">
-              {segs.map((s, i) => (
-                <tr key={i}>
-                  <td className="py-1.5 pr-2 text-slate-700">{s.label}<div className="text-[10px] text-slate-400">{s.since} – {s.until}</div></td>
-                  <td className="py-1.5 px-2">{fmtNum(s.overall.spend)}฿</td>
-                  <td className="py-1.5 px-2">{fmtNum(s.overall.leads)}</td>
-                  <td className="py-1.5 px-2">{fmtNum(s.overall.replies)}</td>
-                  <td className="py-1.5 px-2">{s.overall.cpl ? fmtNum(s.overall.cpl) + "฿" : "—"}</td>
-                  <td className="py-1.5 px-2">{fmtNum(s.overall.ctr, 2)}%</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="text-[10px] text-slate-400 mt-1.5">* 2-3 วันแรกหลังแก้ Meta อาจรีเซ็ตการเรียนรู้ (ตัวเลขแกว่ง) และลีดบางส่วนอาจ attribute คาบเกี่ยวช่วง</div>
+        <div>
+          <div className="az-table-wrap">
+            <table className="pa-table">
+              <thead><tr>
+                <th>ช่วง</th><th className="num">Spend</th><th className="num">ลีด</th><th className="num">ตอบกลับ</th><th className="num">CPL</th><th className="num">CTR</th>
+              </tr></thead>
+              <tbody>
+                {segs.map((s, i) => (
+                  <tr key={i}>
+                    <td><b>{s.label}</b><div><small>{s.since} – {s.until}</small></div></td>
+                    <td className="num">{fmtNum(s.overall.spend)}฿</td>
+                    <td className="num">{fmtNum(s.overall.leads)}</td>
+                    <td className="num">{fmtNum(s.overall.replies)}</td>
+                    <td className="num">{s.overall.cpl ? fmtNum(s.overall.cpl) + "฿" : "—"}</td>
+                    <td className="num">{fmtNum(s.overall.ctr, 2)}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="az-fine mt-1.5">* 2-3 วันแรกหลังแก้ Meta อาจรีเซ็ตการเรียนรู้ (ตัวเลขแกว่ง) และลีดบางส่วนอาจ attribute คาบเกี่ยวช่วง</div>
         </div>
       )}
 
       {events.length > 0 && (
         <div className="space-y-1">
-          <div className="text-[11px] font-medium text-slate-400">บันทึกการเปลี่ยนแปลง</div>
+          <div className="az-sec-label">บันทึกการเปลี่ยนแปลง</div>
           {events.slice(0, 15).map((e, i) => (
-            <div key={i} className="text-xs text-slate-600 flex gap-2">
-              <span className="text-slate-400 shrink-0">{String(e.time).slice(0, 10)}</span>
+            <div key={i} className="az-log-row">
+              <span className="az-log-date">{String(e.time).slice(0, 10)}</span>
               <span>{e.label}{e.actor ? ` · ${e.actor}` : ""}</span>
             </div>
           ))}
@@ -229,17 +232,17 @@ function ConfigHistoryPanel({ adId, refresh }) {
   }, [adId, refresh]);
   const fmtT = (t) => { try { return new Date(t).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }); } catch { return t; } };
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
-      <div className="font-medium text-slate-800 text-sm">ประวัติการตั้งค่า (เก็บเองจากที่เปิดดู)</div>
+    <div className="pa-card az-dcard space-y-2">
+      <h4 className="az-card-title">ประวัติการตั้งค่า (เก็บเองจากที่เปิดดู)</h4>
       {rows === null ? <Spinner label="กำลังโหลด..." /> : rows.length === 0 ? (
-        <div className="text-xs text-slate-400">ยังไม่มีประวัติ — ระบบเริ่มเก็บ snapshot ตั้งแต่ครั้งนี้เป็นต้นไป ทุกครั้งที่ค่าตั้งเปลี่ยน</div>
+        <div className="az-fine">ยังไม่มีประวัติ — ระบบเริ่มเก็บ snapshot ตั้งแต่ครั้งนี้เป็นต้นไป ทุกครั้งที่ค่าตั้งเปลี่ยน</div>
       ) : (
-        <div className="border border-slate-200 rounded-lg divide-y divide-slate-100">
+        <div className="az-list">
           {rows.map((r, i) => (
-            <div key={r.id} className="px-3 py-2 text-xs">
+            <div key={r.id} className="az-list-row">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-700">{r.summary || "(การตั้งค่า)"}</span>
-                <span className="text-[10px] text-slate-400 shrink-0">{i === 0 ? "ปัจจุบัน · " : ""}{fmtT(r.captured_at)}</span>
+                <span className="min-w-0">{r.summary || "(การตั้งค่า)"}</span>
+                <span className="az-fine shrink-0 tabular-nums">{i === 0 ? "ปัจจุบัน · " : ""}{fmtT(r.captured_at)}</span>
               </div>
             </div>
           ))}
@@ -275,30 +278,30 @@ function FullConfigPanel({ adId, level, onNavigate }) {
   const budget = (a) => a.daily_budget_thb ? `${fmtNum(a.daily_budget_thb)}฿/วัน` : a.lifetime_budget_thb ? `${fmtNum(a.lifetime_budget_thb)}฿ ตลอด` : "—";
   const placeText = (p) => p === "advantage_plus_auto" ? "Advantage+ (อัตโนมัติ)" : null;
 
-  if (loading) return <div className="rounded-xl border border-slate-200 bg-white p-4"><Spinner label="กำลังดึงรายละเอียดการตั้งค่า..." /></div>;
+  if (loading) return <div className="pa-card az-dcard"><Spinner label="กำลังดึงรายละเอียดการตั้งค่า..." /></div>;
   // ยังไม่ได้ดึง → โชว์ปุ่มให้กดดึงเอง (ไม่ยิง Meta อัตโนมัติ)
   if (!data) return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
-      <div className="font-medium text-slate-800 text-sm mb-2">รายละเอียดการตั้งค่าทั้งหมด</div>
-      {err && <div className="text-xs text-rose-600 bg-rose-50 rounded-lg px-2.5 py-1.5 mb-2">{err}</div>}
-      <button onClick={load} className="text-xs bg-brand-600 text-white rounded-lg px-3 py-2 font-medium flex items-center gap-1.5 hover:bg-brand-700">
-        <RefreshCw size={13} /> ดึงรายละเอียดการตั้งค่า
+    <div className="pa-card az-dcard">
+      <h4 className="az-card-title mb-2">รายละเอียดการตั้งค่าทั้งหมด</h4>
+      {err && <div className="cdb-alert is-error mb-2">{err}</div>}
+      <button onClick={load} className="cdb-btn az-btn-sm">
+        <RefreshCw size={14} /> ดึงรายละเอียดการตั้งค่า
       </button>
-      <div className="text-[11px] text-slate-400 mt-1.5">กดเพื่อดึงจาก Meta (ไม่ดึงอัตโนมัติ เพื่อลดการยิง API)</div>
+      <div className="az-fine mt-1.5">กดเพื่อดึงจาก Meta (ไม่ดึงอัตโนมัติ เพื่อลดการยิง API)</div>
     </div>
   );
   const c = data.campaign;
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="font-medium text-slate-800 text-sm">รายละเอียดการตั้งค่าทั้งหมด</div>
-        <button onClick={load} className="text-[11px] text-slate-400 hover:text-slate-700 flex items-center gap-1"><RefreshCw size={12} /> ดึงใหม่</button>
+    <div className="pa-card az-dcard space-y-3">
+      <div className="az-card-head az-mb0">
+        <h4 className="az-card-title">รายละเอียดการตั้งค่าทั้งหมด</h4>
+        <button onClick={load} className="az-link"><RefreshCw size={13} /> ดึงใหม่</button>
       </div>
 
       {c && (
-        <div className="rounded-lg border border-slate-200 p-3">
-          <div className="text-xs font-semibold text-slate-700 mb-1">แคมเปญ</div>
+        <div className="az-cfg-block">
+          <div className="az-cfg-title">แคมเปญ</div>
           <Row label="ชื่อ" value={c.name} />
           <Row label="วัตถุประสงค์" value={c.objective} />
           <Row label="สถานะ" value={c.status} />
@@ -310,11 +313,11 @@ function FullConfigPanel({ adId, level, onNavigate }) {
       )}
 
       {(data.adsets || []).map((a, idx) => (
-        <div key={a.id || idx} className="rounded-lg border border-brand-100 bg-brand-50/30 p-3">
+        <div key={a.id || idx} className="az-cfg-block is-adset">
           <div className="flex items-center justify-between gap-2 mb-1">
-            <div className="text-xs font-semibold text-slate-700">ชุดโฆษณา{data.adsets.length > 1 ? ` #${idx + 1}` : ""}</div>
+            <div className="az-cfg-title">ชุดโฆษณา{data.adsets.length > 1 ? ` #${idx + 1}` : ""}</div>
             {onNavigate && a.id && (
-              <button onClick={() => onNavigate({ ad_id: a.id, headline: a.name, level: "adsets" })} className="text-[11px] border border-slate-300 rounded-lg px-2 py-0.5 text-slate-600 hover:bg-white flex items-center gap-1">
+              <button onClick={() => onNavigate({ ad_id: a.id, headline: a.name, level: "adsets" })} className="cdb-btn az-btn-xs">
                 <BarChart3 size={12} /> แดชบอร์ดชุดนี้
               </button>
             )}
@@ -350,20 +353,20 @@ function FullConfigPanel({ adId, level, onNavigate }) {
           <Row label="Advantage+ Audience" value={a.advantage_audience != null ? String(a.advantage_audience) : null} />
 
           {(a.ads || []).map((ad2, j) => (
-            <div key={ad2?.id || j} className="rounded-lg border border-slate-200 bg-white p-3 mt-2">
+            <div key={ad2?.id || j} className="az-cfg-block is-ad mt-2">
               <div className="flex items-center justify-between gap-2 mb-1">
-                <div className="text-xs font-semibold text-slate-700">โฆษณา{a.ads.length > 1 ? ` #${j + 1}` : ""}</div>
+                <div className="az-cfg-title">โฆษณา{a.ads.length > 1 ? ` #${j + 1}` : ""}</div>
                 {onNavigate && ad2?.id && (
-                  <button onClick={() => onNavigate({ ad_id: ad2.id, headline: ad2.name, level: "ads" })} className="text-[11px] border border-slate-300 rounded-lg px-2 py-0.5 text-slate-600 hover:bg-slate-50 flex items-center gap-1">
+                  <button onClick={() => onNavigate({ ad_id: ad2.id, headline: ad2.name, level: "ads" })} className="cdb-btn az-btn-xs">
                     <BarChart3 size={12} /> แดชบอร์ดโฆษณานี้
                   </button>
                 )}
               </div>
               <div className="flex gap-3 flex-col sm:flex-row">
                 {ad2?.video_url ? (
-                  <video src={ad2.video_url} poster={ad2.image_url || undefined} controls className="w-48 rounded border border-slate-200 shrink-0" />
+                  <video src={ad2.video_url} poster={ad2.image_url || undefined} controls className="az-cfg-media" />
                 ) : ad2?.image_url ? (
-                  <img src={ad2.image_url} alt="" className="w-48 rounded object-contain border border-slate-200 shrink-0" />
+                  <img src={ad2.image_url} alt="" className="az-cfg-media object-contain" />
                 ) : null}
                 <div className="min-w-0 flex-1">
                   <Row label="ชื่อโฆษณา" value={ad2?.name} />
@@ -566,7 +569,7 @@ function AdDashboardModal({ ad, ai, onClose, onNavigate }) {
             <button
               onClick={runDashboardAI}
               disabled={!data || aiBusy}
-              className="text-xs bg-brand-600 text-white rounded-lg px-3 py-1.5 font-medium hover:bg-brand-700 disabled:opacity-50 flex items-center gap-1.5"
+              className="cdb-btn is-primary az-btn-sm"
             >
               {aiBusy ? <Loader2 className="animate-spin" size={14} /> : <Sparkles size={14} />} AI วิเคราะห์
             </button>
@@ -574,40 +577,40 @@ function AdDashboardModal({ ad, ai, onClose, onNavigate }) {
               <button
                 onClick={() => setExportMenu((v) => !v)}
                 disabled={!data}
-                className="text-xs border border-slate-300 rounded-lg px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 flex items-center gap-1.5"
+                className="cdb-btn az-btn-sm"
               >
                 <FileDown size={14} /> Export <ChevronDown size={13} />
               </button>
               {trackerBusy && (
-                <div className="absolute right-0 mt-1 z-30 bg-white border border-slate-200 rounded-lg shadow px-3 py-2 text-xs text-slate-600 flex items-center gap-1.5 whitespace-nowrap">
+                <div className="az-menu z-30 px-3 py-2 flex items-center gap-1.5 whitespace-nowrap">
                   <Loader2 className="animate-spin" size={13} /> กำลังดึงข้อมูลทั้งแคมเปญ...
                 </div>
               )}
               {exportMenu && data && (
                 <>
                   <div className="fixed inset-0 z-10" onClick={() => setExportMenu(false)} />
-                  <div className="absolute right-0 mt-1 z-20 bg-white border border-slate-200 rounded-lg shadow-lg py-1 min-w-[210px] overflow-hidden">
-                    <div className="px-3 pt-1 pb-0.5 text-[10px] font-semibold text-slate-400">แดชบอร์ดรายวัน</div>
+                  <div className="az-menu min-w-[210px]">
+                    <div className="az-menu-label px-3 pt-1 pb-0.5">แดชบอร์ดรายวัน</div>
                     {[
                       ["PDF (พิมพ์/บันทึก)", () => exportAdDashboardPdf(ad, data, budgetInfo)],
                       ["Excel (.xls)", () => exportAdDashboardExcel(ad, data, budgetInfo)],
                       ["CSV (ตารางรายวัน)", () => exportAdDashboardCsv(ad, data)],
                     ].map(([label, fn]) => (
                       <button key={label} onClick={() => { logActivity("export", { format: label, name: ad.headline, ad_id: ad.ad_id }); fn(); setExportMenu(false); }}
-                        className="w-full text-left text-xs px-3 py-2 hover:bg-slate-50 text-slate-700 flex items-center gap-2">
-                        <FileDown size={13} className="text-slate-400" /> {label}
+                        className="az-menu-item">
+                        <FileDown size={14} className="az-dim" /> {label}
                       </button>
                     ))}
-                    <div className="my-1 border-t border-slate-100" />
-                    <div className="px-3 pt-0.5 pb-0.5 text-[10px] font-semibold text-slate-400">ฟอร์แมตงบยิง Ads (ทั้งแคมเปญ)</div>
+                    <div className="az-menu-sep my-1" />
+                    <div className="az-menu-label px-3 pt-0.5 pb-0.5">ฟอร์แมตงบยิง Ads (ทั้งแคมเปญ)</div>
                     {[
                       ["งบยิง Ads (PDF)", () => runTracker("pdf")],
                       ["งบยิง Ads (Excel)", () => runTracker("excel")],
                       ["งบยิง Ads (CSV)", () => runTracker("csv")],
                     ].map(([label, fn]) => (
                       <button key={label} onClick={() => { fn(); setExportMenu(false); }}
-                        className="w-full text-left text-xs px-3 py-2 hover:bg-slate-50 text-slate-700 flex items-center gap-2">
-                        <FileDown size={13} className="text-emerald-500" /> {label}
+                        className="az-menu-item">
+                        <FileDown size={14} className="az-ok" /> {label}
                       </button>
                     ))}
                   </div>
@@ -620,34 +623,35 @@ function AdDashboardModal({ ad, ai, onClose, onNavigate }) {
       </div>
 
       {data && (
-        <div className="w-full px-4 sm:px-6 pt-3">
-          <div className={`flex items-center justify-between gap-2 flex-wrap rounded-lg border px-3 py-2 text-xs ${data.cached ? "border-amber-300 bg-amber-50 text-amber-800" : "border-emerald-300 bg-emerald-50 text-emerald-800"}`}>
-            <span className="inline-flex items-center gap-1.5">
-              {data.cached ? "🗂️ ข้อมูลจากแคช" : "🟢 ข้อมูลสด"} · ดึงเมื่อ {data.fetched_at ? new Date(data.fetched_at).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }) : "-"}
+        <div className="az-dash-note">
+          <div className={`az-note ${data.cached ? "is-cache" : "is-live"}`}>
+            <span className="az-note-dot" aria-hidden="true" />
+            <span className="min-w-0">
+              {data.cached ? "ข้อมูลจากแคช" : "ข้อมูลสด"} · ดึงเมื่อ {data.fetched_at ? new Date(data.fetched_at).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }) : "-"}
               {data.cached ? " · กด \"ดึงใหม่\" เพื่ออัปเดตจาก Meta" : ""}
             </span>
-            <button onClick={refreshInsights} disabled={loading} className="inline-flex items-center gap-1 rounded-lg bg-white border border-slate-300 text-slate-700 px-2.5 py-1 font-medium hover:bg-slate-50 disabled:opacity-50 shrink-0"><RefreshCw size={12} className={loading ? "animate-spin" : ""} /> ดึงใหม่ (สด)</button>
+            <button onClick={refreshInsights} disabled={loading} className="az-link"><RefreshCw size={13} className={loading ? "animate-spin" : ""} /> ดึงใหม่ (สด)</button>
           </div>
         </div>
       )}
 
-      <div ref={dashRef} className="atlas-report-content w-full p-4 sm:p-6 space-y-4">
+      <div ref={dashRef} className="atlas-report-content az-dash w-full p-4 sm:p-6 space-y-4">
           {customIncomplete ? (
-            <div className="text-sm text-slate-500 bg-white border border-slate-200 rounded-lg px-3 py-4 text-center">เลือกวันเริ่มต้นและวันสิ้นสุดเพื่อดูข้อมูล</div>
+            <div className="pa-card az-empty">เลือกวันเริ่มต้นและวันสิ้นสุดเพื่อดูข้อมูล</div>
           ) : loading ? (
             <div className="py-16"><Spinner label="กำลังดึงข้อมูลจาก Meta..." /></div>
           ) : error ? (
-            <div className="text-sm text-rose-600 bg-rose-50 rounded-lg px-3 py-3">
+            <div className="cdb-alert is-error flex-col">
               {error}
-              <div className="text-xs text-slate-500 mt-1">ต้องตั้งค่า META_ACCESS_TOKEN และแอดต้องมีข้อมูลในช่วงเวลาที่เลือก</div>
+              <div className="text-xs opacity-80">ต้องตั้งค่า META_ACCESS_TOKEN และแอดต้องมีข้อมูลในช่วงเวลาที่เลือก</div>
             </div>
           ) : data ? (
             <>
-              {aiError && <div className="text-sm text-rose-600 bg-rose-50 rounded-lg px-3 py-2">{aiError}</div>}
+              {aiError && <div className="cdb-alert is-error">{aiError}</div>}
               {(() => { const a = aiResult || ai; return (a?.result_th || a?.recommendation_th) ? (
-                <div className="space-y-1.5">
-                  {a.result_th && <div className="text-sm text-slate-700 bg-white border border-slate-200 rounded-lg px-3 py-2">{a.result_th}</div>}
-                  {a.recommendation_th && <div className="text-sm text-emerald-800 bg-emerald-50 rounded-lg px-3 py-2">แนะนำ: {a.recommendation_th}</div>}
+                <div className="az-ai-stack">
+                  {a.result_th && <div className="az-ai-note">{a.result_th}</div>}
+                  {a.recommendation_th && <div className="az-ai-note is-rec">แนะนำ: {a.recommendation_th}</div>}
                 </div>
               ) : null; })()}
 
@@ -680,18 +684,18 @@ function AdDashboardModal({ ad, ai, onClose, onNavigate }) {
               )}
 
               {/* งบยิงโฆษณา (ป้อนเอง + บันทึกจำไว้) */}
-              <div className="rounded-xl border border-slate-200 bg-white p-4">
-                <div className="font-medium text-slate-800 text-sm mb-3">งบยิงโฆษณา (ป้อนเอง)</div>
+              <div className="pa-card az-dcard">
+                <div className="az-card-head"><h4 className="az-card-title">งบยิงโฆษณา (ป้อนเอง)</h4></div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="rounded-xl border border-slate-200 p-3">
+                  <div className="az-budget-input">
                     <div className="text-[11px] text-slate-500 mb-1">งบรวม VAT 7% แล้ว</div>
                     <div className="flex items-center gap-1">
                       <input type="number" min="0" inputMode="decimal" value={budgetInput} onChange={(e) => setBudgetInput(e.target.value)} placeholder="0"
-                        className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-lg font-semibold text-slate-800" />
+                        className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-lg font-semibold text-slate-800 tabular-nums" />
                       <span className="text-slate-500 text-sm">฿</span>
                     </div>
                     <div className="flex items-center gap-2 mt-2 flex-wrap">
-                      <button onClick={saveBudget} disabled={budgetSaving} className="text-xs bg-brand-600 text-white rounded-lg px-3 py-1.5 font-medium hover:bg-brand-700 disabled:opacity-50">{budgetSaving ? "กำลังบันทึก..." : "บันทึก"}</button>
+                      <button onClick={saveBudget} disabled={budgetSaving} className="cdb-btn is-primary az-btn-sm">{budgetSaving ? "กำลังบันทึก..." : "บันทึก"}</button>
                       {budgetMsg
                         ? <span className={`text-[11px] ${budgetMsg.includes("✓") ? "text-emerald-600" : "text-rose-600"}`}>{budgetMsg}</span>
                         : (budgetSaved != null && <span className="text-[11px] text-slate-400">บันทึกงบรวมไว้ {fmtNum(budgetSaved, 2)}฿</span>)}
@@ -734,37 +738,39 @@ function AdDashboardModal({ ad, ai, onClose, onNavigate }) {
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="rounded-xl border border-slate-200 bg-white p-3 flex flex-col items-center justify-center">
+                <div className="pa-card az-gauge">
                   <GaugeMeter value={health ?? 0} max={100} display={`${health ?? "-"}`} label="คะแนนสุขภาพแอด" tone={health >= 66 ? "#10b981" : health >= 40 ? "#f59e0b" : "#ef4444"} />
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-white p-3 flex flex-col items-center justify-center">
+                <div className="pa-card az-gauge">
                   <GaugeMeter value={o.ctr || 0} max={3} display={`${fmtNum(o.ctr, 2)}%`} label="CTR (เทียบ 3%)" tone="#0ea5e9" />
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-white p-3 flex flex-col items-center justify-center">
+                <div className="pa-card az-gauge">
                   <GaugeMeter value={o.reply_rate != null ? Math.min(100, o.reply_rate * 100) : 0} max={100} display={o.reply_rate != null ? `${Math.min(100, Math.round(o.reply_rate * 100))}%` : "—"} label="อัตราตอบแชท" tone="#8b5cf6" />
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-white p-4">
-                <div className="mb-2">
-                  <div className="text-sm font-medium text-slate-800">เส้นทางจากคนเห็นโฆษณา → {headlineResult(o).label}</div>
-                  <div className="text-[11px] text-slate-500">แต่ละขั้นเหลือกี่ % จากขั้นก่อนหน้า</div>
+              <div className="pa-card az-dcard">
+                <div className="az-card-head">
+                  <div className="min-w-0">
+                    <h4 className="az-card-title">เส้นทางจากคนเห็นโฆษณา → {headlineResult(o).label}</h4>
+                    <p className="az-card-sub">แต่ละขั้นเหลือกี่ % จากขั้นก่อนหน้า</p>
+                  </div>
                 </div>
                 <Funnel impressions={o.impressions} clicks={o.link_clicks || o.clicks} result={headlineResult(o)} />
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-white p-4">
-                <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
-                  <div className="font-medium text-slate-800 text-sm">เทรนด์รายวัน</div>
-                  <div className="flex gap-1 flex-wrap">
+              <div className="pa-card az-dcard">
+                <div className="az-card-head">
+                  <h4 className="az-card-title">เทรนด์รายวัน</h4>
+                  <div className="az-toggles">
                     {Object.keys(metricLabels).map((m) => (
-                      <button key={m} onClick={() => toggleDaily(m)} className={`text-[11px] px-2 py-1 rounded-full ${dailyKeys.includes(m) ? "bg-brand-600 text-white" : "bg-slate-100 text-slate-600"}`}>
+                      <button key={m} onClick={() => toggleDaily(m)} className={`az-toggle ${dailyKeys.includes(m) ? "is-on" : ""}`}>
                         {metricLabels[m]}
                       </button>
                     ))}
                     <button
                       onClick={() => setDailyKeys(dailyKeys.length === Object.keys(metricLabels).length ? ["spend"] : Object.keys(metricLabels))}
-                      className={`text-[11px] px-2 py-1 rounded-full ${dailyKeys.length === Object.keys(metricLabels).length ? "bg-brand-600 text-white" : "bg-slate-100 text-slate-600"}`}
+                      className={`az-toggle ${dailyKeys.length === Object.keys(metricLabels).length ? "is-on" : ""}`}
                     >
                       ทั้งหมด
                     </button>
@@ -775,15 +781,15 @@ function AdDashboardModal({ ad, ai, onClose, onNavigate }) {
 
               {(() => { const bdSeries = bdMetrics.map((k) => ({ key: k, ...BD_METRIC_META[k] })); const emptyMsg = `ไม่มี${bdMetrics.map((k) => BD_METRIC_LABEL[k]).join("/")}ในช่วงนี้`; return (
               <>
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="text-sm font-medium text-slate-800">การกระจายตัว (Breakdown)</div>
-                <div className="flex items-center gap-1 flex-wrap">
-                  <span className="text-[11px] text-slate-400 mr-1">ดูตาม:</span>
+              <div className="az-card-head az-bd-head">
+                <h4 className="az-card-title">การกระจายตัว (Breakdown)</h4>
+                <div className="az-toggles">
+                  <span className="az-fine mr-1">ดูตาม:</span>
                   {BD_KEYS.map((k) => (
                     <button
                       key={k}
                       onClick={() => toggleBd(k)}
-                      className={`text-[11px] px-2 py-1 rounded-full flex items-center gap-1 ${bdMetrics.includes(k) ? "bg-brand-600 text-white" : "bg-slate-100 text-slate-600"}`}
+                      className={`az-toggle ${bdMetrics.includes(k) ? "is-on" : ""}`}
                     >
                       <span className="w-2 h-2 rounded-sm" style={{ background: BD_METRIC_META[k].color }} />
                       {BD_METRIC_META[k].label}
@@ -791,37 +797,37 @@ function AdDashboardModal({ ad, ai, onClose, onNavigate }) {
                   ))}
                   <button
                     onClick={() => setBdMetrics(bdMetrics.length === BD_KEYS.length ? ["impressions"] : [...BD_KEYS])}
-                    className={`text-[11px] px-2 py-1 rounded-full ${bdMetrics.length === BD_KEYS.length ? "bg-brand-600 text-white" : "bg-slate-100 text-slate-600"}`}
+                    className={`az-toggle ${bdMetrics.length === BD_KEYS.length ? "is-on" : ""}`}
                   >
                     ทั้งหมด
                   </button>
                 </div>
               </div>
               {bdMetrics.includes("replies") && (
-                <div className="text-[11px] text-slate-500 bg-brand-50 rounded-lg px-2.5 py-1.5">
+                <div className="az-note is-info">
                   "ตอบกลับจริง" = บทสนทนาที่ลูกค้าส่งข้อความ ≥2 ครั้ง (ตัดคนกดปุ่มแล้วเงียบ) — ใช้ดูว่าลีดจริงมาจากกลุ่ม/พื้นที่/ตำแหน่งไหน
                 </div>
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="rounded-xl border border-slate-200 bg-white p-4">
-                  <div className="font-medium text-slate-800 text-sm mb-3">ช่วงอายุ</div>
+                <div className="pa-card az-dcard">
+                  <h4 className="az-card-title mb-3">ช่วงอายุ</h4>
                   <BarListMulti items={data.age} metrics={bdSeries} labelMap={AGE_LABEL} empty={emptyMsg} />
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-white p-4">
-                  <div className="font-medium text-slate-800 text-sm mb-3">เพศ</div>
+                <div className="pa-card az-dcard">
+                  <h4 className="az-card-title mb-3">เพศ</h4>
                   {bdMetrics.length === 1 ? <GenderDonut gender={data.gender} valueKey={bdMetrics[0]} /> : <BarListMulti items={data.gender} metrics={bdSeries} labelMap={GENDER_LABEL} empty={emptyMsg} />}
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-white p-4">
-                  <div className="font-medium text-slate-800 text-sm mb-3">พื้นที่ (Top จังหวัด/ภูมิภาค)</div>
+                <div className="pa-card az-dcard">
+                  <h4 className="az-card-title mb-3">พื้นที่ (Top จังหวัด/ภูมิภาค)</h4>
                   <BarListMulti items={data.region} metrics={bdSeries} labelMap={REGION_LABEL} empty={emptyMsg} />
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-white p-4">
-                  <div className="font-medium text-slate-800 text-sm mb-3">ตำแหน่งจัดวาง (Placement)</div>
+                <div className="pa-card az-dcard">
+                  <h4 className="az-card-title mb-3">ตำแหน่งจัดวาง (Placement)</h4>
                   <BarListMulti items={data.placement} metrics={bdSeries} empty={emptyMsg} />
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-white p-4 sm:col-span-2">
-                  <div className="font-medium text-slate-800 text-sm mb-3">อุปกรณ์</div>
+                <div className="pa-card az-dcard sm:col-span-2">
+                  <h4 className="az-card-title mb-3">อุปกรณ์</h4>
                   <BarListMulti items={data.device} metrics={bdSeries} labelMap={DEVICE_LABEL} empty={emptyMsg} />
                 </div>
               </div>
@@ -832,7 +838,7 @@ function AdDashboardModal({ ad, ai, onClose, onNavigate }) {
               <ChangeComparePanel adId={ad.ad_id} range={range} />
               <ConfigHistoryPanel adId={ad.ad_id} refresh={snapRefresh} />
 
-              <div className="text-[11px] text-slate-400 text-center">ข้อมูลจาก Meta · ช่วง {rangeLabel(range)} · อัปเดต {new Date(data.generated_at).toLocaleString("th-TH")}</div>
+              <div className="az-fine text-center">ข้อมูลจาก Meta · ช่วง {rangeLabel(range)} · อัปเดต {new Date(data.generated_at).toLocaleString("th-TH")}</div>
             </>
           ) : null}
       </div>
@@ -933,104 +939,107 @@ function CompareView({ items, onClose, aiModel }) {
   }
 
   return (
-    <div className="space-y-3">
-      <div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3 min-w-0">
-            <button onClick={onClose} className="text-slate-500 hover:text-slate-800 flex items-center gap-1 text-sm shrink-0">
-              <ArrowLeft size={18} /> กลับ
-            </button>
-            <div className="font-semibold text-slate-800 truncate">เปรียบเทียบ {items.length} รายการ</div>
-          </div>
-          <div className="flex items-center gap-2 flex-wrap sm:justify-end">
-            <button onClick={analyzeAI} disabled={loading || aiBusy} className="text-xs bg-brand-600 text-white rounded-lg px-3 py-1.5 font-medium hover:bg-brand-700 disabled:opacity-50 flex items-center gap-1.5">
-              {aiBusy ? <Loader2 className="animate-spin" size={14} /> : <Sparkles size={14} />} AI วิเคราะห์
-            </button>
-            <div className="relative">
-              <button onClick={() => setExportOpen((v) => !v)} disabled={loading} className="text-xs border border-slate-300 rounded-lg px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 flex items-center gap-1.5">
-                <FileDown size={14} /> Export PDF <ChevronDown size={13} />
-              </button>
-              {exportOpen && !loading && (
-                <>
-                  <div className="fixed inset-0 z-10" onClick={() => setExportOpen(false)} />
-                  <div className="absolute right-0 mt-1 z-20 bg-white border border-slate-200 rounded-lg shadow-lg py-2 w-64">
-                    <div className="px-3 pb-1.5 text-[10px] font-semibold text-slate-400">เลือกตัวชี้วัดที่จะ export</div>
-                    <div className="max-h-56 overflow-y-auto px-1">
-                      {COMPARE_METRICS.map((m) => (
-                        <label key={m.key} className="flex items-center gap-2 px-2 py-1.5 text-xs text-slate-700 hover:bg-slate-50 rounded-md cursor-pointer">
-                          <input type="checkbox" checked={exportKeys.has(m.key)} onChange={() => toggleExportKey(m.key)} />
-                          {m.label}
-                        </label>
-                      ))}
-                    </div>
-                    <div className="my-1.5 border-t border-slate-100" />
-                    <label className="flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 cursor-pointer">
-                      <input type="checkbox" checked={exportImages} onChange={(e) => setExportImages(e.target.checked)} />
-                      รวมรูปโฆษณา
-                    </label>
-                    <div className="px-3 pt-1.5">
-                      <button onClick={runExportPdf} disabled={exportBusy || exportKeys.size === 0} className="w-full text-xs bg-brand-600 text-white rounded-lg px-3 py-1.5 font-medium hover:bg-brand-700 disabled:opacity-50 flex items-center justify-center gap-1.5">
-                        {exportBusy ? <Loader2 size={13} className="animate-spin" /> : <FileDown size={13} />} PDF (พิมพ์/บันทึก)
-                      </button>
-                    </div>
-                    <div className="px-3 pt-1.5 grid grid-cols-2 gap-1.5">
-                      <button
-                        onClick={() => {
-                          logActivity("export", { format: "compare_excel", count: rows.length, include_images: false });
-                          exportCompareExcel(rows, [...exportKeys]);
-                          setExportOpen(false);
-                        }}
-                        disabled={exportKeys.size === 0}
-                        className="text-xs border border-slate-300 rounded-lg px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 flex items-center justify-center gap-1.5"
-                      >
-                        <FileDown size={13} className="text-emerald-500" /> Excel
-                      </button>
-                      <button
-                        onClick={() => {
-                          logActivity("export", { format: "compare_csv", count: rows.length, include_images: false });
-                          exportCompareCsv(rows, [...exportKeys]);
-                          setExportOpen(false);
-                        }}
-                        disabled={exportKeys.size === 0}
-                        className="text-xs border border-slate-300 rounded-lg px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 flex items-center justify-center gap-1.5"
-                      >
-                        <FileDown size={13} className="text-emerald-500" /> CSV
-                      </button>
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-            <RangePicker value={range} onChange={setRange} />
-          </div>
+    <section className="az-results">
+      <div className="az-results-head">
+        <button onClick={onClose} className="cdb-btn az-back">
+          <ArrowLeft size={16} /> กลับ
+        </button>
+        <div className="az-results-title">
+          <h3>เปรียบเทียบ {items.length} รายการ</h3>
+          <p>{rangeLabel(range)}</p>
         </div>
-      </div>
-      <div className="w-full space-y-3">
-        {(aiResult || aiError) && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-1.5">
-            {aiError ? (
-              <div className="text-sm text-rose-600">{aiError}</div>
-            ) : (
+        <div className="az-results-actions">
+          <button onClick={analyzeAI} disabled={loading || aiBusy} className="cdb-btn is-primary">
+            {aiBusy ? <Loader2 className="animate-spin" size={15} /> : <Sparkles size={15} />} AI วิเคราะห์
+          </button>
+          <div className="relative">
+            <button onClick={() => setExportOpen((v) => !v)} disabled={loading} className="cdb-btn">
+              <FileDown size={15} /> Export PDF <ChevronDown size={14} />
+            </button>
+            {exportOpen && !loading && (
               <>
-                {aiResult.summary_th && <div className="text-sm text-slate-700">{aiResult.summary_th}</div>}
-                {aiResult.winner_th && <div className="text-sm text-emerald-800 bg-emerald-50 rounded-lg px-3 py-2">🏆 {aiResult.winner_th}</div>}
-                {aiResult.recommendation_th && <div className="text-sm text-slate-700 bg-slate-50 rounded-lg px-3 py-2">แนะนำ: {aiResult.recommendation_th}</div>}
+                <div className="fixed inset-0 z-10" onClick={() => setExportOpen(false)} />
+                <div className="az-menu w-64 py-2">
+                  <div className="az-menu-label px-3 pb-1.5">เลือกตัวชี้วัดที่จะ export</div>
+                  <div className="max-h-56 overflow-y-auto px-1">
+                    {COMPARE_METRICS.map((m) => (
+                      <label key={m.key} className="az-menu-check">
+                        <input type="checkbox" checked={exportKeys.has(m.key)} onChange={() => toggleExportKey(m.key)} />
+                        {m.label}
+                      </label>
+                    ))}
+                  </div>
+                  <div className="az-menu-sep my-1.5" />
+                  <label className="az-menu-check mx-1">
+                    <input type="checkbox" checked={exportImages} onChange={(e) => setExportImages(e.target.checked)} />
+                    รวมรูปโฆษณา
+                  </label>
+                  <div className="px-3 pt-1.5">
+                    <button onClick={runExportPdf} disabled={exportBusy || exportKeys.size === 0} className="cdb-btn is-primary az-btn-sm w-full">
+                      {exportBusy ? <Loader2 size={14} className="animate-spin" /> : <FileDown size={14} />} PDF (พิมพ์/บันทึก)
+                    </button>
+                  </div>
+                  <div className="px-3 pt-1.5 grid grid-cols-2 gap-1.5">
+                    <button
+                      onClick={() => {
+                        logActivity("export", { format: "compare_excel", count: rows.length, include_images: false });
+                        exportCompareExcel(rows, [...exportKeys]);
+                        setExportOpen(false);
+                      }}
+                      disabled={exportKeys.size === 0}
+                      className="cdb-btn az-btn-sm"
+                    >
+                      <FileDown size={14} className="az-ok" /> Excel
+                    </button>
+                    <button
+                      onClick={() => {
+                        logActivity("export", { format: "compare_csv", count: rows.length, include_images: false });
+                        exportCompareCsv(rows, [...exportKeys]);
+                        setExportOpen(false);
+                      }}
+                      disabled={exportKeys.size === 0}
+                      className="cdb-btn az-btn-sm"
+                    >
+                      <FileDown size={14} className="az-ok" /> CSV
+                    </button>
+                  </div>
+                </div>
               </>
             )}
           </div>
-        )}
-        {customIncomplete ? (
-          <div className="text-sm text-slate-500 bg-white border border-slate-200 rounded-lg px-3 py-4 text-center">เลือกวันเริ่มต้นและวันสิ้นสุดเพื่อดูข้อมูล</div>
-        ) : loading ? (
-          <div className="py-16"><Spinner label="กำลังดึงข้อมูลเปรียบเทียบ..." /></div>
-        ) : (
-          <div className="overflow-x-auto bg-white rounded-2xl border border-slate-200">
-            <table className="w-full text-sm">
+          <RangePicker value={range} onChange={setRange} />
+        </div>
+      </div>
+
+      {(aiResult || aiError) && (
+        <div className="pa-card az-card">
+          {aiError ? (
+            <div className="cdb-alert is-error">{aiError}</div>
+          ) : (
+            <>
+              <div className="az-card-head"><h4 className="az-card-title"><Sparkles size={15} /> สรุปจาก AI</h4></div>
+              <div className="az-ai-stack">
+                {aiResult.summary_th && <div className="az-ai-text">{aiResult.summary_th}</div>}
+                {aiResult.winner_th && <div className="az-ai-note is-rec">🏆 {aiResult.winner_th}</div>}
+                {aiResult.recommendation_th && <div className="az-ai-note">แนะนำ: {aiResult.recommendation_th}</div>}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      {customIncomplete ? (
+        <div className="pa-card az-empty">เลือกวันเริ่มต้นและวันสิ้นสุดเพื่อดูข้อมูล</div>
+      ) : loading ? (
+        <div className="pa-card py-12"><Spinner label="กำลังดึงข้อมูลเปรียบเทียบ..." /></div>
+      ) : (
+        <div className="pa-card az-table-card">
+          <div className="az-table-wrap">
+            <table className="pa-table az-compare">
               <thead>
-                <tr className="border-b border-slate-200">
-                  <th className="text-left p-3 text-slate-500 font-medium sticky left-0 bg-white">ตัวชี้วัด</th>
+                <tr>
+                  <th>ตัวชี้วัด</th>
                   {rows.map((r, i) => (
-                    <th key={i} className="text-right p-3 text-slate-700 font-medium min-w-[140px] max-w-[200px] truncate" title={r.item.headline}>{r.item.headline}</th>
+                    <th key={i} className="num" title={r.item.headline}><span className="az-compare-head">{r.item.headline}</span></th>
                   ))}
                 </tr>
               </thead>
@@ -1038,12 +1047,12 @@ function CompareView({ items, onClose, aiModel }) {
                 {COMPARE_METRICS.map((m) => {
                   const best = bestIndex(m);
                   return (
-                    <tr key={m.key} className="border-b border-slate-100">
-                      <td className="p-3 text-slate-600 sticky left-0 bg-white">{m.label}</td>
+                    <tr key={m.key}>
+                      <td>{m.label}</td>
                       {rows.map((r, i) => {
                         const v = r.overall?.[m.key];
                         return (
-                          <td key={i} className={`p-3 text-right ${i === best ? "text-emerald-700 font-semibold bg-emerald-50" : "text-slate-700"}`}>
+                          <td key={i} className={`num ${i === best ? "is-best" : ""}`}>
                             {v == null ? "—" : m.fmt(v)}
                           </td>
                         );
@@ -1054,10 +1063,10 @@ function CompareView({ items, onClose, aiModel }) {
               </tbody>
             </table>
           </div>
-        )}
-        <p className="text-[11px] text-slate-400 mt-2">ช่องสีเขียว = ดีที่สุดในแถวนั้น · ข้อมูลจาก Meta</p>
-      </div>
-    </div>
+        </div>
+      )}
+      <p className="az-fine">ช่องสีเขียว = ดีที่สุดในแถวนั้น · ข้อมูลจาก Meta</p>
+    </section>
   );
 }
 
@@ -1173,12 +1182,8 @@ function ApplyChangeButton({ change, onDone, label, tone = "slate" }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
-  const tones = {
-    slate: "bg-brand-600 text-white hover:bg-brand-700",
-    rose: "bg-rose-600 text-white hover:bg-rose-700",
-    emerald: "bg-emerald-700 text-white hover:bg-emerald-800",
-    blue: "bg-blue-600 text-white hover:bg-blue-700",
-  };
+  // สีบอกความหนักของการกระทำ: หยุด = แดง · เปิด = เขียว · อื่นๆ = สีหลัก (ดู .az-apply ใน analyze.css)
+  const tones = { slate: "is-slate", rose: "is-rose", emerald: "is-emerald", blue: "is-blue" };
   async function apply() {
     setBusy(true);
     setError("");
@@ -1190,14 +1195,14 @@ function ApplyChangeButton({ change, onDone, label, tone = "slate" }) {
     logActivity("apply_change", { action: change?.action, target_type: change?.target_type, target_id: change?.target_id, name: label });
     onDone?.();
   }
-  if (done) return <span className="text-xs text-emerald-700">✓ ทำแล้ว</span>;
+  if (done) return <span className="az-fine az-ok">✓ ทำแล้ว</span>;
   return (
     <span className="inline-flex items-center gap-2">
-      <button onClick={apply} disabled={busy} className={`text-xs rounded-lg px-3 py-1.5 font-medium disabled:opacity-60 flex items-center gap-1.5 ${tones[tone]}`}>
+      <button onClick={apply} disabled={busy} className={`cdb-btn az-btn-sm az-apply ${tones[tone]}`}>
         {busy ? <Loader2 className="animate-spin" size={13} /> : null}
         {label || "อนุมัติ"}
       </button>
-      {error && <span className="text-xs text-rose-600">{error}</span>}
+      {error && <span className="az-fine az-err">{error}</span>}
     </span>
   );
 }
@@ -1225,6 +1230,9 @@ function MetaBrowsePanel({ settings, restricted = false, allowedAccounts = [] })
   const [showOverview, setShowOverview] = useState(() => lsGet("meta.showOverview", false));
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountMenuRef = useRef(null);
+  const [campQuery, setCampQuery] = useState("");          // ค้นหาในรายการแคมเปญ (ฝั่งหน้าเว็บล้วน)
+  const [campFilter, setCampFilter] = useState("all");     // all | active | paused
+  const resultsRef = useRef(null);
 
   useEffect(() => {
     if (!accountMenuOpen) return undefined;
@@ -1269,6 +1277,7 @@ function MetaBrowsePanel({ settings, restricted = false, allowedAccounts = [] })
     setAccount(id);
     setCampaigns([]);
     setSelected([]); // เปลี่ยนบัญชีเอง = ล้างการเลือกเดิม
+    setCampQuery("");
     setResult(null);
     await fetchCampaigns(id);
   }
@@ -1327,169 +1336,223 @@ function MetaBrowsePanel({ settings, restricted = false, allowedAccounts = [] })
   })();
   const selectedAccount = (accounts || []).find((a) => String(a.account_id) === String(account));
 
-  return (
-    <section className="analysis-explorer bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-      {dashItem && <AdDashboardModal ad={dashItem} ai={null} onClose={() => setDashItem(null)} onNavigate={setDashItem} />}
-      {showCompare && <CompareView items={compareItems} onClose={() => setShowCompare(false)} aiModel={textModel} />}
+  const statusText = (s) => (s === "ACTIVE" ? "กำลังแสดง" : s === "PAUSED" ? "หยุดชั่วคราว" : s);
+  const campCounts = {
+    all: campaigns.length,
+    active: campaigns.filter((c) => c.effective_status === "ACTIVE").length,
+    paused: campaigns.filter((c) => c.effective_status === "PAUSED").length,
+  };
+  const campQ = campQuery.trim().toLowerCase();
+  const visibleCampaigns = campaigns.filter((c) => {
+    if (campFilter === "active" && c.effective_status !== "ACTIVE") return false;
+    if (campFilter === "paused" && c.effective_status !== "PAUSED") return false;
+    if (!campQ) return true;
+    return [c.name, c.id, OBJECTIVE_LABEL(c.objective)].some((v) => String(v || "").toLowerCase().includes(campQ));
+  });
+  const isFiltered = visibleCampaigns.length !== campaigns.length;
+  const allVisibleSelected = visibleCampaigns.length > 0 && visibleCampaigns.every((c) => selected.includes(c.id));
+  function toggleAllVisible(checked) {
+    // ไม่ได้กรอง = เหมือนเดิมทุกอย่าง (เลือก/ล้างทั้งบัญชี) · กรองอยู่ = เลือก/ล้างเฉพาะที่เห็น
+    if (!isFiltered) { setSelected(checked ? campaigns.map((c) => c.id) : []); return; }
+    const ids = visibleCampaigns.map((c) => c.id);
+    setSelected((prev) => (checked ? [...prev, ...ids.filter((id) => !prev.includes(id))] : prev.filter((id) => !ids.includes(id))));
+  }
+  // เปิดผลลัพธ์แล้วเลื่อนลงไปให้เห็นทันที (รายการแคมเปญยาว ผลอยู่ใต้ปุ่ม)
+  const revealResults = () => requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
 
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2"><span className="analysis-step">02</span><h3 className="font-semibold text-slate-800">ดึงจากบัญชี Meta ทั้งหมด</h3></div>
-          <p className="text-xs text-slate-500 mt-0.5">เลือกบัญชีโฆษณาที่เข้าถึงได้ แล้วเลือกแคมเปญเพื่อวิเคราะห์/เปรียบเทียบ/ดูแดชบอร์ด</p>
-        </div>
-        {!open && (
-          <button onClick={() => loadAccounts()} className="bg-brand-600 text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-brand-700 shrink-0">
+  return (
+    <div className="az-flow">
+      {dashItem && <AdDashboardModal ad={dashItem} ai={null} onClose={() => setDashItem(null)} onNavigate={setDashItem} />}
+
+      {!open ? (
+        <section className="pa-card az-card az-start">
+          <div className="min-w-0">
+            <h4 className="az-card-title"><BarChart3 size={16} /> ดึงจากบัญชี Meta ทั้งหมด</h4>
+            <p className="az-card-sub">เลือกบัญชีโฆษณาที่เข้าถึงได้ แล้วเลือกแคมเปญเพื่อวิเคราะห์/เปรียบเทียบ/ดูแดชบอร์ด</p>
+          </div>
+          <button onClick={() => loadAccounts()} className="cdb-btn is-primary">
             เปิด
           </button>
-        )}
-      </div>
+        </section>
+      ) : (
+        <>
+          {error && <div className="cdb-alert is-error">{error}</div>}
 
-      {open && (
-        <div className="mt-4 space-y-3">
-          {error && <div className="text-sm text-rose-600 bg-rose-50 rounded-lg px-3 py-2">{error}</div>}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="text-sm text-slate-600">บัญชีโฆษณา {accounts ? `(${accounts.length})` : ""}</label>
-              <div ref={accountMenuRef} className="relative mt-1">
-                <button
-                  type="button"
-                  disabled={loadingAcc}
-                  onClick={() => setAccountMenuOpen((v) => !v)}
-                  className="w-full min-h-10 rounded-lg border border-slate-300 bg-white px-3 py-2 text-left text-sm flex items-center justify-between gap-2 disabled:opacity-60"
-                  aria-haspopup="listbox"
-                  aria-expanded={accountMenuOpen}
-                >
-                  <span className="min-w-0 truncate text-slate-700">
-                    {loadingAcc ? "กำลังโหลด..." : selectedAccount ? (
-                      <>{selectedAccount.business || "อื่นๆ"} — {selectedAccount.name} ({selectedAccount.account_id}) · <span className={Number(selectedAccount.status) === 1 ? "meta-status-active" : "meta-status-inactive"}>{selectedAccount.status_label}</span></>
-                    ) : "— เลือกบัญชี —"}
-                  </span>
-                  <ChevronDown size={16} className={`shrink-0 text-slate-400 transition-transform ${accountMenuOpen ? "rotate-180" : ""}`} />
-                </button>
-                {accountMenuOpen && !loadingAcc && (
-                  <div role="listbox" className="meta-account-menu absolute z-50 mt-1 max-h-[min(70vh,32rem)] w-full min-w-[20rem] overflow-y-auto rounded-xl border p-1.5 shadow-2xl sm:min-w-[34rem]">
-                    {sortedAccountGroups.filter((group) => group.rows.length > 0).map((group) => (
-                      <div key={group.key} className="mb-1 last:mb-0">
-                        <div className="meta-account-heading sticky top-0 z-10 rounded-md px-2.5 py-1.5 text-xs font-semibold">
-                          {group.label} ({group.rows.length})
-                        </div>
-                        {group.rows.map((a) => {
-                          const active = Number(a.status) === 1;
-                          const chosen = String(a.account_id) === String(account);
-                          return (
-                            <button
-                              type="button"
-                              role="option"
-                              aria-selected={chosen}
-                              key={a.account_id}
-                              onClick={() => { setAccountMenuOpen(false); pickAccount(a.account_id); }}
-                              className={`meta-account-option flex w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left text-sm ${chosen ? "is-selected" : ""}`}
-                            >
-                              <span className="w-4 shrink-0">{chosen ? "✓" : ""}</span>
-                              <span className="break-words">{a.business || "อื่นๆ"} — {a.name} ({a.account_id}) · <span className={active ? "meta-status-active" : "meta-status-inactive"}>{a.status_label}</span></span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+          {/* ขั้นที่ 1: บัญชีโฆษณา */}
+          <section className="pa-card az-card">
+            <div className="az-card-head">
+              <h4 className="az-card-title"><span className="az-step">1</span> บัญชีโฆษณา {accounts ? <span className="az-count">{accounts.length}</span> : null}</h4>
               {acctDebug && (
-                <div className="mt-1.5 text-[11px] text-slate-400 space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <span>เจอ {accounts?.length || 0} บัญชี{acctDebug.enumerated ? " · ไล่รายธุรกิจแล้ว" : ""}</span>
-                    <button onClick={() => loadAccounts(true)} className="text-slate-500 hover:text-slate-700 underline">รีเฟรช</button>
-                  </div>
-                  {acctDebug.rate_limited && (
-                    <div className="text-amber-600">⚠ Meta จำกัดจำนวนคำขอชั่วคราว (rate limit) — รอสัก 1-2 นาทีแล้วกดรีเฟรช อาจเห็นบัญชียังไม่ครบ</div>
-                  )}
-                  {acctDebug.direct_error && <div className="text-rose-500">{acctDebug.direct_error}</div>}
+                <button onClick={() => loadAccounts(true)} className="az-link"><RefreshCw size={13} /> รีเฟรช</button>
+              )}
+            </div>
+            <div ref={accountMenuRef} className="az-account relative">
+              <button
+                type="button"
+                disabled={loadingAcc}
+                onClick={() => setAccountMenuOpen((v) => !v)}
+                className="az-account-btn"
+                aria-haspopup="listbox"
+                aria-expanded={accountMenuOpen}
+              >
+                <span className="min-w-0 truncate">
+                  {loadingAcc ? "กำลังโหลด..." : selectedAccount ? (
+                    <>{selectedAccount.business || "อื่นๆ"} — {selectedAccount.name} ({selectedAccount.account_id}) · <span className={Number(selectedAccount.status) === 1 ? "meta-status-active" : "meta-status-inactive"}>{selectedAccount.status_label}</span></>
+                  ) : "— เลือกบัญชี —"}
+                </span>
+                <ChevronDown size={16} className={`shrink-0 az-dim transition-transform ${accountMenuOpen ? "rotate-180" : ""}`} />
+              </button>
+              {accountMenuOpen && !loadingAcc && (
+                <div role="listbox" className="meta-account-menu az-account-menu">
+                  {sortedAccountGroups.filter((group) => group.rows.length > 0).map((group) => (
+                    <div key={group.key} className="mb-1 last:mb-0">
+                      <div className="meta-account-heading az-account-heading">
+                        {group.label} ({group.rows.length})
+                      </div>
+                      {group.rows.map((a) => {
+                        const active = Number(a.status) === 1;
+                        const chosen = String(a.account_id) === String(account);
+                        return (
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={chosen}
+                            key={a.account_id}
+                            onClick={() => { setAccountMenuOpen(false); pickAccount(a.account_id); }}
+                            className={`meta-account-option az-account-option ${chosen ? "is-selected" : ""}`}
+                          >
+                            <span className="w-4 shrink-0">{chosen ? "✓" : ""}</span>
+                            <span className="break-words min-w-0">{a.business || "อื่นๆ"} — {a.name} ({a.account_id}) · <span className={active ? "meta-status-active" : "meta-status-inactive"}>{a.status_label}</span></span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
-          </div>
-
-          {campMeta && campaigns.length > 0 && (
-            <div className={`flex items-center justify-between gap-2 flex-wrap rounded-lg border px-3 py-2 text-xs ${campMeta.cached ? "border-amber-300 bg-amber-50 text-amber-800" : "border-emerald-300 bg-emerald-50 text-emerald-800"}`}>
-              <span>{campMeta.cached ? "🗂️ รายชื่อแคมเปญจากแคช" : "🟢 รายชื่อแคมเปญสด"} · ดึงเมื่อ {campMeta.fetched_at ? new Date(campMeta.fetched_at).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }) : "-"}{campMeta.cached ? " · กดรีเฟรชเพื่อดึงสด" : ""}</span>
-              <button onClick={() => fetchCampaigns(account, true)} disabled={loadingCamp} className="inline-flex items-center gap-1 rounded-lg bg-white border border-slate-300 text-slate-700 px-2.5 py-1 font-medium hover:bg-slate-50 disabled:opacity-50 shrink-0"><RefreshCw size={12} className={loadingCamp ? "animate-spin" : ""} /> รีเฟรชแคมเปญ</button>
-            </div>
-          )}
-          {loadingCamp ? (
-            <Spinner label="กำลังโหลดแคมเปญ..." />
-          ) : campaigns.length > 0 ? (
-            <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 max-h-64 overflow-y-auto">
-              <div className="flex items-center justify-between px-3 py-2 bg-slate-50 text-xs text-slate-500">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={selected.length === campaigns.length && campaigns.length > 0}
-                    onChange={(e) => setSelected(e.target.checked ? campaigns.map((c) => c.id) : [])}
-                  />
-                  เลือกทั้งหมด ({campaigns.length})
-                </label>
-                <span>เลือกแล้ว {selected.length}</span>
+            {acctDebug && (
+              <div className="az-fine">
+                <div>เจอ {accounts?.length || 0} บัญชี{acctDebug.enumerated ? " · ไล่รายธุรกิจแล้ว" : ""}</div>
+                {acctDebug.rate_limited && (
+                  <div className="is-warn">⚠ Meta จำกัดจำนวนคำขอชั่วคราว (rate limit) — รอสัก 1-2 นาทีแล้วกดรีเฟรช อาจเห็นบัญชียังไม่ครบ</div>
+                )}
+                {acctDebug.direct_error && <div className="is-bad">{acctDebug.direct_error}</div>}
               </div>
-              {campaigns.map((c) => (
-                /* เดิมโชว์แค่ชื่อ + สถานะดิบอย่าง PAUSED — เลือกไม่ถูกว่าอันไหนคืออันที่ต้องการ
-                   เพิ่มบรรทัดบอกว่าแคมเปญนี้ "ซื้ออะไร" และแปลสถานะเป็นภาษาคน */
-                <label
-                  key={c.id}
-                  className={`flex items-start gap-2.5 px-3 py-2.5 text-sm cursor-pointer transition ${
-                    selected.includes(c.id) ? "bg-brand-50" : "hover:bg-slate-50"
-                  }`}
-                >
-                  <input type="checkbox" checked={selected.includes(c.id)} onChange={() => toggle(c.id)} className="mt-0.5" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-slate-800">{c.name}</span>
-                    {c.objective && <span className="block text-[11px] text-slate-500">{OBJECTIVE_LABEL(c.objective)}</span>}
-                  </span>
-                  <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                    c.effective_status === "ACTIVE" ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600"
-                  }`}>
-                    {c.effective_status === "ACTIVE" ? "กำลังแสดง" : c.effective_status === "PAUSED" ? "หยุดชั่วคราว" : c.effective_status}
-                  </span>
-                </label>
-              ))}
-            </div>
-          ) : account ? (
-            <div className="text-sm text-slate-400 py-4 text-center">บัญชีนี้ยังไม่มีแคมเปญ</div>
-          ) : null}
+            )}
+          </section>
 
+          {/* ขั้นที่ 2: เลือกแคมเปญ */}
+          {(account || loadingCamp || campaigns.length > 0) && (
+            <section className="pa-card az-card">
+              <div className="az-card-head">
+                <h4 className="az-card-title"><span className="az-step">2</span> แคมเปญ {campaigns.length > 0 && <span className="az-count">{campaigns.length}</span>}</h4>
+                {campaigns.length > 0 && <span className="az-picked">เลือกแล้ว <b>{selected.length}</b></span>}
+              </div>
+
+              {campMeta && campaigns.length > 0 && (
+                <div className={`az-note ${campMeta.cached ? "is-cache" : "is-live"}`}>
+                  <span className="az-note-dot" aria-hidden="true" />
+                  <span className="min-w-0">{campMeta.cached ? "รายชื่อแคมเปญจากแคช" : "รายชื่อแคมเปญสด"} · ดึงเมื่อ {campMeta.fetched_at ? new Date(campMeta.fetched_at).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }) : "-"}{campMeta.cached ? " · กดรีเฟรชเพื่อดึงสด" : ""}</span>
+                  <button onClick={() => fetchCampaigns(account, true)} disabled={loadingCamp} className="az-link"><RefreshCw size={13} className={loadingCamp ? "animate-spin" : ""} /> รีเฟรชแคมเปญ</button>
+                </div>
+              )}
+
+              {loadingCamp ? (
+                <Spinner label="กำลังโหลดแคมเปญ..." />
+              ) : campaigns.length > 0 ? (
+                <>
+                  <div className="az-camp-tools">
+                    <div className="cdb-search az-search">
+                      <Search size={16} aria-hidden="true" />
+                      <input value={campQuery} onChange={(e) => setCampQuery(e.target.value)} placeholder="ค้นหาแคมเปญ" aria-label="ค้นหาแคมเปญ" />
+                      {campQuery && <button type="button" onClick={() => setCampQuery("")} aria-label="ล้างคำค้น"><X size={15} /></button>}
+                    </div>
+                    <div className="cdb-chips">
+                      {[["all", "ทั้งหมด"], ["active", "กำลังแสดง"], ["paused", "หยุดชั่วคราว"]].filter(([k]) => k === "all" || campCounts[k] > 0).map(([k, l]) => (
+                        <button key={k} type="button" onClick={() => setCampFilter(k)} className={`cdb-chip ${campFilter === k ? "is-on" : ""}`}>
+                          {k === "active" && <span className="cdb-chip-dot az-dot-live" />}{l} <b>{campCounts[k]}</b>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="az-camp-list">
+                    <label className="az-camp-all">
+                      <input
+                        type="checkbox"
+                        checked={allVisibleSelected}
+                        onChange={(e) => toggleAllVisible(e.target.checked)}
+                        disabled={visibleCampaigns.length === 0}
+                      />
+                      <span>{isFiltered ? "เลือกทั้งหมดที่แสดง" : "เลือกทั้งหมด"} ({visibleCampaigns.length})</span>
+                      <span className="az-camp-all-count">เลือกแล้ว {selected.length}</span>
+                    </label>
+                    {visibleCampaigns.length === 0 && <div className="az-empty">ไม่พบแคมเปญที่ตรงกับคำค้น</div>}
+                    {visibleCampaigns.map((c) => (
+                      /* เดิมโชว์แค่ชื่อ + สถานะดิบอย่าง PAUSED — เลือกไม่ถูกว่าอันไหนคืออันที่ต้องการ
+                         เพิ่มบรรทัดบอกว่าแคมเปญนี้ "ซื้ออะไร" และแปลสถานะเป็นภาษาคน */
+                      <label key={c.id} className={`az-camp-row ${selected.includes(c.id) ? "is-on" : ""}`}>
+                        <input type="checkbox" checked={selected.includes(c.id)} onChange={() => toggle(c.id)} />
+                        <span className="az-camp-text">
+                          <span className="az-camp-name">{c.name}</span>
+                          {c.objective && <span className="az-camp-obj">{OBJECTIVE_LABEL(c.objective)}</span>}
+                        </span>
+                        <span className={`az-pill ${c.effective_status === "ACTIVE" ? "is-live" : ""}`}>
+                          {statusText(c.effective_status)}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </>
+              ) : account ? (
+                <div className="az-empty">บัญชีนี้ยังไม่มีแคมเปญ</div>
+              ) : null}
+            </section>
+          )}
+
+          {/* ขั้นที่ 3: สิ่งที่จะทำกับแคมเปญที่เลือก — เกาะขอบล่างจอระหว่างเลื่อนรายการยาว */}
           {selected.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              <button onClick={pullReport} disabled={analyzing} className="bg-brand-600 text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-brand-700 disabled:opacity-60 flex items-center gap-2">
-                {analyzing ? <Loader2 className="animate-spin" size={16} /> : <BarChart3 size={16} />}
-                ดึงรายงาน ({selected.length})
-              </button>
-              {!restricted && selected.length >= 2 && (
-                <button onClick={() => setShowCompare(true)} className="border border-slate-300 text-slate-700 rounded-lg px-4 py-2 text-sm font-medium hover:bg-slate-50 flex items-center gap-2">
-                  <GitCompare size={16} /> เปรียบเทียบ
+            <div className="az-actionbar">
+              <div className="az-actionbar-info">
+                <span className="az-step">3</span>
+                <span>เลือก <b>{selected.length}</b> แคมเปญ</span>
+              </div>
+              <div className="az-actionbar-btns">
+                <button onClick={async () => { await pullReport(); revealResults(); }} disabled={analyzing} className="cdb-btn is-primary">
+                  {analyzing ? <Loader2 className="animate-spin" size={15} /> : <BarChart3 size={15} />}
+                  ดึงรายงาน ({selected.length})
                 </button>
-              )}
-              {result && (
-                <button onClick={() => setShowOverview(true)} className="border border-slate-300 text-slate-700 rounded-lg px-4 py-2 text-sm font-medium hover:bg-slate-50 flex items-center gap-2">
-                  <BarChart3 size={16} /> ดูรายงานล่าสุด
-                </button>
-              )}
+                {!restricted && selected.length >= 2 && (
+                  <button onClick={() => { setShowCompare(true); revealResults(); }} className="cdb-btn">
+                    <GitCompare size={15} /> เปรียบเทียบ
+                  </button>
+                )}
+                {result && (
+                  <button onClick={() => { setShowOverview(true); revealResults(); }} className="cdb-btn">
+                    <BarChart3 size={15} /> ดูรายงานล่าสุด
+                  </button>
+                )}
+              </div>
             </div>
           )}
-
-          {showOverview && result && (
-            <CampaignOverviewView
-              initialResult={result}
-              campaignIds={selected}
-              range={range}
-              textModel={textModel}
-              restricted={restricted}
-              onClose={() => { setShowOverview(false); lsSet("ov.dashItem", null); lsSet("ov.expandedCamps", {}); }}
-            />
-          )}
-        </div>
+        </>
       )}
-    </section>
+
+      {/* ขั้นที่ 4: ผลลัพธ์ */}
+      <div ref={resultsRef} className="az-results-anchor">
+        {showCompare && <CompareView items={compareItems} onClose={() => setShowCompare(false)} aiModel={textModel} />}
+        {open && showOverview && result && (
+          <CampaignOverviewView
+            initialResult={result}
+            campaignIds={selected}
+            range={range}
+            textModel={textModel}
+            restricted={restricted}
+            onClose={() => { setShowOverview(false); lsSet("ov.dashItem", null); lsSet("ov.expandedCamps", {}); }}
+          />
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -1575,121 +1638,120 @@ function CampaignOverviewView({ initialResult, campaignIds, range, textModel, on
   // (ปุ่มกลับ + หน้าแรก) ซ้อนกับเมนูของแอป — เปิดรายงานแล้วเหมือนหลุดออกจากระบบไปอีกหน้า
   // ตอนนี้วางเป็นเนื้อหาปกติของหน้า /analyze เมนูข้างจึงอยู่ครบ และเหลือปุ่มกลับไปหน้ารายการ
   return (
-    <div className="space-y-3">
+    <section className="az-results">
       {dashItem && <AdDashboardModal ad={dashItem} ai={null} onClose={() => setDashItem(null)} onNavigate={setDashItem} />}
-      <div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3 min-w-0">
-            <button onClick={onClose} className="text-slate-500 hover:text-slate-800 flex items-center gap-1 text-sm shrink-0">
-              <ArrowLeft size={18} /> กลับ
+      <div className="az-results-head">
+        <button onClick={onClose} className="cdb-btn az-back">
+          <ArrowLeft size={16} /> กลับ
+        </button>
+        <div className="az-results-title">
+          <h3>รายงานแคมเปญ ({result.campaigns.length})</h3>
+          <p>{rangeLabel(range)}</p>
+        </div>
+        <div className="az-results-actions">
+          <button onClick={runAI} disabled={aiBusy} className="cdb-btn is-primary">
+            {aiBusy ? <Loader2 className="animate-spin" size={15} /> : <Sparkles size={15} />} AI วิเคราะห์
+          </button>
+          <div className="relative">
+            <button onClick={() => setExportMenu((v) => !v)} disabled={!!trackerBusy} className="cdb-btn">
+              {trackerBusy ? <><Loader2 size={15} className="animate-spin" /> {trackerBusy}</> : <><FileDown size={15} /> Export <ChevronDown size={14} /></>}
             </button>
-            <div className="font-semibold text-slate-800 truncate">รายงานแคมเปญ ({result.campaigns.length}) · {rangeLabel(range)}</div>
-          </div>
-          <div className="flex items-center gap-2 flex-wrap sm:justify-end">
-            <button onClick={runAI} disabled={aiBusy} className="text-xs bg-brand-600 text-white rounded-lg px-3 py-1.5 font-medium hover:bg-brand-700 disabled:opacity-60 flex items-center gap-1.5">
-              {aiBusy ? <Loader2 className="animate-spin" size={14} /> : <Sparkles size={14} />} AI วิเคราะห์
-            </button>
-            <div className="relative">
-              <button onClick={() => setExportMenu((v) => !v)} disabled={!!trackerBusy} className="text-xs border border-slate-300 rounded-lg px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 flex items-center gap-1.5">
-                {trackerBusy ? <><Loader2 size={14} className="animate-spin" /> {trackerBusy}</> : <><FileDown size={14} /> Export <ChevronDown size={13} /></>}
-              </button>
-              {exportMenu && (
-                <>
-                  <div className="fixed inset-0 z-10" onClick={() => setExportMenu(false)} />
-                  <div className="absolute right-0 mt-1 z-20 bg-white border border-slate-200 rounded-lg shadow-lg py-1 w-[280px] max-w-[calc(100vw-32px)] overflow-hidden">
-                    {/* ช่วงวันของไฟล์ — ใช้กับทุกรูปแบบในเมนูนี้ */}
-                    <div className="px-3 pt-1.5 pb-2 space-y-1.5 border-b border-slate-100">
-                      <div className="text-[10px] font-semibold text-slate-400">ช่วงวันที่ในไฟล์</div>
-                      <div className="grid grid-cols-2 gap-1">
-                        {[[false, `ตามรายงาน (${rangeLabel(range)})`], [true, "เลือกวันเอง"]].map(([v, l]) => (
-                          <button key={String(v)} type="button" onClick={() => setExpRange((r) => ({ ...r, custom: v }))}
-                            className={`rounded-md border px-1.5 py-1 text-[11px] font-medium leading-tight ${expRange.custom === v ? "border-brand-500 bg-brand-50 text-brand-700" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
-                            {l}
-                          </button>
-                        ))}
-                      </div>
-                      {expRange.custom && (
-                        <div className="grid grid-cols-2 gap-1">
-                          <label className="text-[10px] text-slate-400">ตั้งแต่
-                            <input type="date" value={expRange.since} max={expRange.until || todayStr}
-                              onChange={(e) => setExpRange((r) => ({ ...r, since: beToCe(e.target.value) }))}
-                              className="mt-0.5 w-full rounded-md border border-slate-300 px-1.5 py-1 text-[11px] text-slate-700" />
-                          </label>
-                          <label className="text-[10px] text-slate-400">ถึง
-                            <input type="date" value={expRange.until} min={expRange.since || undefined} max={todayStr}
-                              onChange={(e) => setExpRange((r) => ({ ...r, until: beToCe(e.target.value) }))}
-                              className="mt-0.5 w-full rounded-md border border-slate-300 px-1.5 py-1 text-[11px] text-slate-700" />
-                          </label>
-                        </div>
-                      )}
-                      {expRange.custom && (
-                        <div className="flex items-center justify-end gap-1.5 pt-0.5">
-                          <button type="button" onClick={cancelExpRange} disabled={!expDirty}
-                            className="rounded-md border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40">ยกเลิก</button>
-                          <button type="button" onClick={applyExpRange} disabled={!expDirty || !!expRangeError}
-                            className="rounded-md bg-brand-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-brand-700 disabled:opacity-40">อัปเดต</button>
-                        </div>
-                      )}
-                      {expRangeError && <div className="text-[10.5px] text-rose-600">{expRangeError}</div>}
-                      {expRange.custom && !expRangeError && expDirty && <div className="text-[10.5px] text-amber-600">กด "อัปเดต" เพื่อยืนยันช่วงวันก่อนดาวน์โหลด</div>}
-                      {expRange.custom && !expDirty && expApplied && (
-                        <div className="text-[10.5px] text-emerald-700">✓ ไฟล์จะใช้ช่วง {[expApplied.since, expApplied.until].map((d) => d.split("-").reverse().join("/")).join(" – ")}</div>
-                      )}
-                      {expRange.custom && !expRangeError && <div className="text-[10px] text-slate-400">สรุปรายแคมเปญจะเป็นตัวเลขล้วน (ไม่มีคำวิเคราะห์ AI)</div>}
+            {exportMenu && (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setExportMenu(false)} />
+                <div className="az-menu w-[280px]">
+                  {/* ช่วงวันของไฟล์ — ใช้กับทุกรูปแบบในเมนูนี้ */}
+                  <div className="px-3 pt-1.5 pb-2 space-y-1.5 az-menu-sep">
+                    <div className="az-menu-label">ช่วงวันที่ในไฟล์</div>
+                    <div className="grid grid-cols-2 gap-1">
+                      {[[false, `ตามรายงาน (${rangeLabel(range)})`], [true, "เลือกวันเอง"]].map(([v, l]) => (
+                        <button key={String(v)} type="button" onClick={() => setExpRange((r) => ({ ...r, custom: v }))}
+                          className={`az-menu-opt ${expRange.custom === v ? "is-on" : ""}`}>
+                          {l}
+                        </button>
+                      ))}
                     </div>
-                    <div className="px-3 pt-1 pb-0.5 text-[10px] font-semibold text-slate-400">สรุปรายแคมเปญ</div>
-                    {[
-                      ["PDF (พิมพ์/บันทึก)", (r) => exportCampaignAnalysisPdf(r)],
-                      ["Excel (.xls)", (r) => exportCampaignAnalysisExcel(r)],
-                      ["CSV", (r) => exportCampaignAnalysisCsv(r)],
-                    ].map(([label, fn]) => (
-                      <button key={label} disabled={expBlocked} onClick={() => { setExportMenu(false); runSummary(label, fn); }}
-                        className="w-full text-left text-xs px-3 py-2 hover:bg-slate-50 text-slate-700 flex items-center gap-2 disabled:opacity-40 disabled:hover:bg-transparent">
-                        <FileDown size={13} className="text-slate-400" /> {label}
-                      </button>
-                    ))}
-                    <div className="border-t border-slate-100 my-1" />
-                    <div className="px-3 pt-0.5 pb-0.5 text-[10px] font-semibold text-slate-400">ฟอร์แมตงบยิง Ads (รวม {result.campaigns.length} แคมเปญในไฟล์เดียว)</div>
-                    {[
-                      // ไม่มี PDF ในเมนูรวมแคมเปญ — PDF ต้องเปิดหน้าต่างพิมพ์ (ป๊อปอัป) ผู้ใช้อยากให้กดแล้วได้ไฟล์ทันที
-                      ["งบยิง Ads (Excel)", "excel"],
-                      ["งบยิง Ads (CSV)", "csv"],
-                    ].map(([label, fmt]) => (
-                      <button key={label} disabled={expBlocked} onClick={() => { setExportMenu(false); runTrackerAll(fmt); }}
-                        className="w-full text-left text-xs px-3 py-2 hover:bg-slate-50 text-slate-700 flex items-center gap-2 disabled:opacity-40 disabled:hover:bg-transparent">
-                        <FileDown size={13} className="text-emerald-500" /> {label}
-                      </button>
-                    ))}
+                    {expRange.custom && (
+                      <div className="grid grid-cols-2 gap-1">
+                        <label className="az-menu-label">ตั้งแต่
+                          <input type="date" value={expRange.since} max={expRange.until || todayStr}
+                            onChange={(e) => setExpRange((r) => ({ ...r, since: beToCe(e.target.value) }))}
+                            className="az-menu-date" />
+                        </label>
+                        <label className="az-menu-label">ถึง
+                          <input type="date" value={expRange.until} min={expRange.since || undefined} max={todayStr}
+                            onChange={(e) => setExpRange((r) => ({ ...r, until: beToCe(e.target.value) }))}
+                            className="az-menu-date" />
+                        </label>
+                      </div>
+                    )}
+                    {expRange.custom && (
+                      <div className="flex items-center justify-end gap-1.5 pt-0.5">
+                        <button type="button" onClick={cancelExpRange} disabled={!expDirty}
+                          className="az-menu-opt">ยกเลิก</button>
+                        <button type="button" onClick={applyExpRange} disabled={!expDirty || !!expRangeError}
+                          className="az-menu-opt is-primary">อัปเดต</button>
+                      </div>
+                    )}
+                    {expRangeError && <div className="az-menu-hint is-bad">{expRangeError}</div>}
+                    {expRange.custom && !expRangeError && expDirty && <div className="az-menu-hint is-warn">กด "อัปเดต" เพื่อยืนยันช่วงวันก่อนดาวน์โหลด</div>}
+                    {expRange.custom && !expDirty && expApplied && (
+                      <div className="az-menu-hint is-ok">✓ ไฟล์จะใช้ช่วง {[expApplied.since, expApplied.until].map((d) => d.split("-").reverse().join("/")).join(" – ")}</div>
+                    )}
+                    {expRange.custom && !expRangeError && <div className="az-menu-hint">สรุปรายแคมเปญจะเป็นตัวเลขล้วน (ไม่มีคำวิเคราะห์ AI)</div>}
                   </div>
-                </>
-              )}
-            </div>
+                  <div className="az-menu-label px-3 pt-1 pb-0.5">สรุปรายแคมเปญ</div>
+                  {[
+                    ["PDF (พิมพ์/บันทึก)", (r) => exportCampaignAnalysisPdf(r)],
+                    ["Excel (.xls)", (r) => exportCampaignAnalysisExcel(r)],
+                    ["CSV", (r) => exportCampaignAnalysisCsv(r)],
+                  ].map(([label, fn]) => (
+                    <button key={label} disabled={expBlocked} onClick={() => { setExportMenu(false); runSummary(label, fn); }}
+                      className="az-menu-item">
+                      <FileDown size={14} className="az-dim" /> {label}
+                    </button>
+                  ))}
+                  <div className="az-menu-sep my-1" />
+                  <div className="az-menu-label px-3 pt-0.5 pb-0.5">ฟอร์แมตงบยิง Ads (รวม {result.campaigns.length} แคมเปญในไฟล์เดียว)</div>
+                  {[
+                    // ไม่มี PDF ในเมนูรวมแคมเปญ — PDF ต้องเปิดหน้าต่างพิมพ์ (ป๊อปอัป) ผู้ใช้อยากให้กดแล้วได้ไฟล์ทันที
+                    ["งบยิง Ads (Excel)", "excel"],
+                    ["งบยิง Ads (CSV)", "csv"],
+                  ].map(([label, fmt]) => (
+                    <button key={label} disabled={expBlocked} onClick={() => { setExportMenu(false); runTrackerAll(fmt); }}
+                      className="az-menu-item">
+                      <FileDown size={14} className="az-ok" /> {label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>
 
-      <div className="w-full space-y-3">
-        {aiError && <div className="text-sm text-rose-600 bg-rose-50 rounded-lg px-3 py-2">{aiError}</div>}
-        {result.ai === "failed" && <div className="text-xs text-amber-600">คำวิเคราะห์ AI ไม่สำเร็จ (แสดงเฉพาะตัวเลข)</div>}
+      {aiError && <div className="cdb-alert is-error">{aiError}</div>}
+      {result.ai === "failed" && <div className="az-fine is-warn">คำวิเคราะห์ AI ไม่สำเร็จ (แสดงเฉพาะตัวเลข)</div>}
+      <div className="az-ccards">
         {result.campaigns.map((c) => (
-          <div key={c.campaign_id} className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
-            <div className="flex items-start justify-between gap-2">
-              <button onClick={() => toggleCamp(c.campaign_id)} className="min-w-0 flex items-start gap-2 text-left group">
-                <span className="text-slate-600 group-hover:text-slate-900 mt-0.5 shrink-0">
+          <article key={c.campaign_id} className="pa-card az-ccard">
+            <div className="az-ccard-top">
+              <button onClick={() => toggleCamp(c.campaign_id)} className="az-ccard-title">
+                <span className="az-dim shrink-0 mt-0.5">
                   {expandedCamps[c.campaign_id] ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                 </span>
                 <span className="min-w-0">
-                  <span className="block font-medium text-slate-800 text-sm truncate group-hover:underline">{c.name}</span>
-                  <span className="block text-[11px] text-slate-500">
-                    {OBJECTIVE_LABEL(c.objective) || c.objective}
-                    {" · "}
-                    {c.effective_status === "ACTIVE" ? "กำลังแสดง" : c.effective_status === "PAUSED" ? "หยุดชั่วคราว" : c.effective_status}
-                    {" · แตะเพื่อดูชุดโฆษณา"}
+                  <span className="az-ccard-name">{c.name}</span>
+                  <span className="az-ccard-sub">
+                    <span className={`az-pill ${c.effective_status === "ACTIVE" ? "is-live" : ""}`}>
+                      {c.effective_status === "ACTIVE" ? "กำลังแสดง" : c.effective_status === "PAUSED" ? "หยุดชั่วคราว" : c.effective_status}
+                    </span>
+                    <span>{OBJECTIVE_LABEL(c.objective) || c.objective}{" · แตะเพื่อดูชุดโฆษณา"}</span>
                   </span>
                 </span>
               </button>
-              <button onClick={() => setDashItem({ ad_id: c.campaign_id, headline: c.name, level: "campaign" })} className="text-xs border border-slate-300 rounded-lg px-2.5 py-1 text-slate-600 hover:bg-slate-50 flex items-center gap-1 shrink-0">
-                <BarChart3 size={13} /> แดชบอร์ด
+              <button onClick={() => setDashItem({ ad_id: c.campaign_id, headline: c.name, level: "campaign" })} className="cdb-btn az-btn-sm shrink-0">
+                <BarChart3 size={14} /> แดชบอร์ด
               </button>
             </div>
             {/* เดิมยัดตัวเลข 7 ตัวเป็นบรรทัดเดียวด้วยศัพท์อังกฤษล้วน (Spend/Leads/CPL/CTR/CPM)
@@ -1699,27 +1761,27 @@ function CampaignOverviewView({ initialResult, campaignIds, range, textModel, on
               const res = headlineResult(c.metrics);
               const per = res.value > 0 ? c.metrics.spend / res.value : null;
               return (
-                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-                  <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
-                    <div>
-                      <div className="text-xl font-bold tabular-nums text-slate-900">{fmtNum(res.value)}</div>
-                      <div className="text-[11px] font-medium text-slate-600">{res.label}</div>
+                <div className="az-stats">
+                  <div className="az-stat-row">
+                    <div className="az-stat is-main">
+                      <b>{fmtNum(res.value)}</b>
+                      <span>{res.label}</span>
                     </div>
-                    <div>
-                      <div className="text-base font-semibold tabular-nums text-slate-900">{fmtMoney(c.metrics.spend)}฿</div>
-                      <div className="text-[11px] text-slate-500">จ่ายไป</div>
+                    <div className="az-stat">
+                      <b>{fmtMoney(c.metrics.spend)}฿</b>
+                      <span>จ่ายไป</span>
                     </div>
-                    <div>
-                      <div className="text-base font-semibold tabular-nums text-slate-900">{per != null ? `${fmtMoney(per)}฿` : "—"}</div>
-                      <div className="text-[11px] text-slate-500">เฉลี่ยครั้งละ</div>
+                    <div className="az-stat">
+                      <b>{per != null ? `${fmtMoney(per)}฿` : "—"}</b>
+                      <span>เฉลี่ยครั้งละ</span>
                     </div>
                   </div>
-                  <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 border-t border-slate-200 pt-2 text-[11px] text-slate-600">
-                    <span>เห็นแล้วกด <b className="text-slate-800">{fmtNum(c.metrics.ctr, 2)}%</b> <span className="text-slate-400">CTR</span></span>
-                    <span>กด <b className="text-slate-800">{fmtNum(c.metrics.clicks)}</b> ครั้ง</span>
-                    <span>จ่ายต่อการเห็นพันครั้ง <b className="text-slate-800">{fmtMoney(c.metrics.cpm)}฿</b> <span className="text-slate-400">CPM</span></span>
+                  <div className="az-substats">
+                    <span>เห็นแล้วกด <b>{fmtNum(c.metrics.ctr, 2)}%</b> <i>CTR</i></span>
+                    <span>กด <b>{fmtNum(c.metrics.clicks)}</b> ครั้ง</span>
+                    <span>จ่ายต่อการเห็นพันครั้ง <b>{fmtMoney(c.metrics.cpm)}฿</b> <i>CPM</i></span>
                     {c.metrics.reply_rate != null && (
-                      <span className={c.metrics.reply_rate < 0.4 ? "text-rose-600" : ""}>
+                      <span className={c.metrics.reply_rate < 0.4 ? "is-bad" : ""}>
                         คุยต่อจริง <b>{Math.min(100, Math.round(c.metrics.reply_rate * 100))}%</b>
                       </span>
                     )}
@@ -1727,16 +1789,16 @@ function CampaignOverviewView({ initialResult, campaignIds, range, textModel, on
                 </div>
               );
             })()}
-            {c.result_th && <div className="text-sm text-slate-700 bg-slate-50 rounded-lg px-2.5 py-1.5">{c.result_th}</div>}
-            {c.recommendation_th && <div className="text-sm text-emerald-800 bg-emerald-50 rounded-lg px-2.5 py-1.5">แนะนำ: {c.recommendation_th}</div>}
+            {c.result_th && <div className="az-ai-note">{c.result_th}</div>}
+            {c.recommendation_th && <div className="az-ai-note is-rec">แนะนำ: {c.recommendation_th}</div>}
 
             {!restricted && (c.recommended_changes || []).length > 0 && (
-              <div className="space-y-1.5 pt-1">
-                <div className="text-[11px] font-medium text-slate-400">สิ่งที่ AI แนะนำให้ปรับ (กดอนุมัติทีละรายการ)</div>
+              <div className="az-changes">
+                <div className="az-sec-label">สิ่งที่ AI แนะนำให้ปรับ (กดอนุมัติทีละรายการ)</div>
                 {c.recommended_changes.map((ch, i) => (
-                  <div key={i} className="flex items-center justify-between gap-2 bg-slate-50 rounded-lg px-2.5 py-1.5">
-                    <div className="text-xs text-slate-600 min-w-0">
-                      <span className="font-medium text-slate-800">{ch.label_th || CHANGE_LABEL[ch.action] || ch.action}</span>
+                  <div key={i} className="az-change-row">
+                    <div className="min-w-0">
+                      <b>{ch.label_th || CHANGE_LABEL[ch.action] || ch.action}</b>
                       {ch.reason_th ? ` — ${ch.reason_th}` : ""}
                     </div>
                     <ApplyChangeButton
@@ -1750,7 +1812,7 @@ function CampaignOverviewView({ initialResult, campaignIds, range, textModel, on
             )}
 
             {!restricted && (
-              <div className="flex gap-2 pt-1">
+              <div className="az-ccard-foot">
                 {c.effective_status === "ACTIVE" ? (
                   <ApplyChangeButton change={{ action: "pause", target_type: "campaign", target_id: c.campaign_id }} tone="rose" label="หยุดแคมเปญนี้" />
                 ) : (
@@ -1760,15 +1822,15 @@ function CampaignOverviewView({ initialResult, campaignIds, range, textModel, on
             )}
 
             {expandedCamps[c.campaign_id] && (
-              <div className="pt-2 mt-1 border-t border-slate-100">
-                <div className="text-[11px] font-medium text-slate-400 mb-2">ชุดโฆษณาในแคมเปญนี้ (แตะชุดเพื่อดูโฆษณา · ปุ่มแดชบอร์ดดูผลรายชิ้น)</div>
+              <div className="az-drill-wrap">
+                <div className="az-sec-label">ชุดโฆษณาในแคมเปญนี้ (แตะชุดเพื่อดูโฆษณา · ปุ่มแดชบอร์ดดูผลรายชิ้น)</div>
                 <ChildrenList parentId={c.campaign_id} level="adsets" range={range} onDash={setDashItem} />
               </div>
             )}
-          </div>
+          </article>
         ))}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -1833,14 +1895,17 @@ function AnalyzeTab({ adContent, metricsHistoryByAd, settings, onChanged, restri
   }
 
   return (
-    <div className="w-full max-w-[1600px] space-y-5">
-      <SectionTitle
-        eyebrow="INSIGHTS & ANALYSIS"
-        title="วิเคราะห์"
-        subtitle="ดูผลโฆษณาจริงจาก Meta เทียบแคมเปญ และให้ AI สรุปว่าอะไรควรหยุดหรือขยายงบ"
-      />
-      <AdKeywordCountryScanner restricted={restricted} allowedAccounts={allowedAccounts} />
+    <div className="az">
+      {/* หัวหน้าแบบเดียวกับหน้าจัดการลูกค้า — ชื่อ + คำอธิบายสั้น */}
+      <header className="cdb-head">
+        <div className="min-w-0">
+          <h2 className="cdb-title">วิเคราะห์</h2>
+          <p className="cdb-sub">ดูผลโฆษณาจริงจาก Meta เทียบแคมเปญ และให้ AI สรุปว่าอะไรควรหยุดหรือขยายงบ</p>
+        </div>
+      </header>
+      {/* งานหลักก่อน: บัญชี → แคมเปญ → ดึงรายงาน/เปรียบเทียบ → ผล · เครื่องมือตรวจประเทศเป็นการ์ดรองด้านล่าง */}
       <MetaBrowsePanel settings={settings} restricted={restricted} allowedAccounts={allowedAccounts} />
+      <AdKeywordCountryScanner restricted={restricted} allowedAccounts={allowedAccounts} />
 
       {false && !restricted && (<>   {/* ซ่อนส่วน "วิเคราะห์ผลโฆษณา" ออกจากหน้านี้ทั้งหมด */}
       <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">

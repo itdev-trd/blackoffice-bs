@@ -1,8 +1,6 @@
-"use client";
-import GenerateTab from "@/components/features/generate/GenerateTab";
-import { useDashboard } from "@/components/dashboard/DashboardContext";
+import { redirect } from "next/navigation";
 
-export default function GeneratePage() {
-  const { settings, loadAll } = useDashboard();
-  return <GenerateTab settings={settings} onGenerated={loadAll} />;
+// หน้านี้เอาออกจากเว็บแล้ว (14 ธ.ค. 69) — ลิงก์เก่า/บุ๊กมาร์กเด้งไปหน้าภาพรวม
+export default function RemovedPage() {
+  redirect("/overview");
 }

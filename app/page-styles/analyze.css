@@ -1,0 +1,349 @@
+/* ออกแบบหน้า /analyze ใหม่ (14 ธ.ค. 69) — โหลดหลัง design.css
+   ภาษาเดียวกับ /customerdb (.cdb-*) และกระดานแต้ม › วิเคราะห์ (.pa-*)
+   ลำดับงาน: บัญชี → แคมเปญ → ดึงรายงาน/เปรียบเทียบ → ผล · ตรวจประเทศเป็นการ์ดรอง */
+
+.az, .atlas-report-overlay {
+  --az-ok-bg: #E3F2E8; --az-ok-ink: #1F6B3A;
+  --az-warn: #B7791F; --az-bad: #C2362B; --az-cache: #D9A21B; --az-live: #2E8B57;
+}
+html.dark :is(.az, .atlas-report-overlay) {
+  --az-ok-bg: rgb(46 139 87 / .18); --az-ok-ink: #86D3A3;
+  --az-warn: #E3B341; --az-bad: #FF7B72; --az-cache: #E3B341; --az-live: #3FB950;
+}
+.az { display: flex; flex-direction: column; gap: 16px; min-width: 0; width: 100%; }
+.az > *, .az-flow > * { min-width: 0; max-width: 100%; }
+.az-flow { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+/* ---- การ์ด ---- */
+.az-card { padding: 14px 16px; }
+.az-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.az-card-head.az-mb0 { margin-bottom: 0; }
+.az-card-title { display: inline-flex; align-items: center; gap: 8px; font-size: 14.5px; font-weight: 700; color: var(--ink); line-height: 1.3; }
+.az-card-sub { margin-top: 2px; font-size: 12.5px; color: var(--ink-3); line-height: 1.45; }
+.az-start { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.az-start .cdb-btn { min-width: 96px; }
+.az-step {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 22px; height: 22px;
+  border-radius: 999px; background: var(--brand-soft); color: var(--brand); font-size: 12px; font-weight: 700;
+}
+.az-count {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px;
+  background: rgb(var(--n-surface2)); color: var(--ink-3); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.az-picked { font-size: 12.5px; color: var(--ink-3); }
+.az-picked b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.az-link {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 10px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 600; color: var(--ink-2); white-space: nowrap; transition: background .15s, color .15s;
+}
+.az-link:hover:not(:disabled) { background: rgb(var(--n-surface2)); color: var(--brand); }
+.az-link:disabled { opacity: .5; }
+.az-fine { font-size: 12px; color: var(--ink-3); line-height: 1.5; }
+.az-fine.is-warn, .az-fine .is-warn { color: var(--az-warn); }
+.az-fine .is-bad { color: var(--az-bad); }
+.az-account + .az-fine { margin-top: 6px; }
+.az-dim { color: var(--ink-3); }
+.az-ok { color: var(--az-live); }
+.az-warn-text { color: var(--az-warn); }
+.az-empty { padding: 20px 12px; text-align: center; font-size: 13px; color: var(--ink-3); }
+.az-sec-label { font-size: 12px; font-weight: 600; color: var(--ink-3); margin-bottom: 6px; }
+.az-btn-sm { min-height: 32px; padding: 0 12px; font-size: 12.5px; border-radius: 10px; }
+.az-btn-xs { min-height: 26px; padding: 0 8px; font-size: 11.5px; border-radius: 8px; gap: 4px; }
+.az-badge {
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px;
+  background: var(--az-ok-bg); color: var(--az-ok-ink); font-size: 11.5px; font-weight: 600; white-space: nowrap;
+}
+.az-globe { color: #257de0; }
+.az :is(input[type="checkbox"], input[type="radio"]), .atlas-report-overlay input[type="checkbox"] { accent-color: var(--brand); }
+
+/* ---- หมายเหตุแคช/ข้อมูลสด (แถบเล็กในบรรทัด) ---- */
+.az-note {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 5px 6px 5px 12px; margin-bottom: 10px;
+  border-radius: 12px; background: rgb(var(--n-surface2)); font-size: 12.5px; color: var(--ink-2); line-height: 1.45;
+}
+.az-note > .az-link { margin-left: auto; }
+.az-note.is-info { padding: 7px 12px; margin-bottom: 0; background: var(--brand-soft); }
+.az-note-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 99px; background: var(--ink-3); }
+.az-note.is-cache .az-note-dot { background: var(--az-cache); }
+.az-note.is-live .az-note-dot { background: var(--az-live); }
+
+/* ---- ขั้นที่ 1: ตัวเลือกบัญชี ---- */
+.az-account-btn {
+  width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 0 12px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--surface);
+  color: var(--ink); font-size: 14px; text-align: left; transition: border-color .15s;
+}
+.az-account-btn:hover:not(:disabled) { border-color: var(--ink-3); }
+.az-account-btn[aria-expanded="true"] { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.az-account-btn:disabled { opacity: .6; }
+.az-account-menu {
+  position: absolute; z-index: 50; left: 0; margin-top: 6px; width: min(100%, 760px);
+  max-height: min(70vh, 32rem); overflow-y: auto; overscroll-behavior: contain; padding: 6px; border-radius: 14px;
+}
+.az-account-heading { position: sticky; top: -6px; z-index: 1; padding: 8px 10px 6px; font-size: 12px; font-weight: 700; }
+.az-account-option { display: flex; width: 100%; align-items: flex-start; gap: 8px; padding: 9px 10px; border-radius: 10px; font-size: 13.5px; text-align: left; line-height: 1.4; }
+
+/* ---- ขั้นที่ 2: รายการแคมเปญ ---- */
+.az-camp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 10px; }
+.az-camp-tools .az-search { flex: 1 1 260px; min-height: 40px; }
+.az-camp-tools .cdb-chips { flex: 0 1 auto; max-width: 100%; }
+html .az-search input {
+  min-height: 0 !important; height: 38px; padding: 0 !important; border: 0 !important; background: transparent !important;
+  box-shadow: none !important; outline: 0; color: var(--ink); font-size: 14px;
+}
+.az-dot-live { background: var(--az-live); }
+.az-camp-list {
+  max-height: 420px; overflow-y: auto; overscroll-behavior: contain;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--surface);
+}
+.az-camp-all {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 9px 12px;
+  background: rgb(var(--n-surface2)); border-bottom: 1px solid var(--line);
+  font-size: 13px; font-weight: 600; color: var(--ink-2); cursor: pointer;
+}
+.az-camp-all-count { margin-left: auto; font-weight: 500; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.az-camp-row {
+  display: flex; align-items: center; gap: 10px; padding: 9px 12px; cursor: pointer;
+  border-top: 1px solid var(--line); transition: background .12s;
+}
+.az-camp-all + .az-camp-row, .az-camp-all + .az-empty + .az-camp-row { border-top: 0; }
+.az-camp-row:hover { background: rgb(var(--n-surface2) / .55); }
+.az-camp-row.is-on { background: var(--brand-soft); }
+.az-camp-row input, .az-camp-all input { flex: 0 0 auto; width: 17px; height: 17px; cursor: pointer; }
+.az-camp-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.az-camp-name { font-size: 13.5px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.az-camp-obj { font-size: 11.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.az-pill {
+  flex: 0 0 auto; display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px;
+  background: rgb(var(--n-surface2)); color: var(--ink-3); font-size: 11.5px; font-weight: 600; white-space: nowrap;
+}
+.az-camp-row.is-on .az-pill:not(.is-live) { background: var(--surface); }
+.az-pill.is-live { background: var(--az-ok-bg); color: var(--az-ok-ink); }
+
+/* ---- ขั้นที่ 3: แถบทำงาน (เกาะขอบล่างระหว่างเลื่อน) ---- */
+.az-actionbar {
+  position: sticky; bottom: 16px; z-index: 20; display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 8px 12px; padding: 10px 10px 10px 14px; border-radius: 16px;
+  border: 1px solid var(--line-strong); background: var(--surface);
+  box-shadow: 0 12px 32px -14px rgb(16 24 40 / .32), 0 2px 6px rgb(16 24 40 / .05);
+}
+.az-actionbar-info { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--ink-2); }
+.az-actionbar-info b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.az-actionbar-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.az-results-anchor { display: flex; flex-direction: column; gap: 12px; scroll-margin-top: 16px; }
+.az-results-anchor:empty { display: none; }
+
+/* ---- ขั้นที่ 4: ผลลัพธ์ (รายงานแคมเปญ / เปรียบเทียบ) ---- */
+.az-results { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.az-results-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px; }
+.az-back { min-height: 36px; padding: 0 12px; flex: 0 0 auto; }
+.az-results-title { flex: 1 1 200px; min-width: 0; }
+.az-results-title h3 { font-size: 17px; font-weight: 700; color: var(--ink); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.az-results-title p { font-size: 12.5px; color: var(--ink-3); }
+.az-results-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.az-results-actions .cdb-btn { min-height: 36px; }
+
+/* เมนูลอย (Export) */
+.az-menu {
+  position: absolute; right: 0; top: 100%; margin-top: 6px; z-index: 20; padding: 4px 0; overflow: hidden;
+  max-width: calc(100vw - 32px); border-radius: 14px; border: 1px solid var(--line); background: var(--surface);
+  color: var(--ink-2); font-size: 13px; box-shadow: 0 14px 36px -12px rgb(16 24 40 / .28), 0 2px 6px rgb(16 24 40 / .06);
+}
+.az-menu-label { display: block; font-size: 11px; font-weight: 600; color: var(--ink-3); }
+.az-menu-sep { border-top: 1px solid var(--line); }
+.az-menu > .az-menu-sep:first-child, .az-menu .az-menu-sep.px-3 { border-top: 0; border-bottom: 1px solid var(--line); }
+.az-menu-item { width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; text-align: left; font-size: 13px; color: var(--ink-2); }
+.az-menu-item:hover:not(:disabled) { background: rgb(var(--n-surface2)); color: var(--ink); }
+.az-menu-item:disabled { opacity: .4; }
+.az-menu-opt {
+  min-height: 30px; padding: 3px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface);
+  font-size: 12px; font-weight: 600; line-height: 1.25; color: var(--ink-2);
+}
+.az-menu-opt:hover:not(:disabled) { background: rgb(var(--n-surface2)); }
+.az-menu-opt.is-on { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); }
+.az-menu-opt.is-primary { border-color: var(--brand); background: var(--brand); color: #fff; }
+.az-menu-opt:disabled { opacity: .4; }
+html .az-menu .az-menu-date {
+  display: block; width: 100%; min-height: 34px; margin-top: 2px; padding: 0 6px; border-radius: 8px;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font-size: 12px;
+}
+.az-menu-hint { font-size: 11.5px; color: var(--ink-3); }
+.az-menu-hint.is-bad { color: var(--az-bad); }
+.az-menu-hint.is-warn { color: var(--az-warn); }
+.az-menu-hint.is-ok { color: var(--az-live); }
+.az-menu-check { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+.az-menu-check:hover { background: rgb(var(--n-surface2)); }
+
+/* การ์ดแคมเปญในรายงาน */
+.az-ccards { display: flex; flex-direction: column; gap: 10px; }
+.az-ccard { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.az-ccard-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.az-ccard-title { display: flex; align-items: flex-start; gap: 8px; min-width: 0; text-align: left; }
+.az-ccard-name { display: block; font-size: 15px; font-weight: 700; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.az-ccard-title:hover .az-ccard-name { text-decoration: underline; }
+.az-ccard-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 4px; font-size: 12px; color: var(--ink-3); }
+.az-ccard-foot { display: flex; flex-wrap: wrap; gap: 8px; }
+.az-stats { padding: 12px 14px; border-radius: 14px; background: rgb(var(--n-surface2)); }
+.az-stat-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.az-stat { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.az-stat b { font-size: 17px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; line-height: 1.2; overflow-wrap: anywhere; }
+.az-stat.is-main b { font-size: 22px; }
+.az-stat span { font-size: 12px; color: var(--ink-3); }
+.az-stat.is-main span { color: var(--ink-2); font-weight: 600; }
+.az-substats { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-2); }
+.az-substats b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.az-substats i { font-style: normal; font-size: 10.5px; color: var(--ink-3); }
+.az-substats .is-bad, .az-substats .is-bad b { color: var(--az-bad); }
+.az-stats .az-substats { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.az-ai-stack { display: flex; flex-direction: column; gap: 6px; }
+.az-ai-text { font-size: 14px; color: var(--ink-2); line-height: 1.6; }
+.az-ai-note { padding: 8px 12px; border-radius: 12px; background: rgb(var(--n-surface2)); font-size: 13.5px; color: var(--ink-2); line-height: 1.55; }
+.az-ai-note.is-rec { background: var(--az-ok-bg); color: var(--az-ok-ink); }
+.az-changes { display: flex; flex-direction: column; gap: 6px; }
+.az-changes .az-sec-label { margin-bottom: 0; }
+.az-change-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px;
+  border-radius: 12px; background: rgb(var(--n-surface2)); font-size: 12.5px; color: var(--ink-2);
+}
+.az-change-row b { color: var(--ink); font-weight: 600; }
+
+/* drill-down ชุดโฆษณา → โฆษณา */
+.az-drill-wrap { padding-top: 12px; border-top: 1px solid var(--line); }
+.az-drill-list { display: flex; flex-direction: column; gap: 8px; }
+.az-drill { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); min-width: 0; }
+.az-drill.is-adset { background: rgb(var(--n-surface2) / .55); }
+.az-drill-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.az-drill-toggle { flex: 0 0 auto; margin-top: 1px; color: var(--ink-3); }
+.az-drill-toggle:hover { color: var(--ink); }
+.az-drill-name { font-size: 13.5px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.az-drill-sub { font-size: 11.5px; color: var(--ink-3); }
+.az-drill-children { margin-top: 2px; padding-left: 12px; border-left: 2px solid var(--brand-soft); }
+
+/* ตาราง (เปรียบเทียบ/ก่อน-หลังแก้/ผลตรวจประเทศ) — เลื่อนแนวนอนในการ์ดเท่านั้น */
+.az-table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.az-table-card { padding: 4px 0; overflow: hidden; }
+.az-table-box { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.az-compare th, .az-compare td { white-space: nowrap; }
+.az-compare th:first-child, .az-compare td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); padding-left: 16px; }
+.az-compare th:last-child, .az-compare td:last-child { padding-right: 16px; }
+.az-compare tbody tr:hover td:first-child { background: rgb(var(--n-surface2)); }
+.az-compare th.num { min-width: 130px; }
+.az-compare-head { display: inline-block; max-width: 200px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; color: var(--ink); }
+.az-compare td.is-best { background: var(--az-ok-bg); color: var(--az-ok-ink); font-weight: 700; }
+.az-compare tbody tr:hover td.is-best { background: var(--az-ok-bg); }
+
+/* ---- ตรวจประเทศโฆษณาตามคีย์เวิร์ด ---- */
+.az-scan-form {
+  display: grid; grid-template-columns: minmax(220px, .8fr) minmax(0, 1.5fr) auto; align-items: end; gap: 10px;
+  padding: 12px; border-radius: 14px; background: rgb(var(--n-surface2));
+}
+.az-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12.5px; font-weight: 600; color: var(--ink-3); }
+.az-field .az-dim { font-weight: 400; }
+.az-field .cdb-select { width: 100%; }
+html .az-scan-form .cdb-select { background: var(--surface); }
+html .az-textarea {
+  width: 100%; min-height: 40px; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line-strong);
+  background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 400; line-height: 1.4; resize: vertical;
+}
+.az-scan-go { min-height: 40px; }
+.az-scan-result { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.az-scan-form + .cdb-alert { margin-top: 10px; }
+.az-country-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.az-country { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); min-width: 0; }
+.az-country-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.az-country-name { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.az-country-n { font-size: 12px; font-weight: 700; color: var(--brand); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.az-country-empty { grid-column: 1 / -1; font-size: 13px; color: var(--ink-3); }
+.az-scan-table { min-width: 720px; }
+.az-scan-table th:first-child, .az-scan-table td:first-child { padding-left: 14px; }
+.az-country-chip { display: inline-flex; margin: 0 4px 4px 0; padding: 2px 8px; border-radius: 999px; background: var(--brand-soft); color: var(--brand); font-size: 12px; white-space: nowrap; }
+
+/* ---- ตัวเลือกช่วงเวลา ---- */
+.az-range { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.az-range-icon { color: var(--ink-3); flex: 0 0 auto; }
+html .az-range .cdb-select { min-height: 36px; font-size: 13px; padding: 0 10px; border-radius: 12px; }
+.az-range-dates { display: flex; align-items: center; gap: 6px; }
+
+/* ---- แดชบอร์ดรายชิ้น (แผ่นเต็มจอ) ---- */
+.az-dash-note { max-width: 1500px; margin: 0 auto; padding: 12px 34px 0; }
+.az-dash-note .az-note { margin-bottom: 0; }
+.az-dcard { padding: 14px 16px; min-width: 0; }
+.az-gauge { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px; }
+.az-svg-ink { color: var(--ink); }
+.az-budget-input { padding: 12px; border-radius: 12px; border: 1px solid var(--line); min-width: 0; }
+.az-toggles { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.az-toggle {
+  display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 999px;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2); font-size: 12px; font-weight: 600;
+}
+.az-toggle:hover { background: rgb(var(--n-surface2)); }
+.az-toggle.is-on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.az-bd-head { margin-bottom: 0; }
+.az-cfg-block { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); min-width: 0; }
+.az-cfg-block.is-adset { background: rgb(var(--n-surface2) / .55); }
+.az-cfg-title { font-size: 12.5px; font-weight: 700; color: var(--ink); margin-bottom: 4px; }
+.az-cfg-media { width: 192px; max-width: 100%; flex: 0 0 auto; border-radius: 8px; border: 1px solid var(--line); }
+.az-log-row { display: flex; gap: 8px; font-size: 12.5px; color: var(--ink-2); }
+.az-log-date { flex: 0 0 auto; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.az-list { border: 1px solid var(--line); border-radius: 12px; }
+.az-list-row { padding: 8px 12px; font-size: 12.5px; color: var(--ink-2); }
+.az-list-row + .az-list-row { border-top: 1px solid var(--line); }
+/* แถบเครื่องมือของแผ่นแดชบอร์ด — studio.css ตั้งมุม 6px ไว้ ให้กลับมาเป็นปุ่มแคปซูลแบบเดียวกับทั้งแอป */
+html .atlas-report-actions .cdb-btn { min-height: 36px; border-radius: 12px; }
+html .atlas-report-actions .az-range .cdb-select { min-height: 36px; border-radius: 12px; }
+
+/* ---- มือถือ/แท็บเล็ต ---- */
+@media (max-width: 1023px) {
+  .az { gap: 14px; }
+  .az-card, .az-dcard { padding: 14px; }
+  .az-start .cdb-btn { flex: 1 1 100%; }
+  .az-camp-list { max-height: 55vh; }
+  .az-camp-row { padding: 11px 12px; }
+  .az-camp-tools .az-search { flex-basis: 100%; }
+  .az-actionbar { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); padding: 10px; }
+  .az-actionbar-btns { width: 100%; }
+  .az-actionbar-btns > .cdb-btn { flex: 1 1 auto; }
+  .az-results-actions { width: 100%; position: relative; }
+  .az-results-actions > .cdb-btn { flex: 1 1 auto; }
+  .az-results-actions > .relative { position: static; flex: 1 1 auto; }
+  .az-results-actions > .relative > .cdb-btn { width: 100%; }
+  .az-results-actions .az-menu, .atlas-report-actions .az-menu { left: 0; right: auto; }
+  .atlas-report-actions { position: relative; }
+  .atlas-report-actions > .relative { position: static; }
+  .az-stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .az-stat.is-main { grid-column: 1 / -1; }
+  .az-change-row { flex-wrap: wrap; }
+  .az-scan-form { grid-template-columns: minmax(0, 1fr); }
+  .az-scan-go { width: 100%; }
+  .az-dash-note { padding: 12px 16px 0; }
+  .az-range { flex: 1 1 100%; }
+  .az-range > .cdb-select { flex: 1 1 auto; }
+  .az-range-dates { flex: 1 1 100%; }
+  .az-range-dates > input { flex: 1 1 0; min-width: 0; }
+}
+
+/* ปุ่มอนุมัติ/หยุด/เปิดแคมเปญ (แตะบัญชีจริง) — ทึบสีตามความหนักของการกระทำ */
+.az-apply { color: #fff; border-color: transparent; }
+.az-apply.is-slate { background: var(--brand); }
+.az-apply.is-rose { background: #C2362B; }
+.az-apply.is-emerald { background: #2F6B47; }
+.az-apply.is-blue { background: #257de0; }
+.az-apply:hover:not(:disabled) { color: #fff; filter: brightness(1.08); }
+.az-apply.is-slate:hover:not(:disabled) { background: var(--brand); }
+.az-apply.is-rose:hover:not(:disabled) { background: #C2362B; }
+.az-apply.is-emerald:hover:not(:disabled) { background: #2F6B47; }
+.az-apply.is-blue:hover:not(:disabled) { background: #257de0; }
+.az-fine.az-err { color: var(--az-bad); }
+
+/* หมายเหตุแคช: จุดสีอยู่หน้าข้อความเสมอ ปุ่มรีเฟรชตกบรรทัดได้ */
+.az-note > span:not(.az-note-dot) { flex: 1 1 200px; min-width: 0; }
+.az-note > .az-note-dot { align-self: flex-start; margin-top: 6px; }
+@media (max-width: 1023px) {
+  /* แถบทำงานบนมือถือ: เหลือแต่ปุ่ม (จำนวนที่เลือกอยู่ในปุ่มดึงรายงานแล้ว) ไม่บังรายการ */
+  .az-actionbar { padding: 8px; gap: 6px; }
+  .az-actionbar-info { display: none; }
+  .az-actionbar-btns { gap: 6px; }
+  .az-actionbar-btns > .cdb-btn { min-height: 42px; padding: 0 10px; font-size: 13px; }
+  .az-actionbar-btns > .cdb-btn:not(.is-primary) > svg { display: none; }
+}
+@media (min-width: 1024px) { .az-results-anchor { scroll-margin-top: 140px; } }

@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BarChart3, CheckCircle2, Inbox, PauseCircle, Sparkles, Tv, TrendingUp, Wand2 } from "lucide-react";
-import { Badge, Button, Card, EmptyState, SectionTitle, StatCard } from "@/components/ui";
+import { BarChart3, CheckCircle2, Inbox, PauseCircle, Tv, TrendingUp } from "lucide-react";
+import { Badge, Card, EmptyState, SectionTitle, StatCard } from "@/components/ui";
 import { supabase } from "@/lib/supabase/client";
 
 // ---- ตัวเลขจริงจากงานที่ใช้อยู่ทุกวัน ----
@@ -165,12 +165,7 @@ function RunningAdsToday({ onNavigate }) {
 }
 
 // เรียงเป็น ตัวเลขสรุป → เงินไปลงที่แอดตัวไหน → คิวงานที่ต้องมีคนกด
-export default function OverviewTab({ adContent = [], adCopies = [], adImages = [], metricsToday = [], onNavigate }) {
-  // รออนุมัติ นับจากแหล่งเดียวกับหน้า "รออนุมัติ" (copies + images ที่ยัง pending)
-  // ไม่ใช่แถวเก่าค้างใน ad_content
-  const pending =
-    adCopies.filter((c) => c.status === "pending_approval").length +
-    adImages.filter((im) => im.status === "pending_approval").length;
+export default function OverviewTab({ adContent = [], metricsToday = [], onNavigate }) {
   const active = adContent.filter((a) => a.status === "active").length;
   const pausedAuto = adContent.filter((a) => a.status === "paused_auto").length;
   const scaleSuggested = adContent.filter((a) => a.scale_suggested).length;
@@ -185,10 +180,6 @@ export default function OverviewTab({ adContent = [], adCopies = [], adImages = 
     {
       key: "scale", count: scaleSuggested, tone: "blue", label: "รออนุมัติเพิ่มงบ",
       hint: "แอดที่ผลดีพอจะขยายงบได้", go: () => onNavigate?.("campaigns", "scale"),
-    },
-    {
-      key: "review", count: pending, tone: "gold", label: "คอนเทนต์รออนุมัติ",
-      hint: "ข้อความและรูปที่ยังไม่ได้ตรวจ", go: () => onNavigate?.("review"),
     },
   ].filter((item) => item.count > 0);
 
@@ -211,9 +202,6 @@ export default function OverviewTab({ adContent = [], adCopies = [], adImages = 
           <h1>ภาพรวมการทำงาน</h1>
           <p>สถานะลูกค้า โฆษณา และงานที่ต้องตัดสินใจในหนึ่งมุมมอง</p>
         </div>
-        <Button variant="primary" icon={Sparkles} onClick={() => onNavigate?.("generate")}>
-          สร้างคอนเทนต์
-        </Button>
       </header>
 
       <section aria-label="ลูกค้าและการติดตาม" className="nova-dashboard-zone nova-customer-zone">
@@ -253,11 +241,11 @@ export default function OverviewTab({ adContent = [], adCopies = [], adImages = 
           onClick={() => onNavigate?.("campaigns", "active")}
         />
         <StatCard
-          icon={Wand2}
-          label="รออนุมัติ"
-          value={pending}
-          tone="gold"
-          onClick={() => onNavigate?.("review")}
+          icon={PauseCircle}
+          label="หยุดอัตโนมัติ รอตรวจ"
+          value={pausedAuto}
+          tone={pausedAuto > 0 ? "red" : "gold"}
+          onClick={() => onNavigate?.("campaigns", "paused_auto")}
         />
         <StatCard
           icon={TrendingUp}
@@ -294,7 +282,7 @@ export default function OverviewTab({ adContent = [], adCopies = [], adImages = 
             <EmptyState
               icon={CheckCircle2}
               title="เคลียร์หมดแล้ว"
-              hint="ไม่มีคอนเทนต์รออนุมัติ ไม่มีแอดที่ระบบหยุดไว้ และไม่มีคำขอเพิ่มงบค้าง"
+              hint="ไม่มีแอดที่ระบบหยุดไว้ และไม่มีคำขอเพิ่มงบค้าง"
             />
           ) : (
             <ul className="divide-y divide-slate-100">

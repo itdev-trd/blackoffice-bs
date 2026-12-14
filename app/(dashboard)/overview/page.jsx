@@ -8,7 +8,7 @@ import { useIsMobile } from "@/lib/hooks/useIsMobile";
 export default function OverviewPage() {
   const router = useRouter();
   const isMobile = useIsMobile();
-  const { adContent, adCopies, adImages, metricsToday, setCampaignFilter, perm } = useDashboard();
+  const { adContent, metricsToday, setCampaignFilter, perm } = useDashboard();
   // มือถือ = หน้า "วันนี้" อย่างเดียว · จอคอม = "วันนี้" แบบกริดด้านบน แล้วต่อด้วยภาพรวมเดิม
   // ยังไม่รู้ขนาดจอ (ก่อน mount) ไม่วาดอะไร กันโหลดข้อมูลของทั้งสองแบบพร้อมกัน
   if (isMobile === null) return null;
@@ -18,8 +18,6 @@ export default function OverviewPage() {
     <TodayMobile perm={perm} />
     <OverviewTab
       adContent={adContent}
-      adCopies={adCopies}
-      adImages={adImages}
       metricsToday={metricsToday}
       onNavigate={(targetTab, filter) => {
         if (filter) setCampaignFilter(filter);

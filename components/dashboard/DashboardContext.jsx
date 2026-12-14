@@ -4,8 +4,6 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
-  Sparkles,
-  CheckCircle2,
   TrendingUp,
   BarChart3,
   Inbox,
@@ -16,7 +14,6 @@ import {
   Trophy,
   Tv,
   Settings as SettingsIcon,
-  LibraryBig,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { lsSet } from "@/lib/utils/storage";
@@ -27,11 +24,10 @@ import { ROLE_LIMITED, isKnownRole, roleSettings, roleTabs } from "@/lib/constan
 // เปลี่ยนแค่ path (URL) เป็น kebab-case ให้เข้ากับ Next.js route ได้ ผ่าน ROUTE_PATH ด้านล่าง
 export const TABS = [
   { key: "overview", label: "ภาพรวม", icon: LayoutDashboard },
-  { key: "generate", label: "สร้างคอนเทนต์", icon: Sparkles },
-  { key: "review", label: "รออนุมัติ", icon: CheckCircle2 },
+  // สร้างคอนเทนต์ / รออนุมัติ / คลังโฆษณาคู่แข่ง — เอาออกจากเว็บแล้ว (14 ธ.ค. 69 Danai สั่ง)
+  //   เส้นทาง /generate /review /ad-library เด้งไป /overview · โค้ดหน้าเก็บไว้ใน components/features (settings ยังใช้ normalizeBrandConfig)
   { key: "campaigns", label: "แคมเปญ", icon: TrendingUp },
   { key: "analyze", label: "วิเคราะห์", icon: BarChart3 },
-  { key: "ad_library", label: "คลังโฆษณาคู่แข่ง", icon: LibraryBig },
   { key: "inbox", label: "ตอบแชท", icon: Inbox },
   // ซ่อนเมนู "ฟีด (คอมเมนต์)" ไว้ก่อนชั่วคราว — ยังติดปัญหาส่งไม่ได้หลังเกิน 24 ชม.
   // (คีย์สิทธิ์ "feed" ยังต้องคงไว้ใน lib/constants/roles.js/edge functions เหมือน tv_members
@@ -175,7 +171,6 @@ export function DashboardProvider({ children }) {
   const visibleTabs = (!perm ? [] : roleTabKeys === null ? TABS : TABS.filter((t) =>
       roleTabKeys.includes(t.key)
       // สองเมนูนี้เป็นหน้าลูกของเมนูอื่น ใครได้เมนูแม่ก็ควรเห็นด้วย ไม่ต้องมอบซ้ำ
-      || (t.key === "ad_library" && roleTabKeys.includes("analyze"))
       || (t.key === "customer_list" && roleTabKeys.includes("customerdb"))
       || (t.key === "leaderboard" && leaderboardVisible && restricted)))
     .filter((t) => t.key !== "office" || officeVisible)
@@ -225,9 +220,10 @@ export function DashboardProvider({ children }) {
   const loadAll = useCallback(async () => {
     // หน้าแชท/ฐานข้อมูล/กระดานแต้มมีตัวโหลดของตัวเอง ไม่ควรรอข้อมูลโฆษณาทั้งระบบ
     const needsAds = ["overview", "campaigns", "analyze"].includes(tab);
-    const needsCopies = ["overview", "review"].includes(tab);
-    const needsImages = ["overview", "review"].includes(tab);
-    const needsSettings = ["generate", "review", "analyze", "settings"].includes(tab);
+    // คอนเทนต์รออนุมัติ (ad_copies/ad_images) ไม่มีหน้าไหนใช้แล้ว — ไม่ต้องดึง
+    const needsCopies = false;
+    const needsImages = false;
+    const needsSettings = ["analyze", "settings"].includes(tab);
     const needsTodayMetrics = ["overview", "campaigns"].includes(tab);
     const needsHistory = tab === "analyze";
     if (!needsAds && !needsCopies && !needsImages && !needsSettings && !needsTodayMetrics && !needsHistory) {
@@ -278,7 +274,7 @@ export function DashboardProvider({ children }) {
     // เดิมรอ perm ทำให้เป็น network เรียงกัน 3 ชั้น (session → สิทธิ์ → ข้อมูล) ก่อนวาดหน้า
     if (perm?.role === "denied") return;
     loadAll();
-    if (!["overview", "review", "campaigns", "analyze"].includes(tab)) return;
+    if (!["overview", "campaigns", "analyze"].includes(tab)) return;
     // realtime: รีเฟรชอัตโนมัติเมื่อมีการเปลี่ยนแปลงในตาราง ad_content/ad_copies/ad_images
     const channel = supabase
       .channel("ad_data_changes")

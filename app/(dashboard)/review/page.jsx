@@ -1,16 +1,6 @@
-"use client";
-import ReviewTab from "@/components/features/review/ReviewTab";
-import { normalizeBrandConfig } from "@/components/features/generate/GenerateTab";
-import { useDashboard } from "@/components/dashboard/DashboardContext";
+import { redirect } from "next/navigation";
 
-export default function ReviewPage() {
-  const { adCopies, adImages, settings, loadAll } = useDashboard();
-  return (
-    <ReviewTab
-      adCopies={adCopies}
-      adImages={adImages}
-      brandConfig={normalizeBrandConfig(settings.brand_assets)}
-      onChanged={loadAll}
-    />
-  );
+// หน้านี้เอาออกจากเว็บแล้ว (14 ธ.ค. 69) — ลิงก์เก่า/บุ๊กมาร์กเด้งไปหน้าภาพรวม
+export default function RemovedPage() {
+  redirect("/overview");
 }

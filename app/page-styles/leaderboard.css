@@ -1,0 +1,225 @@
+/* ออกแบบหน้า /leaderboard ใหม่ (14 ธ.ค. 69) — โหลดหลัง design.css
+   ภาษาเดียวกับ /customerdb (.cdb-*) และแท็บวิเคราะห์ (.pa-*) · ใช้ token กลางทั้งหมด → ธีมมืดเปลี่ยนตาม
+   ทอง/เงิน/ทองแดง = สีอันดับ (สื่อความหมาย ไม่ใช่สีตกแต่ง) · ในเวลา = ฟ้า / นอกเวลา = ส้ม ตรงกับกราฟวิเคราะห์ */
+
+.lb {
+  --lb-gold: #B98500; --lb-gold-soft: rgb(217 162 27 / .14);
+  --lb-silver: #64748B; --lb-silver-soft: rgb(100 116 139 / .13);
+  --lb-bronze: #A96022; --lb-bronze-soft: rgb(169 96 34 / .13);
+  --lb-office: #257de0; --lb-off: #f47230;
+  width: 100%; max-width: 1400px; margin: 0 auto;
+  display: flex; flex-direction: column; gap: 14px; min-width: 0; color: var(--ink);
+}
+html.dark .lb {
+  --lb-gold: #E3B341; --lb-gold-soft: rgb(227 179 65 / .14);
+  --lb-silver: #A9B6C8; --lb-silver-soft: rgb(169 182 200 / .12);
+  --lb-bronze: #D9925A; --lb-bronze-soft: rgb(217 146 90 / .14);
+  --lb-office: #338ced; --lb-off: #e76624;
+}
+.lb > * { min-width: 0; max-width: 100%; }
+
+/* ---------- หัวหน้า ---------- */
+.lb-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.lb-title { font-size: 22px; font-weight: 700; color: var(--ink); letter-spacing: -.01em; line-height: 1.2; }
+.lb-sub { margin-top: 3px; font-size: 13px; color: var(--ink-3); max-width: 560px; }
+.lb-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lb-stat {
+  display: flex; flex-direction: column; justify-content: center; min-height: 38px; padding: 4px 14px;
+  border-radius: 12px; border: 1px solid var(--line); background: var(--surface); line-height: 1.15;
+}
+.lb-stat-label { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); white-space: nowrap; }
+.lb-stat-lock { display: inline-flex; align-items: center; gap: 3px; color: var(--ink-2); }
+.lb-stat > b {
+  font-size: 19px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+  display: inline-block; transform-origin: left center; transition: transform .35s cubic-bezier(.2,.8,.2,1), color .35s;
+}
+.lb-stat > b.is-empty { color: var(--ink-3); font-weight: 600; }
+.lb-stat.is-flash > b { transform: scale(1.06); color: var(--brand); }
+.lb-select {
+  min-height: 40px; padding: 0 34px 0 12px; border-radius: 12px; border: 1px solid var(--line-strong);
+  background-color: var(--surface); color: var(--ink); font-size: 14px; min-width: 0; cursor: pointer;
+}
+/* ช่องเลือกทั้งแอปถูกบังคับพื้นเทา/ไม่มีขอบ — ให้ตรงกับปุ่มข้าง ๆ */
+html .nova-main .lb select.lb-select {
+  border-radius: 12px !important; border-color: var(--line-strong) !important; background-color: var(--surface) !important;
+}
+html .nova-main .lb select.lb-select:focus { border-color: var(--brand) !important; }
+.lb-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 14px;
+  border-radius: 12px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2);
+  font-size: 13.5px; font-weight: 600; white-space: nowrap; transition: background .15s, border-color .15s, color .15s;
+}
+.lb-btn:hover:not(:disabled) { color: var(--ink); background: rgb(var(--n-surface2)); }
+.lb-btn:disabled { opacity: .55; }
+
+/* ---------- แท็บ (ds-tabs) — แถวเดียว เลื่อนแนวนอน ---------- */
+.lb-tabs { display: flex; min-width: 0; }
+html .nova-main .lb-tabs .ds-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
+html .nova-main .lb-tabs .ds-tabs::-webkit-scrollbar { display: none; }
+html .nova-main .lb-tabs .ds-tab { white-space: nowrap; gap: 6px; display: inline-flex; align-items: center; }
+
+.lb-seal { padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
+.lb-alert { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 12px; font-size: 13px; }
+.lb-alert.is-error { background: #FBE7E4; color: #9A2A1F; }
+.lb-alert.is-ok { background: #E3F2E8; color: #1F6B3A; }
+html.dark .lb-alert.is-error { background: rgb(244 63 94 / .14); color: #FCA5A5; }
+html.dark .lb-alert.is-ok { background: rgb(52 168 83 / .16); color: #9BE0B0; }
+
+/* ---------- 3 อันดับแรก ---------- */
+.lb-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.lb-top-card {
+  position: relative; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; min-width: 0;
+  border-radius: 16px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; text-align: left;
+  transition: border-color .15s, background .15s, transform .15s;
+}
+.lb-top-card::before { content: ""; position: absolute; left: 16px; right: 16px; top: -1px; height: 3px; border-radius: 0 0 3px 3px; background: var(--lb-medal); }
+.lb-top-card:hover { border-color: var(--line-strong); background: rgb(var(--n-surface2) / .45); }
+.lb-top-card:active { transform: scale(.99); }
+.lb-top-card:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.lb-top-card.is-r1 { --lb-medal: var(--lb-gold); --lb-medal-soft: var(--lb-gold-soft); }
+.lb-top-card.is-r2 { --lb-medal: var(--lb-silver); --lb-medal-soft: var(--lb-silver-soft); }
+.lb-top-card.is-r3 { --lb-medal: var(--lb-bronze); --lb-medal-soft: var(--lb-bronze-soft); }
+.lb-top-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.lb-medal {
+  flex: 0 0 auto; width: 26px; height: 26px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 800; color: var(--lb-medal); background: var(--lb-medal-soft); border: 1.5px solid var(--lb-medal);
+  font-variant-numeric: tabular-nums;
+}
+.lb-avatar {
+  flex: 0 0 auto; width: 38px; height: 38px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 700; color: var(--ink-2); background: rgb(var(--n-surface2)); border: 1px solid var(--line);
+}
+.lb-avatar.is-sm { width: 32px; height: 32px; font-size: 12px; }
+.lb-top-who { display: flex; flex-direction: column; min-width: 0; }
+.lb-top-name { font-size: 15px; font-weight: 700; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-top-count { font-size: 12px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-top-pts { display: flex; align-items: baseline; gap: 6px; }
+.lb-top-pts > b { font-size: 28px; font-weight: 700; line-height: 1.05; letter-spacing: -.01em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.lb-top-card.is-r1 .lb-top-pts > b { color: var(--lb-gold); }
+.lb-top-pts > span { font-size: 12.5px; color: var(--ink-3); font-weight: 600; }
+.lb-top-kinds { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--ink-3); }
+.lb-top-kinds > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.lb-top-kinds b { color: var(--ink-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.lb-top-more { position: absolute; top: 14px; right: 12px; display: inline-flex; align-items: center; gap: 1px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); opacity: 0; transition: opacity .15s; }
+.lb-top-card:hover .lb-top-more, .lb-top-card:focus-visible .lb-top-more { opacity: 1; }
+.lb-top-card:hover .lb-top-who, .lb-top-card:focus-visible .lb-top-who { padding-right: 72px; }
+.lb-dot { display: inline-block; width: 8px; height: 8px; border-radius: 3px; flex: 0 0 auto; background: var(--ink-3); }
+.lb-dot.is-off { background: var(--lb-off); }
+.lb-dot.is-office { background: var(--lb-office); }
+.lb-dot.is-tv { background: var(--ok); }
+.lb-dot.is-adj { background: var(--lb-gold); }
+
+/* ---------- การ์ด / ตารางทุกคน ---------- */
+.lb-card { border-radius: 16px; border: 1px solid var(--line); background: var(--surface); padding: 14px 16px; min-width: 0; }
+.lb-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; flex-wrap: wrap; }
+.lb-card-head h4 { display: inline-flex; align-items: center; gap: 6px; font-size: 14.5px; font-weight: 700; color: var(--ink); }
+.lb-card-head h4 svg { color: var(--ink-3); }
+.lb-hint { font-size: 12px; color: var(--ink-3); }
+
+.lb-table-wrap { overflow-x: auto; margin: 0 -6px; }
+.lb-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+/* ธีมมืดทั้งแอปทาพื้น thead/table เป็นสีพื้นหลังหน้า — ในการ์ดนี้ให้โปร่งเท่าการ์ด */
+html .lb .lb-table, html .lb .lb-table thead, html .lb .lb-table th { background: transparent !important; }
+.lb-table th { text-align: left; font-size: 12px; font-weight: 600; color: var(--ink-3); padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.lb-table td { padding: 9px 10px; border-bottom: 1px solid var(--line); color: var(--ink-2); vertical-align: middle; }
+.lb-table tbody tr:last-child td { border-bottom: 0; }
+.lb-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lb-table .lb-col-rank { width: 44px; }
+.lb-table .lb-col-total { width: 130px; }
+.lb-tr { cursor: pointer; }
+.lb-tr:hover td { background: rgb(var(--n-surface2) / .55); }
+.lb-tr:hover .lb-person-name { color: var(--brand); }
+.lb-tr:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.lb-rank {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0 4px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 700; color: var(--ink-3); font-variant-numeric: tabular-nums;
+}
+.lb-rank.is-r1 { color: var(--lb-gold); background: var(--lb-gold-soft); }
+.lb-rank.is-r2 { color: var(--lb-silver); background: var(--lb-silver-soft); }
+.lb-rank.is-r3 { color: var(--lb-bronze); background: var(--lb-bronze-soft); }
+.lb-person { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.lb-person-name { display: block; font-size: 14px; font-weight: 700; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color .15s; }
+.lb-person-sub { display: block; font-size: 11.5px; color: var(--ink-3); }
+.lb-num { color: var(--ink); font-weight: 500; }
+.lb-num.is-zero { color: var(--ink-3); font-weight: 400; }
+.lb-num.is-off { color: var(--lb-off); }
+.lb-num.is-tv { color: var(--ok); }
+.lb-num.is-adj { color: var(--lb-gold); }
+.lb-num.is-neg { color: var(--bad); }
+.lb-total-pts { font-size: 16px; font-weight: 700; color: var(--ink); }
+.lb-share { display: block; height: 3px; margin-top: 4px; margin-left: auto; width: 80px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.lb-share > span { display: block; height: 100%; border-radius: 99px; background: var(--brand); }
+
+/* มือถือ: รายการการ์ด (ซ่อนบนจอคอม) */
+.lb-list { display: none; list-style: none; margin: 0; padding: 0; }
+.lb-list > li + li { border-top: 1px solid var(--line); }
+.lb-item { width: 100%; display: flex; align-items: center; gap: 10px; padding: 11px 2px; text-align: left; }
+.lb-item:active { background: rgb(var(--n-surface2)); }
+.lb-item-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lb-item-kinds { font-size: 12px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-item-pts { flex: 0 0 auto; font-size: 17px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.lb-item-chev { flex: 0 0 auto; color: var(--ink-3); }
+
+.lb-empty {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 48px 20px; text-align: center;
+  border-radius: 16px; border: 1px dashed var(--line-strong); background: var(--surface); color: var(--ink-3); font-size: 13px;
+}
+.lb-empty > b { font-size: 15px; color: var(--ink-2); }
+.lb-loading { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 40px; color: var(--ink-3); font-size: 13px; }
+.lb-foot { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0 8px; font-size: 12px; color: var(--ink-3); line-height: 1.6; }
+.lb-foot > span { color: var(--lb-gold); }
+
+/* ---------- แผงของแท็บอื่น (คำร้อง/เกณฑ์/ปฏิทิน/owner) — การ์ดภาษาเดียวกัน ---------- */
+.lb-panel { min-width: 0; }
+html .nova-main .lb :is(.ds-card) { border-radius: 16px; border: 1px solid var(--line); background: var(--surface); box-shadow: none; }
+.lb-soft { background: rgb(var(--n-surface2)); border-radius: 12px; }
+.lb-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lb-bar > .lb-bar-meta { font-size: 12.5px; color: var(--ink-3); }
+.lb-bar > .lb-bar-end { margin-left: auto; }
+.lb-sec-title { display: flex; align-items: center; gap: 6px; font-size: 14.5px; font-weight: 700; color: var(--ink); }
+.lb-sec-title svg { color: var(--ink-3); }
+.lb-sec-hint { font-size: 12px; color: var(--ink-3); }
+
+/* คำร้อง */
+.lb-dispute { padding: 14px 16px; font-size: 13px; color: var(--ink-2); display: flex; flex-direction: column; gap: 6px; }
+.lb-dispute-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.lb-dispute-head > b { color: var(--ink); }
+.lb-dispute-meta { font-size: 12px; color: var(--ink-3); }
+.lb-dispute-reason { white-space: pre-wrap; color: var(--ink); }
+.lb-dispute-res { padding: 10px 12px; font-size: 12.5px; }
+.lb-dispute-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ปฏิทินวันหยุด */
+.lb-cal-list > button { border-top: 1px solid var(--line); }
+.lb-cal-list > button:first-of-type { border-top: 0; }
+.lb-cal-day { overflow: hidden; }
+.lb-cal-day > span { max-width: 100%; overflow-wrap: anywhere; }
+html .nova-main .lb .lb-cal-day:not(:disabled):hover { border-color: var(--line-strong) !important; }
+
+/* ---------- มือถือ ---------- */
+@media (max-width: 1023px) {
+  .lb { gap: 12px; }
+  .lb-head { align-items: stretch; flex-direction: column; gap: 10px; }
+  .lb-title { font-size: 20px; }
+  .lb-actions { width: 100%; flex-wrap: nowrap; }
+  .lb-stat { flex: 0 1 auto; min-width: 0; }
+  .lb-select { flex: 1 1 auto; min-width: 0; }
+  .lb-btn > span { display: none; }
+  .lb-btn { width: 40px; padding: 0; flex: 0 0 auto; }
+  /* บอกใบ้ว่าแท็บเลื่อนต่อได้ — ขอบขวาจางลง */
+  html .nova-main .lb-tabs .ds-tabs { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); padding-right: 24px; }
+
+  .lb-top { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .lb-top-card { padding: 12px; gap: 8px; }
+  .lb-top-card.is-r1 { grid-column: 1 / -1; }
+  .lb-top-card:not(.is-r1) .lb-avatar { display: none; }
+  .lb-top-card:not(.is-r1) .lb-top-pts > b { font-size: 22px; }
+  .lb-top-card:not(.is-r1) .lb-top-kinds { display: none; }
+  .lb-top-more { display: none; }
+  .lb-top-card:hover .lb-top-who { padding-right: 0; }
+
+  .lb-card { padding: 12px 14px; }
+  .lb-rules-head > span { flex: 1 1 100%; flex-wrap: wrap; }
+  .lb-table-wrap { display: none; }
+  .lb-list { display: block; }
+}
