@@ -134,6 +134,16 @@ async function sendInstagramMessage(pageId: string, pageTok: string, igsid: stri
 }
 
 // ปลุกทุกอุปกรณ์ให้ล้าง notification/จุดแดงหลังมีคนอ่านหรือตอบจากเครื่องใดเครื่องหนึ่ง
+// งานหลังส่งที่แอดมินไม่ต้องรอ (ล้างสถานะยังไม่อ่านของแถวซ้ำ ฯลฯ) — ให้ทำต่อหลังตอบหน้าเว็บแล้ว
+// พลาดก็แค่ log ห้ามทำให้การส่งดูเหมือนล้ม
+function inBackground(task: Promise<unknown>, label: string) {
+  const safe = task.catch((e) => console.warn(`[background ${label}]`, String((e as Error)?.message || e)));
+  // deno-lint-ignore no-explicit-any
+  const runtime = (globalThis as any).EdgeRuntime;
+  if (runtime?.waitUntil) runtime.waitUntil(safe);
+  return safe;
+}
+
 async function syncPushState(conversationId: string) {
   try {
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
@@ -368,16 +378,18 @@ Deno.serve(async (req) => {
     if (!id) throw new Error("ต้องส่ง id ของบทสนทนา");
 
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-    // โมเดลแปล: ปรับได้จาก settings (ai_model_reply) ไม่งั้นใช้โมเดลใหญ่ (ai_model_verify) เพื่อคุณภาพการแปล
-    const { data: cfgRow } = await admin.from("settings").select("value").eq("key", "chat_sync_config").maybeSingle();
-    const cfg: any = cfgRow?.value || {};
-    const model = (typeof cfg.ai_model_reply === "string" && cfg.ai_model_reply) || (typeof cfg.ai_model_verify === "string" && cfg.ai_model_verify) || "gpt-4.1";
+    // โมเดล AI เลือกใน _shared/claude.ts แล้ว (ตั้งแต่ย้ายไป Claude 10 ธ.ค. 69) — เดิมอ่าน settings ทุกคำขอเพื่อเลือกโมเดล OpenAI
+    // ซึ่งไม่ได้ใช้แล้ว ตัดออกให้การส่งไม่ต้องรอฐานข้อมูลอีกรอบ (14 ธ.ค. 69)
+    const model = "";
 
-    const { data: row } = await admin.from("chat_customers").select("id, page_id, page_name, psid, transcript, cust_lang, country, customer_name, profile_pic, unread, source, last_user_text, last_message_at, comment_post_id, comment_permalink, entry_ad_id, comment_ad_name, comment_from_id").eq("id", id).maybeSingle();
+    // อ่านแชท + กติกาเพจพร้อมกัน (สองคำขอไม่ขึ้นต่อกัน) แทนการรอทีละอัน
+    const [{ data: row }, pageRules] = await Promise.all([
+      admin.from("chat_customers").select("id, page_id, page_name, psid, transcript, cust_lang, country, customer_name, profile_pic, unread, source, last_user_text, last_message_at, comment_post_id, comment_permalink, entry_ad_id, comment_ad_name, comment_from_id").eq("id", id).maybeSingle(),
+      loadChatPageRules(admin),
+    ]);
     if (!row) throw new Error("ไม่พบบทสนทนา");
     // สิทธิ์ตอบแชทไม่ผูกกับเพจ — ใครเข้าหน้าตอบแชทได้ ก็ตอบได้ทุกเพจและทุก LINE OA
     // ยกเว้นเพจที่จำกัดคนเห็น (chat_viewers) และเพจดูอย่างเดียว (chat_read_only) — ดู _shared/chat-pages.ts
-    const pageRules = await loadChatPageRules(admin);
     if (!canSeeChatPage(pageRules, row.page_id, auth.permission?.email ?? null)) return json({ ok: false, error: "ไม่มีสิทธิ์ดูแชทเพจนี้" }, 403);
     if (isReadOnlyChatPage(pageRules, row.page_id) && !["translate", "summarize", "profile"].includes(action)) {
       return json({ ok: false, error: READ_ONLY_ERROR }, 403);
@@ -705,7 +717,8 @@ Deno.serve(async (req) => {
         }, { onConflict: "source_key", ignoreDuplicates: true });
         if (statRuntime?.waitUntil) statRuntime.waitUntil(saveCandidate); else await saveCandidate;
       }
-      if (!isComment) await clearRelatedUnread(admin, { ...row, id: conversationId, psid: gotPsid || row.psid }, nowIso, true);
+      // แถวนี้ถูกตั้ง unread/awaiting_reply = false ไปแล้วตอนบันทึกข้อความ · ที่เหลือคือแถวซ้ำของลูกค้าคนเดียวกัน ไม่ต้องรอ
+      if (!isComment) inBackground(clearRelatedUnread(admin, { ...row, id: conversationId, psid: gotPsid || row.psid }, nowIso, true), "clear unread");
       await syncPushState(conversationId);
       return json({ ok: true, sent_text: replyText, delivered_text: send?._delivered_text || outText, reply_mode: send?._reply_mode || null, lang, message_id: send?.message_id || null, quote_token: send?.quote_token || null, via, delivery_mode: send?._delivery_mode || null, conversation_id: conversationId, merged_into_existing: mergedIntoExisting, reply_to_text: replyToText || null, reply_to_mid: replyToMid || null, reply_to_img: replyToImg || null, reply_to_at: replyToAt || null });
     }
@@ -811,9 +824,15 @@ Deno.serve(async (req) => {
       if (statRuntime?.waitUntil) statRuntime.waitUntil(statTask); else await statTask;
       const item: Record<string, unknown> = { w: "p", t: label, at: nowIso, by: actor, mid: send?.message_id || null, via: row.source === "line" ? "line" : row.source === "instagram" ? "instagram" : "messenger" };
       if (type === "image" || type === "video") item.img = url;   // เก็บ URL ไว้แสดงรูปในแชท
-      const newTr = [...transcript, item];
-      await admin.from("chat_customers").update({ transcript: newTr, awaiting_reply: false, unread: false, read_at: nowIso, last_reply_text: label, last_reply_by: actor, last_reply_at: nowIso, last_message_at: nowIso, updated_at: nowIso }).eq("id", id);
-      await clearRelatedUnread(admin, row, nowIso, true);
+      // ต่อท้าย transcript ที่ฝั่งฐานข้อมูล (เหมือนส่งข้อความ) แทนส่งทั้งก้อนกลับไปเขียนทับ — เร็วกว่าและไม่ทับข้อความที่เข้ามาระหว่างส่ง
+      const { error: appendErr } = await admin.rpc("app_append_page_messages", {
+        p_id: id, p_items: [item], p_reply_text: label, p_reply_by: actor, p_at: nowIso, p_lang: null,
+      });
+      if (appendErr) {
+        const newTr = [...transcript, item];
+        await admin.from("chat_customers").update({ transcript: newTr, awaiting_reply: false, unread: false, read_at: nowIso, last_reply_text: label, last_reply_by: actor, last_reply_at: nowIso, last_message_at: nowIso, updated_at: nowIso }).eq("id", id);
+      }
+      inBackground(clearRelatedUnread(admin, row, nowIso, true), "clear unread");
       await syncPushState(id);
       return json({ ok: true, type, img: (type === "image" || type === "video") ? url : null, message_id: send?.message_id || null, upload_mode: send?._upload_mode || null });
     }
