@@ -82,29 +82,17 @@ export default function UpdateBanner() {
       document.removeEventListener("visibilitychange", onVis);
     };
   }, []);
-  // ตั้งความสูงแบนเนอร์เป็นตัวแปร CSS ให้ body เว้นที่ด้านบน และให้ .chat-shell หักความสูงนี้ออกจาก 100dvh
-  // ไม่งั้นแบนเนอร์จะทับหัวจอ (ปัญหาเดิม) หรือดันจอแชทล้นออกไปด้านล่าง
-  useEffect(() => {
-    const root = document.documentElement;
-    if (ready) root.style.setProperty("--update-banner-h", "44px");
-    else root.style.removeProperty("--update-banner-h");
-    return () => root.style.removeProperty("--update-banner-h");
-  }, [ready]);
-
-  if (!ready) return null;
+  // ลอยเป็นแคปซูลกลางจอด้านล่าง (เหนือแถบเมนูล่างบนมือถือ) — ไม่ดันหน้าจอลงแล้ว --update-banner-h จึงเป็น 0 ตลอด
+  //   (เดิมเป็นแถบบนสุดเต็มความกว้าง ซ้อนกับแถบสถานะ/รอยบากของมือถือ อ่านยาก)
+  //   กด ✕ = ซ่อนไว้ก่อนจนกว่าจะเปิดแอปใหม่ (ยังรีโหลดเองตอนสลับออกจากแท็บเหมือนเดิม)
+  const [hidden, setHidden] = useState(false);
+  if (!ready || hidden) return null;
   return (
-    // แถบบนสุดเต็มความกว้าง — body เว้นที่ให้ด้วย --update-banner-h จึงไม่ทับโลโก้/ปุ่มบนหัวจอ
-    <div
-      role="status"
-      className="fixed inset-x-0 top-0 z-[100] flex h-11 items-center justify-center gap-3 border-b border-brand-400/40 bg-brand-600 px-3 text-white shadow-lg"
-    >
-      <span className="truncate text-[13px] font-semibold sm:text-sm">มีเวอร์ชันใหม่ของแอป</span>
-      <button
-        onClick={hardReload}
-        className="shrink-0 rounded-full bg-white px-3.5 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-50"
-      >
-        อัปเดตเลย
-      </button>
+    <div role="status" className="update-toast">
+      <span className="update-toast-dot" aria-hidden="true" />
+      <span className="update-toast-text">มีเวอร์ชันใหม่ของแอป</span>
+      <button type="button" onClick={hardReload} className="update-toast-go">อัปเดตเลย</button>
+      <button type="button" onClick={() => setHidden(true)} className="update-toast-x" aria-label="ไว้ทีหลัง" title="ไว้ทีหลัง">✕</button>
     </div>
   );
 }

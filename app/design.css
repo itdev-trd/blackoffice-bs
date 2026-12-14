@@ -651,3 +651,26 @@ html.dark .ai-suggest-warn { background: rgb(163 66 23 / .25); color: #FDBA8C; }
 .chat-video-thumb:active .chat-video-play { transform: scale(.9); }
 .chat-video-thumb:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .chat-video-fallback { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; gap: 6px; padding-bottom: 18px; color: rgb(255 255 255 / .75); font-size: 13px; font-weight: 600; }
+
+/* ---------- แจ้งเวอร์ชันใหม่: แคปซูลลอยกลางจอด้านล่าง ---------- */
+.update-toast {
+  position: fixed; z-index: 100; left: 50%; transform: translateX(-50%);
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 24px);
+  padding: 8px 8px 8px 16px; border-radius: 999px;
+  background: #17211B; color: #fff; box-shadow: 0 12px 32px rgb(0 0 0 / .25);
+  animation: update-toast-in .45s var(--ui-spring) both;
+}
+.update-toast-dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 999px; background: #6EE7A0; box-shadow: 0 0 0 4px rgb(110 231 160 / .2); }
+.update-toast-text { white-space: nowrap; font-size: 14px; font-weight: 600; }
+.update-toast-go { flex-shrink: 0; min-height: 36px; padding: 0 16px; border-radius: 999px; background: #2F6B47; color: #fff; font-size: 13.5px; font-weight: 700; }
+.update-toast-go:hover { background: #3A7F56; }
+.update-toast-x { flex-shrink: 0; width: 32px; height: 32px; border-radius: 999px; color: rgb(255 255 255 / .85); font-size: 14px; font-weight: 700; }
+.update-toast-x:hover { background: rgb(255 255 255 / .1); color: #fff; }
+html.dark .update-toast { background: #F4F6F4; color: #17211B; }
+html.dark .update-toast-x { color: rgb(23 33 27 / .55); }
+html.dark .update-toast-x:hover { background: rgb(0 0 0 / .06); color: #17211B; }
+@keyframes update-toast-in { from { opacity: 0; transform: translate(-50%, 16px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (prefers-reduced-motion: reduce) { .update-toast { animation: none; } }
+/* มือถือ: ลอยเหนือแถบเมนูล่าง (สูง ~76px) */
+@media (max-width: 1023px) { .update-toast { bottom: calc(90px + env(safe-area-inset-bottom)); } }
