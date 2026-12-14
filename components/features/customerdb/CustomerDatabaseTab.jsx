@@ -19,6 +19,8 @@ import {
   MapPin,
   Copy,
   Pencil,
+  MessageSquare,
+  SlidersHorizontal,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { pushLeadStageToMeta, pushStageLabelToMeta } from "@/lib/utils/lead-stage";
@@ -36,6 +38,8 @@ import Spinner from "@/components/shared/Spinner";
 import { EmptyState, SearchInput, FilterPill, Dialog, Button } from "@/components/ui";
 import { EditableCell } from "@/components/features/settings/SettingsTab";
 import { CHAT_STAGES } from "@/lib/constants/settings";
+import { LEAD_INTEREST, leadInterestOf } from "@/lib/constants/lead-interest";
+import { applyLeadStatus, canSetLeadStatus, leadStatusKey } from "@/lib/utils/lead-status";
 import { EMPTY_ADDRESS, ADDRESS_FIELDS, parseAddress, formatAddress, hasAddress, cleanAddress, isBangkok, shortArea } from "@/lib/customer-address";
 
 // ชื่อช่องภาษาคน ใช้บอกแอดมินว่า AI ตอบช่องไหนเพี้ยน
@@ -289,7 +293,10 @@ export function CustomerAddressBox({ row, onSaved, draft = null, compact = false
 // บันทึกผ่าน save-lead-fields → มาร์ค manual_data + ผู้ป้อน · AI/sync/webhook จะไม่แก้ทับ
 // compact = เวอร์ชันย่อสำหรับกล่องตอบแชท ซึ่งพื้นที่จำกัดและมีแท็บบอกอยู่แล้วว่านี่คือ "ข้อมูลลูกค้า"
 // จึงตัดหัวข้อซ้ำ ย่อคำอธิบาย และลดระยะห่าง — ที่อื่น (แผงขวา/หน้าจัดการลูกค้า) ยังเหมือนเดิม
-export function CustomerDataForm({ row, onSaved, darkMode = false, compact = false, addressDraft = null }) {
+// section (14 ธ.ค. 69 — Danai ขอแยก "เพิ่มสิทธิ์อินดิเคเตอร์" ออกมาไว้แบบเดียวกับ "เช็คไอดีเทรด"):
+//   "all" = ฟอร์มเดิมครบ · "data" = ข้อมูลลูกค้าอย่างเดียว (ไม่มีส่วน TV) · "tv" = เพิ่มสิทธิ์อินดิเคเตอร์อย่างเดียว
+//   สองอินสแตนซ์ (data + tv) อยู่พร้อมกันได้ — ช่องในฟอร์ม resync จาก row ทุกครั้งที่บันทึก
+export function CustomerDataForm({ row, onSaved, darkMode = false, compact = false, addressDraft = null, section = "all", hideWhenOff = false }) {
   // country อยู่ในฟอร์มเดียวกัน — ตัวตรวจอัตโนมัติเดาไม่ได้ทุกภาษา (อังกฤษ/ตากาล็อกเดาไม่ได้เลย)
   // แอดมินที่คุยอยู่รู้ดีที่สุด และค่าที่คนระบุจะไม่ถูกตัวตรวจเขียนทับ (country_source = manual)
   const [f, setF] = useState({ trade_id: "", username: "", phone: "", email: "", country: "", broker: "XM" });
@@ -315,6 +322,9 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
   const [tvAllowed, setTvOn] = useState(false);
   // เพจดูอย่างเดียว (เช่น Jr 1Shot) = เก็บข้อมูลลูกค้าอย่างเดียว ไม่มีเพิ่ม/ต่อสิทธิ์ Indicator หรือกิจกรรม
   const tvOn = tvAllowed && !isReadOnlyChatPage(row?.page_id);
+  const isData = section === "data";
+  const isTv = section === "tv";
+  const tvUi = tvOn && !isData;   // ส่วน TV ทั้งหมด (ประเภทลูกค้า/สคริปต์/ต่ออายุ/กิจกรรม) — ไม่โชว์ในฟอร์มข้อมูลอย่างเดียว
   const [scripts, setScripts] = useState([]);
   // กิจกรรมแจก Indicator (ตั้งที่ ตั้งค่า › กิจกรรมแจก Indicator) — ไม่ต้องมีไอดีเทรด ใส่แค่ user TV
   const [campaigns, setCampaigns] = useState([]);
@@ -393,7 +403,7 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
   }, []);
   // โหลดสคริปต์ที่โชว์ได้ในเพจนี้ (ตามแบรนด์ที่ผูกเพจของแชท) — รีเฟรชเมื่อเปลี่ยนแชท/เพจ
   useEffect(() => {
-    if (!tvOn) { setScripts([]); return; }
+    if (!tvUi) { setScripts([]); return; }
     let stop = false;
     (async () => {
       const [{ data: sc }, { data: br }] = await Promise.all([
@@ -410,16 +420,16 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
     })();
     return () => { stop = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tvOn, row?.page_id]);
+  }, [tvUi, row?.page_id]);
 
   useEffect(() => {
-    if (!tvOn) { setCampaigns([]); return; }
+    if (!tvUi) { setCampaigns([]); return; }
     supabase.from("settings").select("value").eq("key", CAMPAIGNS_KEY).maybeSingle().then(({ data }) => {
       const running = (Array.isArray(data?.value) ? data.value : []).filter((c) => campaignRunning(c));
       setCampaigns(running);
       setCampId((cur) => (running.some((c) => c.id === cur) ? cur : running[0]?.id || ""));
     });
-  }, [tvOn]);
+  }, [tvUi]);
   useEffect(() => { setCampOpen(false); }, [row?.id]);
 
   // ให้สิทธิ์ตามกิจกรรม — ไม่เช็ค/ไม่บังคับไอดีเทรด · user TV ต้องมีจริง · คนเดิมได้ครั้งเดียวต่อกิจกรรม
@@ -486,7 +496,7 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
   // ตรวจว่าลูกค้ารายนี้มีสิทธิ์ TradingView อยู่แล้วไหม (จับคู่ด้วย trade_id/username เดิมของแชท)
   // ใช้ค่าจาก "row" ตรงๆ ไม่ใช่ f ที่แอดมินกำลังพิมพ์แก้ — กันไม่ให้ค้นหาเพี้ยนตามที่พิมพ์อยู่
   async function loadLinkedTv() {
-    if (!tvOn) { setLinkedTv(null); return; }
+    if (!tvUi) { setLinkedTv(null); return; }
     const tradeId = String(row?.trade_id || "").trim();
     const username = String(row?.username || "").trim();
     if (!tradeId && !username) { setLinkedTv(null); setTvEditUsername(""); setTvEditTradeId(""); return; }
@@ -505,7 +515,7 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
     setTvEditUsername(indicators[0].username || "");
     setTvEditTradeId(indicators[0].trade_id || "");
   }
-  useEffect(() => { loadLinkedTv(); setTvUpdateMsg(null); /* eslint-disable-next-line */ }, [tvOn, row?.id, row?.trade_id, row?.username]);
+  useEffect(() => { loadLinkedTv(); setTvUpdateMsg(null); /* eslint-disable-next-line */ }, [tvUi, row?.id, row?.trade_id, row?.username]);
 
   // ถอนสิทธิ์อินดิเคเตอร์ทีละตัว — ไว้แก้ตอนกดให้สิทธิ์ผิดตัว/ผิดคน
   // ถอนบน TradingView แล้วตรวจซ้ำ (edge function) · ถอนภายในช่วงที่กติกากำหนด แต้มที่ได้จากการให้สิทธิ์จะถูกหักคืนเอง
@@ -590,9 +600,11 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
   async function save() {
     if (busy) return;
     // ไม่ต่อ IB = ไม่ใช้ไอดีเทรดเลย (ไม่เช็ค ไม่ผูกกับสิทธิ์) · ช่องไอดีเทรดเดิมของลูกค้าไม่ถูกลบ
-    const tradeId = ib ? f.trade_id.trim() : "";
+    const tradeId = ib || isData ? f.trade_id.trim() : "";
     const userTv = f.username.trim();
-    if (!ib && tvOn && pineIds.length && !userTv) { setMsg({ ok: false, text: "ลูกค้าไม่ต่อ IB — ใส่ User TradingView ก่อน" }); return; }
+    if (isTv && !userTv) { setMsg({ ok: false, text: "ใส่ User TradingView ของลูกค้าก่อน" }); return; }
+    if (isTv && !pineIds.length) { setMsg({ ok: false, text: "เลือก Indicator (สคริปต์) อย่างน้อย 1 อัน" }); return; }
+    if (!ib && tvUi && pineIds.length && !userTv) { setMsg({ ok: false, text: "ลูกค้าไม่ต่อ IB — ใส่ User TradingView ก่อน" }); return; }
     setBusy(true); setMsg(null);
 
     // ลูกค้าที่มีข้อมูลอยู่แล้ว (เคยบันทึกไอดีเทรด/user TV/อีเมลไว้) แล้วแค่มาแก้ — แอดมินขอให้กดบันทึกได้เลย
@@ -601,7 +613,7 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
     const prevTradeId = String(row?.trade_id || "").trim();
     const prevUserTv = String(row?.username || "").trim();
     const hasExisting = !!(prevTradeId || prevUserTv || String(row?.email || "").trim());
-    if (tvOn && hasExisting && !pineIds.length) {
+    if (tvUi && hasExisting && !pineIds.length) {
       // ไอดีเทรดเปลี่ยนต้องเช็คผ่านก่อน กันพิมพ์ผิดแล้วไปผูกกับบัญชีที่ไม่มีจริง
       if (tradeId && tradeId !== prevTradeId) {
         setMsg({ ok: true, text: "กำลังเช็คไอดีเทรดใหม่..." });
@@ -620,7 +632,7 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
     }
 
     // เส้นทางฟีเจอร์ TV (แอดมิน/ปล่อยแล้ว) และมีการป้อนไอดีเทรด/user TV
-    if (tvOn && (tradeId || userTv)) {
+    if (tvUi && (tradeId || userTv)) {
       if (ib && userTv && !tradeId) { setBusy(false); setMsg({ ok: false, text: "ต้องใส่ไอดีเทรดด้วยเมื่อจะเพิ่ม user TV" }); return; }
       if (userTv && !pineIds.length) { setBusy(false); setMsg({ ok: false, text: "เลือก Indicator (สคริปต์) อย่างน้อย 1 อัน" }); return; }
       if (userTv) { for (const pid of pineIds) { const d = getDur(pid); if (d.mode === "date" && (!d.expDate || d.expDate < todayTH)) { setBusy(false); setMsg({ ok: false, text: `เลือกวันหมดอายุของ "${scripts.find((s) => s.pine_id === pid)?.name || pid}" ให้ถูกต้องก่อน` }); return; } } }
@@ -691,6 +703,12 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
       return;
     }
 
+    // ฟอร์มข้อมูลอย่างเดียว: ไอดีเทรดใหม่/เปลี่ยน ต้องเช็คผ่านก่อน (กันพิมพ์ผิด) เหมือนฟอร์มเดิม
+    if (isData && tradeId && tradeId !== String(row?.trade_id || "").trim()) {
+      setMsg({ ok: true, text: isExness ? "กำลังเช็คบัญชี Exness..." : "กำลังเช็คไอดีเทรด..." });
+      const bad = await verifyTradeId(tradeId, "ยังไม่บันทึก");
+      if (bad) { setBusy(false); setMsg({ ok: false, text: bad }); return; }
+    }
     // เส้นทางเดิม — บันทึกฐานข้อมูลตรงๆ
     const r = await saveLeadFields();
     setBusy(false);
@@ -767,10 +785,34 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
     }));
   };
 
+  // เพิ่มสิทธิ์อินดิเคเตอร์: ข้อมูลลูกค้าที่บันทึกไว้ + ปุ่มคัดลอก (ก๊อปไปวางที่อื่นได้เลย)
+  const copyVal = async (label, v) => {
+    try { await navigator.clipboard.writeText(String(v)); setMsg({ ok: true, text: `คัดลอก${label}แล้ว` }); }
+    catch { setMsg({ ok: false, text: "คัดลอกไม่ได้ — เบราว์เซอร์ไม่อนุญาต" }); }
+  };
+  if (isTv && !tvOn) {
+    if (hideWhenOff) return null;
+    return <div className="text-xs text-[var(--ink-3)] rounded-lg border border-[var(--line)] p-3">เพิ่มสิทธิ์อินดิเคเตอร์ยังไม่เปิดให้บัญชีนี้ใช้ (owner เปิดได้ที่ ตั้งค่า › ตั้งค่า TV)</div>;
+  }
+
   return (
-    <div className={`${darkMode ? "chat-customer-form" : ""} ${compact ? "space-y-2" : "border-t border-[var(--line)] pt-3 mt-1 space-y-2"}`}>
+    <div className={`${darkMode ? "chat-customer-form" : ""} ${isTv ? "tv-grant-form" : ""} ${compact ? "space-y-2" : "border-t border-[var(--line)] pt-3 mt-1 space-y-2"}`}>
+      {isTv && (
+        <div className="tv-grant-summary">
+          <div className="tv-grant-title"><Tv size={14} /> เพิ่มสิทธิ์อินดิเคเตอร์</div>
+          <div className="tv-grant-chips">
+            {[["ชื่อ", row?.customer_name], ["ไอดีเทรด", row?.trade_id], ["User TV", row?.username], ["อีเมล", row?.email], ["เบอร์", row?.phone]].map(([label, v]) => (
+              <button key={label} type="button" disabled={!v} onClick={() => v && copyVal(label, v)} className="tv-grant-chip" title={v ? `คัดลอก${label}` : `ยังไม่มี${label}`}>
+                <span>{label}</span><b>{v || "—"}</b>{v && <Copy size={12} />}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        {compact ? (
+        {isTv ? (
+          <span className="text-[11px] text-[var(--ink-3)]">หา User TV / ไอดีเทรดในแชทให้อัตโนมัติ →</span>
+        ) : compact ? (
           <span className="text-[11px] text-[var(--ink-3)]">
             {row?.manual_data && row?.manual_data_by ? `บันทึกโดย ${String(row.manual_data_by).split("@")[0]}` : "ยังไม่เคยบันทึก"}
           </span>
@@ -778,7 +820,7 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
           <label className="text-xs font-medium text-[var(--ink-3)] flex items-center gap-1"><CheckCircle2 size={13} /> ข้อมูลลูกค้า (แอดมินป้อนเอง)</label>
         )}
         <div className="flex items-center gap-2">
-          {!compact && row?.manual_data && row?.manual_data_by && (
+          {!compact && !isTv && row?.manual_data && row?.manual_data_by && (
             <span className="text-[10px] text-emerald-600 font-medium">✓ ป้อนโดย {String(row.manual_data_by).split("@")[0]}</span>
           )}
           <button type="button" onClick={askAi} disabled={aiBusy || !row?.id}
@@ -869,7 +911,7 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
         </div>
       )}
       {/* ต่อ IB = ต้องมีไอดีเทรดและเช็คกับ broker · ไม่ต่อ IB (ลูกค้าซื้อ) = ใส่แค่ User TradingView */}
-      {tvOn && (
+      {tvUi && (
         <div className="min-w-0">
           <label className="text-[11px] text-[var(--ink-3)]">ประเภทลูกค้า</label>
           <div className="mt-0.5 grid grid-cols-2 gap-1.5">
@@ -897,15 +939,15 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
         </div>
       )}
       <div className="grid grid-cols-2 gap-2">
-        {(ib || !tvOn) && inp("trade_id", "ไอดีเทรด", "เลขบัญชีเทรด")}
+        {(ib || !tvUi) && inp("trade_id", "ไอดีเทรด", "เลขบัญชีเทรด")}
         {inp("username", "User TradingView", "username TV")}
-        {inp("phone", "เบอร์โทร", "เบอร์โทร")}
-        {inp("email", "อีเมล", "อีเมล")}
+        {!isTv && inp("phone", "เบอร์โทร", "เบอร์โทร")}
+        {!isTv && inp("email", "อีเมล", "อีเมล")}
       </div>
       {/* ช่องเต็มแถวแยกออกจาก grid — ถ้าอยู่ใน grid เดียวกันแบบ col-span-2 ข้อความยาวใต้ปุ่ม broker
           ทำให้เบราว์เซอร์ยกความกว้างให้คอลัมน์ขวาทั้งหมด คอลัมน์ซ้าย (ไอดีเทรด/เบอร์โทร) เหลือ 0px ในแผงขวาที่แคบ */}
       <div className="space-y-2">
-        <div className="min-w-0">
+        {!isTv && <div className="min-w-0">
           <label className="text-[11px] text-[var(--ink-3)]">ประเทศของลูกค้า</label>
           <select value={f.country} onChange={(e) => setF((st) => ({ ...st, country: e.target.value }))}
             className="mt-0.5 w-full rounded-lg border border-[var(--line-strong)] px-2 py-1.5 text-sm bg-[var(--surface)]">
@@ -914,8 +956,8 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
             {/* ค่าที่มีอยู่แต่ไม่อยู่ในลิสต์ (ข้อมูลเก่า) ต้องยังเลือกอยู่ได้ ไม่ถูกล้างเงียบ ๆ */}
             {f.country && !COUNTRIES.includes(f.country) && <option value={f.country}>{f.country}</option>}
           </select>
-        </div>
-        {(ib || !tvOn) && <div className="min-w-0">
+        </div>}
+        {(ib || !tvUi) && <div className="min-w-0">
           {/* broker ที่แอดมินเลือก (XM หลัก / Exness รอง) — กำหนดว่าจะเช็คไอดีเทรดกับฝั่งไหน */}
           <label className="text-[11px] text-[var(--ink-3)]">Broker</label>
           <div className="mt-0.5 grid grid-cols-2 gap-1.5">
@@ -936,7 +978,7 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
           ไปหน้าจัดการสมาชิก Indicator ก็ไม่ต้องกดเลือกสคริปต์เหมือน "เพิ่มสิทธิ์ TradingView" ด้านล่าง
           — มีช่องกรอกและปุ่มของตัวเอง แยกจากฟอร์ม "ข้อมูลลูกค้า"/"เพิ่มสิทธิ์" ทั้งหมด กันสับสนว่ากำลัง
           "แก้ของเดิม" หรือ "เพิ่มสิทธิ์ใหม่" อยู่ */}
-      {tvOn && linkedTv && (
+      {tvUi && linkedTv && (
         <div className="rounded-lg border border-amber-300 bg-amber-50/40 p-2.5 space-y-2">
           <div className="text-[11px] font-semibold text-amber-800 flex items-center gap-1">
             <Tv size={12} /> สิทธิ์อินดิเคเตอร์ที่มีอยู่ ({linkedTv.indicators.length})
@@ -992,7 +1034,7 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
       )}
 
       {/* ตัวเลือก TV (เหมือนหน้าจัดการสมาชิก TV) — เห็นเฉพาะแอดมินจนกว่าจะปล่อย */}
-      {tvOn && (
+      {tvUi && (
         <div className="rounded-lg border border-[var(--line-strong)] p-2.5 space-y-2">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="text-[11px] font-semibold text-[var(--ink-2)] flex items-center gap-1"><Tv size={12} /> เพิ่มสิทธิ์ TradingView</div>
@@ -1036,23 +1078,23 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
 
       <div className="flex gap-1.5">
         <button onClick={save} disabled={busy} className="flex-1 rounded-lg bg-emerald-700 text-white px-3 py-2 text-sm font-semibold hover:bg-emerald-800 disabled:opacity-50 flex items-center justify-center gap-1.5">
-          {busy ? <Loader2 className="animate-spin" size={14} /> : <CheckCircle2 size={14} />} บันทึกข้อมูล
+          {busy ? <Loader2 className="animate-spin" size={14} /> : isTv ? <Tv size={14} /> : <CheckCircle2 size={14} />} {isTv ? "เพิ่มสิทธิ์" : "บันทึกข้อมูล"}
         </button>
         {/* ต่ออายุลูกค้าเดิมได้จากหน้าแชทเลย ไม่ต้องไปหน้าสมาชิก Indicator — สถานะจะขึ้นว่า "ต่ออายุ" */}
-        {tvOn && (
+        {tvUi && (
           <button onClick={renew} disabled={busy} title="ต่ออายุสิทธิ์ของ Indicator ที่เลือก — วันหมดอายุใหม่ต่อจากวันเดิมที่ยังไม่ถึง"
             className="shrink-0 rounded-lg border border-emerald-700 text-emerald-700 px-3 py-2 text-sm font-semibold hover:bg-emerald-50 disabled:opacity-50 flex items-center justify-center gap-1.5">
             <RefreshCw size={14} /> ต่ออายุ
           </button>
         )}
-        {tvOn && campaigns.length > 0 && (
+        {tvUi && campaigns.length > 0 && (
           <button onClick={() => setCampOpen((o) => !o)} disabled={busy} title="ให้สิทธิ์ตามกิจกรรม — ไม่ต้องใช้ไอดีเทรด ใส่แค่ User TradingView"
             className={`shrink-0 rounded-lg border border-amber-600 px-3 py-2 text-sm font-semibold disabled:opacity-50 ${campOpen ? "bg-amber-600 text-white" : "text-amber-700 hover:bg-amber-50"}`}>
             🎁 กิจกรรม
           </button>
         )}
       </div>
-      {campOpen && tvOn && campaigns.length > 0 && (
+      {campOpen && tvUi && campaigns.length > 0 && (
         <div className="rounded-xl border border-amber-300 bg-amber-50/60 p-3 space-y-2 text-[var(--ink)]">
           <div className="text-xs font-semibold text-amber-800">ให้สิทธิ์ตามกิจกรรม — ไม่ต้องใส่ไอดีเทรด</div>
           {campaigns.map((c) => (
@@ -1074,7 +1116,7 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
       {msg && <div className={`text-[11px] whitespace-pre-line ${msg.ok ? "text-emerald-600" : "text-rose-600"}`}>{msg.text}</div>}
 
       {/* ที่อยู่ลูกค้า — อยู่ใต้ปุ่ม "บันทึกข้อมูล" และมีปุ่มของตัวเอง ไม่เกี่ยวกับเพิ่มสิทธิ์อินดิเคเตอร์ */}
-      <CustomerAddressBox row={row} onSaved={onSaved} draft={addressDraft} compact={compact} />
+      {!isTv && <CustomerAddressBox row={row} onSaved={onSaved} draft={addressDraft} compact={compact} />}
 
       {/* เดิมเห็นแค่แถบข้อความเล็ก ๆ ใต้ฟอร์ม ปนกับข้อความสถานะระหว่างทำงาน — เพิ่ม popup ยืนยันชัดๆ ว่าให้สิทธิ์สำเร็จ */}
       <Dialog open={!!grantSuccess} title={grantSuccess?.renewed ? "ต่ออายุสำเร็จ" : "เพิ่มสิทธิ์สำเร็จ"} onClose={() => setGrantSuccess(null)}
@@ -1380,6 +1422,12 @@ export default function CustomerDatabaseTab({ onOpenChat }) {
   const [pageFilter, setPageFilter] = useState(() => initialView?.pageFilter ?? "");      // ต้องเลือกเพจก่อน จึงจะอนุญาตให้ดึงรายงาน
   const [reportPageId, setReportPageId] = useState(() => initialView?.reportPageId ?? "");  // เพจที่ผู้ใช้กด "ดึงรายงาน" แล้ว
   const [stageFilter, setStageFilter] = useState(() => initialView?.stageFilter ?? "all");
+  // สถานะลูกค้า (แอดมินเลือกในแชท): all = ไม่รวมสแปม · opened/interested/not_interested/spam/none
+  const [statusFilter, setStatusFilter] = useState(() => initialView?.statusFilter ?? "all");
+  const [statusCounts, setStatusCounts] = useState(() => initialView?.statusCounts ?? null);
+  const [moreFilters, setMoreFilters] = useState(false);
+  const [statusBusy, setStatusBusy] = useState(null);   // id ที่กำลังเปลี่ยนสถานะ
+  const [msg, setMsg] = useState(null);                 // { ok, text } แจ้งผลสั้น ๆ
   const [detailRow, setDetailRow] = useState(null);   // แถวที่กำลังเปิดโปรไฟล์ (การ์ดมือถือ)
   const [dataFilter, setDataFilter] = useState(() => initialView?.dataFilter ?? "all");   // all | has | none
   const [sourceFilter, setSourceFilter] = useState(() => initialView?.sourceFilter ?? "all"); // all | ad | organic | unknown
@@ -1406,7 +1454,7 @@ export default function CustomerDatabaseTab({ onOpenChat }) {
   const PAGE_SIZE = 50;
 
   const reportCacheKey = (selectedPageId = reportPageId) => JSON.stringify({
-    version: 2, pageId: selectedPageId, page, q: qDeb, stageFilter, dataFilter, sourceFilter,
+    version: 3, pageId: selectedPageId, page, q: qDeb, stageFilter, statusFilter, dataFilter, sourceFilter,
     dateFilter, dateFrom, dateTo, sortKey, sortDir,
   });
 
@@ -1571,6 +1619,7 @@ export default function CustomerDatabaseTab({ onOpenChat }) {
       if (cached) {
         setRows(cached.rows);
         setTotal(cached.total);
+        setStatusCounts(cached.statusCounts || null);
         setReportRefreshedAt(cached.refreshedAt || null);
         setReportRefreshedBy(cached.refreshedBy || null);
         setError("");
@@ -1582,7 +1631,7 @@ export default function CustomerDatabaseTab({ onOpenChat }) {
     setLoading(true); setError("");
     const { data, error: e } = await supabase.functions.invoke("customer-report", { body: {
       page_id: selectedPageId, date_filter: dateFilter, date_from: dateFrom, date_to: dateTo,
-      page, q: qDeb, stage_filter: stageFilter, data_filter: dataFilter, source_filter: sourceFilter,
+      page, q: qDeb, stage_filter: stageFilter, status_filter: statusFilter, data_filter: dataFilter, source_filter: sourceFilter,
       sort_key: sortKey, sort_dir: sortDir, force,
     } });
     if (requestId !== reportRequestRef.current || selectedPageId !== pageFilter) return;
@@ -1592,9 +1641,9 @@ export default function CustomerDatabaseTab({ onOpenChat }) {
       const nextTotal = data.total || 0;
       const refreshedAt = data.refreshed_at || null;
       const refreshedBy = data.refreshed_by || null;
-      setRows(nextRows); setTotal(nextTotal);
+      setRows(nextRows); setTotal(nextTotal); setStatusCounts(data.status_counts || null);
       setReportRefreshedAt(refreshedAt); setReportRefreshedBy(refreshedBy);
-      customerDatabaseReportCache.set(cacheKey, { rows: nextRows, total: nextTotal, refreshedAt, refreshedBy });
+      customerDatabaseReportCache.set(cacheKey, { rows: nextRows, total: nextTotal, refreshedAt, refreshedBy, statusCounts: data.status_counts || null });
     }
     setLoading(false);
   }
@@ -1605,7 +1654,7 @@ export default function CustomerDatabaseTab({ onOpenChat }) {
     } });
   }
   // reset ไปหน้า 1 เมื่อเปลี่ยนฟิลเตอร์/การเรียง
-  useEffect(() => { setPage(1); }, [qDeb, stageFilter, dataFilter, sourceFilter, dateFilter, dateFrom, dateTo, sortKey, sortDir]);
+  useEffect(() => { setPage(1); }, [qDeb, stageFilter, statusFilter, dataFilter, sourceFilter, dateFilter, dateFrom, dateTo, sortKey, sortDir]);
   // เปลี่ยนเพจ = ล้างรายงานเดิมทันที และรอให้กดดึงรายงานใหม่ ห้าม query ข้อมูลลูกค้าอัตโนมัติ
   useEffect(() => {
     if (previousPageFilterRef.current === pageFilter) return;
@@ -1630,18 +1679,18 @@ export default function CustomerDatabaseTab({ onOpenChat }) {
     setPage(1); setError(""); reportRequestRef.current += 1; setLoading(false);
   }, [dateFilter, dateFrom, dateTo]);
   // โหลดจาก cache ก่อนเมื่อกลับเข้าเมนู/ย้อนมาฟิลเตอร์เดิม เพื่อลด API
-  useEffect(() => { if (reportPageId && reportPageId === pageFilter) load(false); }, [reportPageId, page, qDeb, stageFilter, dataFilter, sourceFilter, dateFilter, dateFrom, dateTo, sortKey, sortDir]);
+  useEffect(() => { if (reportPageId && reportPageId === pageFilter) load(false); }, [reportPageId, page, qDeb, stageFilter, statusFilter, dataFilter, sourceFilter, dateFilter, dateFrom, dateTo, sortKey, sortDir]);
 
   // จำหน้ารายงานล่าสุดในหน่วยความจำของแอป เผื่อคอมโพเนนต์ถูก remount ระหว่างสลับเมนู
   useEffect(() => {
     if (!reportPageId || reportPageId !== pageFilter || rows === null) return;
     const snapshot = {
-      rows, total, q, qDeb, pageFilter, reportPageId, stageFilter, dataFilter,
+      rows, total, q, qDeb, pageFilter, reportPageId, stageFilter, statusFilter, statusCounts, dataFilter,
       sourceFilter, dateFilter, dateFrom, dateTo, sortKey, sortDir, page, reportRefreshedAt, reportRefreshedBy,
     };
     setCustomerDatabaseViewCache(snapshot);
-    customerDatabaseReportCache.set(reportCacheKey(), { rows, total, refreshedAt: reportRefreshedAt, refreshedBy: reportRefreshedBy });
-  }, [rows, total, q, qDeb, pageFilter, reportPageId, stageFilter, dataFilter, sourceFilter, dateFilter, dateFrom, dateTo, sortKey, sortDir, page, reportRefreshedAt, reportRefreshedBy]);
+    customerDatabaseReportCache.set(reportCacheKey(), { rows, total, refreshedAt: reportRefreshedAt, refreshedBy: reportRefreshedBy, statusCounts });
+  }, [rows, total, q, qDeb, pageFilter, reportPageId, stageFilter, statusFilter, statusCounts, dataFilter, sourceFilter, dateFilter, dateFrom, dateTo, sortKey, sortDir, page, reportRefreshedAt, reportRefreshedBy]);
 
   function pullReport() {
     if (!pageFilter) { setError("กรุณาเลือกเพจก่อนดึงรายงาน"); return; }
@@ -1672,6 +1721,23 @@ export default function CustomerDatabaseTab({ onOpenChat }) {
     // insync = ไม่มีอะไรต้องส่ง (ตรงกันอยู่แล้ว) ไม่ใช่ความผิดพลาด จึงไม่ต้องเตือน
     if (r.state === "error" || r.state === "skipped") setMsg({ ok: false, text: `ส่งระยะขึ้น Meta ไม่สำเร็จ: ${r.note}` });
     else if (labelRes.state === "error") setMsg({ ok: false, text: `ส่ง event สำเร็จ แต่ติดป้ายระยะไม่ได้: ${labelRes.note}` });
+  }
+
+  // เปลี่ยนสถานะลูกค้าจากหน้านี้ — สแปม = บล็อกในระบบ + ในเพจ Facebook (lib/utils/lead-status)
+  async function changeStatus(row, key) {
+    if (!row || statusBusy) return;
+    setStatusBusy(row.id); setMsg(null);
+    try {
+      const res = await applyLeadStatus(row, key);
+      if (Object.keys(res.patch || {}).length) {
+        patchRow(row.id, res.patch);
+        setDetailRow((r) => (r?.id === row.id ? { ...r, ...res.patch } : r));
+      }
+      if (!res.ok) { setMsg({ ok: false, text: `เปลี่ยนสถานะไม่สำเร็จ: ${res.error}` }); return; }
+      const label = leadInterestOf(leadStatusKey({ ...row, ...res.patch }))?.label || "ยังไม่ระบุ";
+      setMsg({ ok: true, text: `${row.customer_name || "ลูกค้า"} → ${label}${res.note ? ` · ${res.note}` : ""}` });
+      logActivity("set_lead_interest", { id: row.id, level: key, from: "customerdb" });
+    } finally { setStatusBusy(null); }
   }
 
   const pages = pageOpts;
@@ -1865,121 +1931,166 @@ export default function CustomerDatabaseTab({ onOpenChat }) {
     </th>
   );
 
+  const dateOptions = [
+    ["all", "ทุกช่วงเวลา"], ["today", "วันนี้"], ["yesterday", "เมื่อวาน"], ["last3", "3 วันล่าสุด"],
+    ["this_week", "สัปดาห์นี้"], ["last_week", "สัปดาห์ที่แล้ว"], ["this_month", "เดือนนี้"], ["last_month", "เดือนที่แล้ว"],
+    ["this_year", "ปีนี้"], ["last_year", "ปีที่แล้ว"], ["7", "7 วันล่าสุด"], ["30", "30 วันล่าสุด"], ["90", "90 วันล่าสุด"], ["custom", "กำหนดเอง…"],
+  ];
+  const STATUS_CHIPS = [
+    { key: "all", label: "ทั้งหมด" },
+    ...LEAD_INTEREST.filter((l) => l.key !== "spam").map((l) => ({ key: l.key, label: l.label })),
+    { key: "none", label: "ยังไม่ระบุ" },
+    { key: "spam", label: "สแปม" },
+  ];
+  const shortDate = (t) => { if (!t) return ""; try { return new Date(t).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "2-digit" }); } catch { return ""; } };
+  const extraFilterOn = stageFilter !== "all" || dataFilter !== "all" || (sourceFilter !== "all" && !(pageFilter === BESIGHT_PAGE_ID && sourceFilter === "instagram"));
+  const avatarOf = (r, size = "") => (
+    <span className={`cdb-avatar ${size}`} aria-hidden="true">
+      <span>{(r.customer_name || "?").trim().slice(0, 1).toUpperCase()}</span>
+      {r.profile_pic && <img src={r.profile_pic} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
+    </span>
+  );
+  const statusPill = (r) => {
+    const lv = leadInterestOf(leadStatusKey(r));
+    return lv ? <span className={`lead-pill lead-${lv.key}`}>{lv.label}</span> : <span className="cdb-pill-none">ยังไม่ระบุ</span>;
+  };
+  // ตัวเลือกสถานะในตาราง — select เนทีฟ (คีย์บอร์ด/จอเล็กใช้ง่าย) แต่งเป็นป้าย
+  const statusSelect = (r) => {
+    const key = leadStatusKey(r);
+    if (!canSetLeadStatus(r)) return statusPill(r);
+    return (
+      <span className={`cdb-status-select ${key ? `lead-pill lead-${key}` : "is-none"}`}>
+        {statusBusy === r.id ? <Loader2 size={12} className="animate-spin" /> : null}
+        <select
+          value={key || ""}
+          disabled={!!statusBusy}
+          aria-label={`สถานะของ ${r.customer_name || "ลูกค้า"}`}
+          onChange={(e) => {
+            const next = e.target.value;
+            if (!next) { if (key && key !== "spam") changeStatus(r, key); else if (key === "spam") changeStatus(r, "interested"); return; }
+            changeStatus(r, next);
+          }}
+        >
+          <option value="">ยังไม่ระบุ</option>
+          {LEAD_INTEREST.map((l) => <option key={l.key} value={l.key}>{l.label}{l.key === "spam" ? " (บล็อก)" : ""}</option>)}
+        </select>
+        <ChevronDown size={12} aria-hidden="true" />
+      </span>
+    );
+  };
+
   return (
-    <div className="space-y-4">
-      <div className="bg-[var(--surface)] rounded-2xl border border-[var(--line)] p-4 shadow-sm space-y-3">
-        <div className="flex items-start justify-between gap-3 flex-wrap">
-          <div>
-            <h3 className="font-semibold text-[var(--ink)]">รีพอร์ตลูกค้าทักแชท</h3>
-            <p className="text-xs text-[var(--ink-3)] mt-0.5">ข้อมูลลูกค้าทั้งหมดที่ซิงก์มาจาก Supabase — ค้นหา กรอง เรียงลำดับ และดาวน์โหลดได้</p>
-          </div>
-          {/* ปุ่มพวกนี้ทำงานได้ต่อเมื่อเลือกเพจแล้ว — เดิมโชว์ตลอดเวลาแบบกดไม่ได้
-              คนเปิดหน้ามาครั้งแรกจึงเห็นปุ่มเทา 3 ปุ่มก่อนจะรู้ว่าต้องเลือกเพจก่อน */}
-          <div className={`flex flex-wrap items-center gap-2 ${pageFilter ? "" : "hidden"}`}>
-            <input ref={importInputRef} type="file" accept=".xlsx,.xlsm" onChange={chooseImportFile} className="hidden" />
-            <button onClick={() => pageFilter ? importInputRef.current?.click() : setError("กรุณาเลือกเพจก่อน Import Excel")} disabled={!!importState?.loading} title="จับคู่ด้วยชื่อลูกค้าในเพจที่เลือก และเขียนทับเฉพาะช่องที่มีข้อมูลในไฟล์" className="border border-emerald-300 text-emerald-700 rounded-lg px-3 py-2 text-sm font-medium hover:bg-emerald-50 disabled:opacity-50 flex items-center gap-1.5">
-              {importState?.loading ? <Loader2 className="animate-spin" size={15} /> : <Upload size={15} />} Import Excel
-            </button>
-            <button onClick={() => { customerDatabaseReportCache.clear(); load(true); }} disabled={loading || !reportPageId} title="คลิกเพื่อดึงข้อมูลปัจจุบันจากฐานข้อมูลและอัปเดตให้ทุก user" className="bg-[var(--surface)] text-[var(--ink-2)] border border-[var(--line-strong)] rounded-control hover:bg-[var(--ground)] px-4 py-2 text-sm font-semibold   disabled:opacity-50 flex items-center gap-1.5">
-              {loading ? <Loader2 className="animate-spin" size={15} /> : <RefreshCw size={15} />} รีเฟรชข้อมูลล่าสุด
-            </button>
-            <button onClick={openExportDialog} disabled={!pageFilter || exporting} className="bg-[var(--surface)] text-[var(--ink-2)] border border-[var(--line-strong)] rounded-control px-3 py-2 text-sm font-medium hover:bg-[var(--ground)] disabled:opacity-50 flex items-center gap-1.5">
-              {exporting ? <Loader2 className="animate-spin" size={15} /> : <FileDown size={15} />} Export
-            </button>
-          </div>
+    <div className="cdb">
+      {/* หัวหน้า — ชื่อ + ปุ่มทำงาน (โชว์เมื่อเลือกเพจแล้ว) */}
+      <header className="cdb-head">
+        <div className="min-w-0">
+          <h2 className="cdb-title">จัดการลูกค้า</h2>
+          <p className="cdb-sub">ลูกค้าที่ทักแชท · แก้ข้อมูล · ตั้งสถานะ เปิดบัญชี / สนใจ / ไม่สนใจ / สแปม</p>
         </div>
-
-        {/* ลำดับบนหน้าจอ = ลำดับที่ต้องทำ: เลือกเพจ+ช่วงเวลา → กดดึง → แล้วค่อยมีของให้ค้นหา/กรอง
-            เดิมช่องค้นหากับตัวกรองอยู่ข้างบนกล่องนี้ ทั้งที่ยังไม่มีข้อมูลให้กรองเลย */}
-        <div className="rounded-card border border-[var(--line)] bg-[var(--ground)] p-3 space-y-2">
-          <div className="text-xs font-medium text-[var(--ink-2)]">เลือกเพจและช่วงเวลา แล้วกด “ดึงรายงาน”</div>
-          <div className="flex flex-wrap gap-2">
-          {/* IG ใช้ page_id เดียวกับเพจ BeSight — ตัวเลือก "(Instagram)" = เพจ BeSight + ที่มา Instagram
-              (เดิมต้องไปหาในตัวกรอง "ที่มา" ด้านล่าง ซึ่งโผล่หลังดึงรายงานแล้วเท่านั้น คนเลยหา IG ไม่เจอ) */}
-          <select value={pageFilter === BESIGHT_PAGE_ID && sourceFilter === "instagram" ? IG_OPTION : pageFilter}
-            onChange={(e) => {
-              const v = e.target.value;
-              if (v === IG_OPTION) { setPageFilter(BESIGHT_PAGE_ID); setSourceFilter("instagram"); return; }
-              setPageFilter(v);
-              if (sourceFilter === "instagram") setSourceFilter("all");
-            }} className={selCls} title="เพจ">
-            <option value="">— เลือกเพจ —</option>
-            {pages.map((p) => <option key={p.id} value={p.id}>{p.id === BESIGHT_PAGE_ID ? `${p.name} (Messenger + Instagram)` : p.name}</option>)}
-            {pages.some((p) => p.id === BESIGHT_PAGE_ID) && <option value={IG_OPTION}>BeSight (Instagram)</option>}
-          </select>
-          <select value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} className={selCls} title="ช่วงวันที่">
-            <option value="">— เลือกช่วงเวลา —</option>
-            <option value="all">ทุกช่วงเวลา</option>
-            <option value="today">วันนี้</option>
-            <option value="yesterday">เมื่อวาน</option>
-            <option value="last3">3 วันล่าสุด</option>
-            <option value="this_week">สัปดาห์นี้</option>
-            <option value="last_week">สัปดาห์ที่แล้ว</option>
-            <option value="this_month">เดือนนี้</option>
-            <option value="last_month">เดือนที่แล้ว</option>
-            <option value="this_year">ปีนี้</option>
-            <option value="last_year">ปีที่แล้ว</option>
-            <option value="7">7 วันล่าสุด</option>
-            <option value="30">30 วันล่าสุด</option>
-            <option value="90">90 วันล่าสุด</option>
-            <option value="custom">กำหนดเอง…</option>
-          </select>
-          {dateFilter === "custom" && (
-            <div className="flex items-center gap-1.5">
-              <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className={selCls} title="ตั้งแต่วันที่" />
-              <span className="text-[var(--ink-3)] text-sm">–</span>
-              <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className={selCls} title="ถึงวันที่" />
-            </div>
-          )}
-          {/* เดิมมี hover:bg-brand-700 กับ hover:bg-amber-300 อยู่ในคลาสเดียวกัน ตัวหลังชนะ
-              ปุ่มหลักสีน้ำเงินจึงเปลี่ยนเป็นสีเหลืองตอนชี้เมาส์ ผิดจากปุ่มหลักที่อื่นทั้งระบบ */}
-          <button onClick={pullReport} disabled={!pageFilter || !hasCompleteDateRange(dateFilter, dateFrom, dateTo) || loading} className="ds-btn ds-btn-primary px-4 py-2 text-sm disabled:opacity-50 flex items-center gap-1.5">
-            {loading ? <Loader2 className="animate-spin" size={15} /> : <FileDown size={15} />} ดึงรายงาน
+        <div className={`cdb-actions ${pageFilter ? "" : "hidden"}`}>
+          <input ref={importInputRef} type="file" accept=".xlsx,.xlsm" onChange={chooseImportFile} className="hidden" />
+          <button type="button" className="cdb-btn" onClick={() => pageFilter ? importInputRef.current?.click() : setError("กรุณาเลือกเพจก่อน Import Excel")} disabled={!!importState?.loading} title="จับคู่ด้วยชื่อลูกค้า แล้วเติมข้อมูลจากไฟล์ Excel">
+            {importState?.loading ? <Loader2 className="animate-spin" size={15} /> : <Upload size={15} />}<span>Import</span>
           </button>
-          </div>
+          <button type="button" className="cdb-btn" onClick={() => { customerDatabaseReportCache.clear(); load(true); }} disabled={loading || !reportPageId} title="ดึงข้อมูลปัจจุบันจากฐานข้อมูลใหม่">
+            {loading ? <Loader2 className="animate-spin" size={15} /> : <RefreshCw size={15} />}<span>รีเฟรช</span>
+          </button>
+          <button type="button" className="cdb-btn is-primary" onClick={openExportDialog} disabled={!pageFilter || exporting}>
+            {exporting ? <Loader2 className="animate-spin" size={15} /> : <FileDown size={15} />}<span>Export</span>
+          </button>
         </div>
+      </header>
 
-        {/* ค้นหา/กรอง = ทำงานกับข้อมูลที่ดึงมาแล้วเท่านั้น จึงโชว์หลังมีข้อมูล
-            ไม่ต้องมีป้าย "ขั้นที่ 2" อีก เพราะมันโผล่มาตอนที่ใช้ได้จริงพอดี */}
-        {reportPageId && (
-          <div className="space-y-2.5 rounded-card border border-[var(--line)] p-3">
-            <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหา ชื่อ / เบอร์ / ไอดีเทรด / username / ข้อความ" />
-            <div className="flex gap-1.5 overflow-x-auto -mx-0.5 px-0.5 pb-0.5">
-              <FilterPill active={stageFilter === "all"} onClick={() => setStageFilter("all")}>ทั้งหมด</FilterPill>
-              {CHAT_STAGES.map((st) => (
-                <FilterPill key={st.key} active={stageFilter === st.key} onClick={() => setStageFilter(st.key)}>{st.label}</FilterPill>
-              ))}
+      {/* ขั้นที่ 1: เลือกเพจ + ช่วงเวลา → ดึงรายงาน */}
+      <section className="cdb-pull" aria-label="เลือกเพจและช่วงเวลา">
+        {/* IG ใช้ page_id เดียวกับเพจ BeSight — "(Instagram)" = เพจ BeSight + ที่มา Instagram */}
+        <select value={pageFilter === BESIGHT_PAGE_ID && sourceFilter === "instagram" ? IG_OPTION : pageFilter}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v === IG_OPTION) { setPageFilter(BESIGHT_PAGE_ID); setSourceFilter("instagram"); return; }
+            setPageFilter(v);
+            if (sourceFilter === "instagram") setSourceFilter("all");
+          }} className="cdb-select" title="เพจ" aria-label="เพจ">
+          <option value="">เลือกเพจ</option>
+          {pages.map((p) => <option key={p.id} value={p.id}>{p.id === BESIGHT_PAGE_ID ? `${p.name} (Messenger + Instagram)` : p.name}</option>)}
+          {pages.some((p) => p.id === BESIGHT_PAGE_ID) && <option value={IG_OPTION}>BeSight (Instagram)</option>}
+        </select>
+        <select value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} className="cdb-select" title="ช่วงวันที่ทักครั้งแรก" aria-label="ช่วงเวลา">
+          <option value="">เลือกช่วงเวลา</option>
+          {dateOptions.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+        {dateFilter === "custom" && (
+          <div className="cdb-dates">
+            <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="cdb-select" title="ตั้งแต่วันที่" aria-label="ตั้งแต่วันที่" />
+            <span aria-hidden="true">–</span>
+            <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="cdb-select" title="ถึงวันที่" aria-label="ถึงวันที่" />
+          </div>
+        )}
+        <button type="button" onClick={pullReport} disabled={!pageFilter || !hasCompleteDateRange(dateFilter, dateFrom, dateTo) || loading} className="cdb-btn is-primary cdb-pull-go">
+          {loading ? <Loader2 className="animate-spin" size={15} /> : <Search size={15} />} ดึงรายงาน
+        </button>
+      </section>
+
+      {/* ขั้นที่ 2: ค้นหา + สถานะ + ตัวกรองเพิ่มเติม (โผล่เมื่อมีข้อมูลแล้ว) */}
+      {reportPageId && (
+        <section className="cdb-filters" aria-label="ค้นหาและกรอง">
+          <div className="cdb-search-row">
+            <div className="cdb-search">
+              <Search size={16} aria-hidden="true" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหา ชื่อ เบอร์ ไอดีเทรด TradingView" aria-label="ค้นหาลูกค้า" />
+              {q && <button type="button" onClick={() => setQ("")} aria-label="ล้างคำค้น"><X size={14} /></button>}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <select value={dataFilter} onChange={(e) => setDataFilter(e.target.value)} className={selCls} title="ข้อมูลติดต่อ">
+            <button type="button" className={`cdb-btn cdb-more ${moreFilters || extraFilterOn ? "is-on" : ""}`} onClick={() => setMoreFilters((v) => !v)} aria-expanded={moreFilters}>
+              <SlidersHorizontal size={15} /><span>ตัวกรอง</span>{extraFilterOn && <i className="cdb-more-dot" aria-hidden="true" />}
+            </button>
+          </div>
+          <div className="cdb-chips" role="tablist" aria-label="สถานะลูกค้า">
+            {STATUS_CHIPS.map((c) => {
+              const n = statusCounts?.[c.key];
+              return (
+                <button key={c.key} type="button" role="tab" aria-selected={statusFilter === c.key}
+                  className={`cdb-chip ${statusFilter === c.key ? "is-on" : ""} ${c.key !== "all" && c.key !== "none" ? `chip-${c.key}` : ""}`}
+                  onClick={() => setStatusFilter(c.key)}>
+                  {c.key !== "all" && c.key !== "none" && <i className={`cdb-chip-dot lead-${c.key}`} aria-hidden="true" />}
+                  {c.label}{n != null && <b>{n.toLocaleString()}</b>}
+                </button>
+              );
+            })}
+          </div>
+          {moreFilters && (
+            <div className="cdb-more-panel">
+              <select value={stageFilter} onChange={(e) => setStageFilter(e.target.value)} className="cdb-select" aria-label="ระยะ (Meta)">
+                <option value="all">ระยะ Meta: ทั้งหมด</option>
+                {CHAT_STAGES.map((st) => <option key={st.key} value={st.key}>{st.label}</option>)}
+              </select>
+              <select value={dataFilter} onChange={(e) => setDataFilter(e.target.value)} className="cdb-select" aria-label="ข้อมูลติดต่อ">
                 <option value="all">ข้อมูลติดต่อ: ทั้งหมด</option>
                 <option value="has">มีข้อมูลติดต่อ</option>
                 <option value="none">ยังไม่มีข้อมูล</option>
               </select>
-              <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} className={selCls} title="ที่มา">
+              <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} className="cdb-select" aria-label="ที่มา">
                 <option value="all">ที่มา: ทั้งหมด</option>
                 <option value="ad">โฆษณา</option>
                 <option value="organic">ออร์แกนิก</option>
                 <option value="instagram">Instagram</option>
                 <option value="unknown">ไม่ทราบ</option>
               </select>
-              {(q || stageFilter !== "all" || dataFilter !== "all" || sourceFilter !== "all") && (
-                <button type="button" onClick={() => { setQ(""); setStageFilter("all"); setDataFilter("all"); setSourceFilter("all"); }}
-                  className="text-xs text-[var(--ink-3)] underline hover:text-[var(--ink-2)]">ล้างตัวกรอง</button>
+              {(q || extraFilterOn || statusFilter !== "all") && (
+                <button type="button" className="cdb-link" onClick={() => { setQ(""); setStatusFilter("all"); setStageFilter("all"); setDataFilter("all"); if (!(pageFilter === BESIGHT_PAGE_ID && sourceFilter === "instagram")) setSourceFilter("all"); }}>ล้างตัวกรอง</button>
               )}
             </div>
+          )}
+          <div className="cdb-meta">
+            <span>พบ <b>{total.toLocaleString()}</b> คน{total > PAGE_SIZE ? ` · หน้า ${curPage}/${totalPages}` : ""}</span>
+            {reportRefreshedAt && (
+              <span>ข้อมูล ณ {new Date(reportRefreshedAt).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" })}{reportRefreshedBy ? ` · ${String(reportRefreshedBy).split("@")[0]}` : ""}</span>
+            )}
           </div>
-        )}
+        </section>
+      )}
 
-        {error && <div className="text-sm text-rose-600 bg-rose-50 rounded-lg px-3 py-2">{error}</div>}
-        {reportPageId && reportRefreshedAt && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3 py-2.5">
-            <div className="text-sm font-medium text-brand-900">ข้อมูลชุดนี้ดึงล่าสุด: {new Date(reportRefreshedAt).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "medium" })}{reportRefreshedBy ? <span className="ml-1 text-xs font-normal text-brand-700">โดย {reportRefreshedBy}</span> : null}</div>
-            <div className="text-xs text-brand-700">หากต้องการข้อมูลปัจจุบัน ให้คลิกปุ่ม “รีเฟรชข้อมูลล่าสุด” ด้านบน</div>
-          </div>
-        )}
-        {reportPageId && <div className="text-xs text-[var(--ink-3)]">พบ {total.toLocaleString()} รายการ{total > PAGE_SIZE ? ` — แสดงหน้า ${curPage}/${totalPages}` : ""}</div>}
-      </div>
+      {error && <div className="cdb-alert is-error">{error}</div>}
+      {msg && <div className={`cdb-alert ${msg.ok ? "is-ok" : "is-error"}`} role="status">{msg.text}<button type="button" onClick={() => setMsg(null)} aria-label="ปิด"><X size={14} /></button></div>}
 
       {exportDialogOpen && (
         <div className="customer-export-modal-backdrop fixed inset-0 z-[120] flex items-end sm:items-center justify-center sm:p-4" onMouseDown={(e) => { if (e.target === e.currentTarget && !exporting) setExportDialogOpen(false); }}>
@@ -2047,121 +2158,104 @@ export default function CustomerDatabaseTab({ onOpenChat }) {
         </div>
       )}
 
-      <div className="bg-[var(--surface)] rounded-2xl border border-[var(--line)] shadow-sm overflow-hidden">
+      <section className="cdb-list">
         {!reportPageId ? (
-          <EmptyState
-            icon={FileDown}
-            title="ยังไม่ได้ดึงรายงาน"
-            hint="เลือกเพจและช่วงเวลาด้านบน แล้วกด “ดึงรายงาน” เพื่อโหลดข้อมูลลูกค้า"
-          />
+          <EmptyState icon={FileDown} title="ยังไม่ได้ดึงรายงาน" hint="เลือกเพจและช่วงเวลาด้านบน แล้วกด “ดึงรายงาน”" />
         ) : rows === null ? (
-          <div className="p-6"><Spinner label="กำลังโหลดรายงาน..." /></div>
+          <div className="p-6"><Spinner label="กำลังโหลดรายชื่อลูกค้า..." /></div>
         ) : total === 0 ? (
-          <EmptyState
-            icon={Search}
-            title="ไม่พบข้อมูลตามเงื่อนไข"
-            hint="ลองล้างคำค้น หรือขยายช่วงวันที่/ตัวกรองข้อมูลติดต่อให้กว้างขึ้น"
-          />
+          <EmptyState icon={Search} title="ไม่พบลูกค้าตามเงื่อนไข" hint="ลองล้างคำค้น เปลี่ยนสถานะ หรือขยายช่วงเวลา" />
         ) : (
           <>
-            {/* มือถือ/แท็บเล็ต: การ์ดลิสต์ (แตะแถวเพื่อเปิดโปรไฟล์) — เดสก์ท็อปใช้ตารางด้านล่างแทน */}
-            <div className="md:hidden divide-y divide-slate-100">
-              {pageRows.map((r) => {
-                const st = CHAT_STAGES.find((s) => s.key === (r.stage_manual || r.stage || "new")) || CHAT_STAGES[0];
-                const initial = (r.customer_name || "?").trim().slice(0, 1).toUpperCase();
-                return (
-                  <button key={r.id} onClick={() => setDetailRow(r)} className="w-full text-left p-3.5 hover:bg-[var(--ground)] flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-full bg-[var(--ground)] text-[var(--ink-2)] flex items-center justify-center text-sm font-semibold shrink-0">{initial}</div>
-                    <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-[var(--ink)] text-[15px] truncate">{r.customer_name || "(ไม่มีชื่อ)"}</div>
-                      <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                        <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${st.cls}`}>{st.label}</span>
-                        <span className="text-xs text-[var(--ink-3)] truncate">{SOURCE_LABELS[srcOf(r)] || r.page_name || "-"} · {r.trade_id || "ไม่มีไอดีเทรด"}</span>
-                        {hasAddress(r.address) && <span className="inline-flex items-center gap-0.5 text-xs text-emerald-700 truncate"><MapPin size={11} />{shortArea(r.address) || "มีที่อยู่"}</span>}
-                      </div>
-                    </div>
-                    <ChevronRight size={18} className="text-[var(--ink-3)] shrink-0" />
+            {/* มือถือ: การ์ด (แบบหน้าแชท) — แตะเพื่อเปิดแผงแก้ข้อมูล */}
+            <ul className="cdb-cards md:hidden">
+              {pageRows.map((r) => (
+                <li key={r.id}>
+                  <button type="button" className="cdb-card" onClick={() => setDetailRow(r)}>
+                    {avatarOf(r)}
+                    <span className="cdb-card-body">
+                      <span className="cdb-card-top">
+                        <b className="cdb-card-name">{r.customer_name || "(ไม่มีชื่อ)"}</b>
+                        {r.awaiting_reply && !r.blocked_at && <i className="chat-row-wait-dot" title="ยังไม่มีใครตอบ" />}
+                        <span className="cdb-card-date">{shortDate(r.first_customer_message_at)}</span>
+                      </span>
+                      <span className="cdb-card-sub">
+                        {statusPill(r)}
+                        <span className="truncate">{r.trade_id ? `ไอดี ${r.trade_id}` : "ยังไม่มีไอดีเทรด"} · {srcOf(r) === "ad" ? "โฆษณา" : SOURCE_LABELS[srcOf(r)]}</span>
+                      </span>
+                    </span>
+                    <ChevronRight size={18} className="cdb-card-chev" aria-hidden="true" />
                   </button>
-                );
-              })}
-            </div>
+                </li>
+              ))}
+            </ul>
 
-            <div className="hidden md:block w-full overflow-hidden">
-              <table className="w-full table-fixed text-xs">
+            {/* จอคอม: ตาราง — ชื่อกดเปิดแชท · สถานะเปลี่ยนได้ในแถว · ช่องข้อมูลแก้ในที่ */}
+            <div className="cdb-table-wrap hidden md:block">
+              <table className="cdb-table">
                 <colgroup>
-                  <col className="w-[14%]" /><col className="w-[7%]" /><col className="w-[9%]" /><col className="w-[9%]" />
-                  <col className="w-[11%]" /><col className="w-[9%]" /><col className="w-[11%]" /><col className="w-[9%]" />
-                  <col className="w-[10%]" /><col className="w-[5%]" /><col className="w-[6%]" />
+                  <col style={{ width: "22%" }} /><col style={{ width: "12%" }} /><col style={{ width: "11%" }} /><col style={{ width: "11%" }} />
+                  <col style={{ width: "14%" }} /><col style={{ width: "11%" }} /><col style={{ width: "10%" }} /><col style={{ width: "9%" }} />
                 </colgroup>
                 <thead>
-                  <tr className="text-left text-xs text-[var(--ink-3)] border-b border-[var(--line)] bg-[var(--ground)]">
+                  <tr>
                     <SortHead k="customer_name">ลูกค้า</SortHead>
-                    <SortHead k="page_name">เพจ</SortHead>
-                    <SortHead k="trade_id" className="whitespace-nowrap">ไอดีเทรด</SortHead>
-                    <SortHead k="phone" className="whitespace-nowrap">เบอร์โทร</SortHead>
-                    <SortHead k="email" className="whitespace-nowrap">อีเมล</SortHead>
-                    <SortHead k="username" className="whitespace-nowrap">TradingView</SortHead>
-                    <th className="px-3 py-2 font-medium whitespace-nowrap">ที่อยู่</th>
-                    <SortHead k="psid" className="whitespace-nowrap">เฟสบุคไอดี</SortHead>
-                    <SortHead k="source" className="whitespace-nowrap">แหล่งที่มา</SortHead>
-                    <SortHead k="messages" className="text-center">ข้อความ</SortHead>
-                    <SortHead k="first_customer_message_at" className="whitespace-nowrap">แชทแรกของวัน</SortHead>
+                    <th className="px-3 py-2 font-medium">สถานะ</th>
+                    <SortHead k="trade_id">ไอดีเทรด</SortHead>
+                    <SortHead k="phone">เบอร์โทร</SortHead>
+                    <SortHead k="email">อีเมล</SortHead>
+                    <SortHead k="username">TradingView</SortHead>
+                    <SortHead k="source">ที่มา</SortHead>
+                    <SortHead k="first_customer_message_at">ทักครั้งแรก</SortHead>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody>
                   {pageRows.map((r) => (
-                    <tr key={r.id} className="hover:bg-[var(--ground)] align-top">
-                      <td className="px-2 py-2 min-w-0">
-                        <button onClick={() => onOpenChat?.(r.id, r.last_message_at)} title={`เปิดแชทของ ${r.customer_name || "ลูกค้า"}`} className="block w-full truncate text-left text-[var(--ink)] hover:text-brand-600 font-medium underline-offset-2 hover:underline">
-                          {r.customer_name || "(ไม่มีชื่อ)"}
-                        </button>
-                        {r.last_user_text && <div title={r.last_user_text} className="text-[10px] text-[var(--ink-3)] truncate">{r.last_user_text}</div>}
-                      </td>
-                      <td title={r.page_name || r.page_id || ""} className="px-1.5 py-2 text-[var(--ink-2)] truncate">{r.page_name || r.page_id || "-"}</td>
-                      <td className="px-1 py-1.5 min-w-0"><EditableCell row={r} field="trade_id" numeric onSaved={patchRow} /></td>
-                      <td className="px-1 py-1.5 min-w-0"><EditableCell row={r} field="phone" numeric onSaved={patchRow} /></td>
-                      <td className="px-1 py-1.5 min-w-0"><EditableCell row={r} field="email" onSaved={patchRow} /></td>
-                      <td className="px-1 py-1.5 min-w-0"><EditableCell row={r} field="username" onSaved={patchRow} /></td>
-                      <td className="px-1 py-1.5 min-w-0">
-                        {/* ที่อยู่ยาวเกินจะแก้ในช่องตาราง — กดแล้วเปิดโปรไฟล์ลูกค้า (มีกล่องที่อยู่ให้ดู/คัดลอก/แก้) */}
-                        <button type="button" onClick={() => setDetailRow(r)} title={hasAddress(r.address) ? formatAddress(r.address) : "คลิกเพื่อเพิ่มที่อยู่"}
-                          className="block w-full min-w-0 rounded px-1.5 py-0.5 text-left border border-transparent hover:border-[var(--line-strong)]">
-                          {hasAddress(r.address) ? (
-                            <>
-                              <span className="flex items-center gap-1 text-[11px] text-[var(--ink-2)] truncate"><MapPin size={10} className="shrink-0 text-emerald-600" />{shortArea(r.address) || "มีที่อยู่"}</span>
-                              <span className="block text-[10px] text-[var(--ink-3)] truncate">{r.address.name || r.address.line1}</span>
-                            </>
-                          ) : <span className="text-[11px] text-[var(--ink-3)]">—</span>}
-                        </button>
-                      </td>
-                      <td title={r.psid || ""} className="px-1.5 py-2 text-[var(--ink-3)] truncate">{r.psid || <span className="text-[var(--ink-3)]">—</span>}</td>
-                      <td className="px-1.5 py-2 min-w-0">
-                        {srcOf(r) === "ad" ? (
-                          <div className="min-w-0">
-                            <div className="text-[var(--ink-2)] truncate" title={`Ads ${adNameOf(r) || "โฆษณา"}`}>Ads {adNameOf(r) || "โฆษณา"}</div>
-                            {adIdOf(r) && <div className="text-[10px] text-[var(--ink-3)] truncate" title={adIdOf(r)}>ads id: {adIdOf(r)}</div>}
+                    <tr key={r.id} className={r.blocked_at ? "is-blocked" : ""}>
+                      <td>
+                        <div className="cdb-cell-person">
+                          {avatarOf(r, "is-sm")}
+                          <div className="min-w-0 flex-1">
+                            <div className="cdb-name-line">
+                              <button type="button" onClick={() => onOpenChat?.(r.id, r.last_message_at)} title={`เปิดแชทของ ${r.customer_name || "ลูกค้า"}`} className="cdb-name">
+                                {r.customer_name || "(ไม่มีชื่อ)"}
+                              </button>
+                              {r.awaiting_reply && !r.blocked_at && <i className="chat-row-wait-dot" title="ยังไม่มีใครตอบ" />}
+                            </div>
+                            <div className="cdb-name-sub" title={r.last_user_text || ""}>
+                              {hasAddress(r.address) && <MapPin size={10} className="shrink-0" />}
+                              <span className="truncate">{r.last_user_text || r.page_name || "-"}</span>
+                            </div>
                           </div>
-                        ) : (
-                          <span className="text-[var(--ink-3)] truncate block" title={SOURCE_LABELS[srcOf(r)]}>{SOURCE_LABELS[srcOf(r)]}</span>
-                        )}
+                          <button type="button" className="cdb-row-more" onClick={() => setDetailRow(r)} title="ดู/แก้ข้อมูลทั้งหมด" aria-label={`ข้อมูลของ ${r.customer_name || "ลูกค้า"}`}><Pencil size={14} /></button>
+                        </div>
                       </td>
-                      <td className="px-1 py-2 text-center text-[var(--ink-2)]">{r.user_message_count}/{r.message_count}</td>
-                      <td title={fmtTime(r.first_customer_message_at)} className="px-1.5 py-2 text-[var(--ink-3)] truncate">{fmtTime(r.first_customer_message_at)}</td>
+                      <td>{statusSelect(r)}</td>
+                      <td><EditableCell row={r} field="trade_id" numeric onSaved={patchRow} /></td>
+                      <td><EditableCell row={r} field="phone" numeric onSaved={patchRow} /></td>
+                      <td><EditableCell row={r} field="email" onSaved={patchRow} /></td>
+                      <td><EditableCell row={r} field="username" onSaved={patchRow} /></td>
+                      <td>
+                        {srcOf(r) === "ad"
+                          ? <span className="cdb-src is-ad" title={`Ads ${adNameOf(r) || "โฆษณา"}${adIdOf(r) ? ` (ads id: ${adIdOf(r)})` : ""}`}>{adNameOf(r) || "โฆษณา"}</span>
+                          : <span className="cdb-src">{SOURCE_LABELS[srcOf(r)]}</span>}
+                      </td>
+                      <td className="cdb-date" title={fmtTime(r.first_customer_message_at)}>{shortDate(r.first_customer_message_at) || "-"}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
             {totalPages > 1 && (
-              <div className="flex items-center justify-between gap-3 px-3 py-2.5 border-t border-[var(--line)] text-sm">
-                <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={curPage <= 1} className="px-3 py-1.5 rounded-lg border border-[var(--line-strong)] text-[var(--ink-2)] disabled:opacity-40 hover:bg-[var(--ground)]">ก่อนหน้า</button>
-                <span className="text-xs text-[var(--ink-3)]">หน้า {curPage} / {totalPages}</span>
-                <button onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={curPage >= totalPages} className="px-3 py-1.5 rounded-lg border border-[var(--line-strong)] text-[var(--ink-2)] disabled:opacity-40 hover:bg-[var(--ground)]">ถัดไป</button>
-              </div>
+              <nav className="cdb-pager" aria-label="เลื่อนหน้า">
+                <button type="button" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={curPage <= 1}>ก่อนหน้า</button>
+                <span>หน้า {curPage} / {totalPages}</span>
+                <button type="button" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={curPage >= totalPages}>ถัดไป</button>
+              </nav>
             )}
           </>
         )}
-      </div>
+      </section>
 
       {importState && !importState.loading && (
         <CustomerImportModal
@@ -2176,6 +2270,9 @@ export default function CustomerDatabaseTab({ onOpenChat }) {
         <CustomerDetailModal
           row={detailRow}
           onClose={() => setDetailRow(null)}
+          onOpenChat={onOpenChat}
+          onStatus={(key) => changeStatus(detailRow, key)}
+          statusBusy={statusBusy === detailRow.id}
           onSaved={(id, patch) => { patchRow(id, patch); setDetailRow((r) => (r?.id === id ? { ...r, ...patch } : r)); }}
         />
       )}
@@ -2239,7 +2336,9 @@ function CustomerImportModal({ state, pageName, onClose, onApply }) {
 }
 
 // รายละเอียดลูกค้า 1 คน — ดูบทสนทนาที่ดึงมา + แก้สถานะ/ข้อมูลติดต่อได้
-function CustomerDetailModal({ row, onClose, onSaved }) {
+// แผงข้อมูลลูกค้า (รีดีไซน์ 14 ธ.ค. 69) — มือถือเป็นชีตจากล่าง · จอคอมเป็นกล่องกลางจอ
+//   บนสุด = สถานะลูกค้า (ตั้งได้เฉพาะแชท BeSight/LINE OA) → ข้อมูลหลัก → ที่อยู่ → ระยะ Meta (ซ่อนในส่วนขั้นสูง)
+function CustomerDetailModal({ row, onClose, onSaved, onOpenChat, onStatus, statusBusy = false }) {
   const [form, setForm] = useState({
     stage: row.stage || "new",
     trade_id: row.trade_id || "",
@@ -2252,7 +2351,6 @@ function CustomerDetailModal({ row, onClose, onSaved }) {
   const [pushing, setPushing] = useState(false);
   const [pushResult, setPushResult] = useState(null);   // ผลส่งสถานะไป Meta (ทดสอบ)
   const fmt = (t) => { try { return new Date(t).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }); } catch { return t || "-"; } };
-  const transcript = Array.isArray(row.transcript) ? row.transcript : [];
   const srcLabel = (row.source === "ad" ? "โฆษณา" : row.source === "organic" ? "ออร์แกนิก" : row.source === "instagram" ? "Instagram" : "ไม่ทราบ") + (row.entry_ad_id ? ` #${row.entry_ad_id}` : "");
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -2296,109 +2394,101 @@ function CustomerDetailModal({ row, onClose, onSaved }) {
     }
   }
 
-  const fieldCls = "mt-1 w-full rounded-lg border border-[var(--line-strong)] px-3 py-2 text-sm";
+  const statusKey = leadStatusKey(row);
+  const canStatus = canSetLeadStatus(row);
+  const field = (k, label, props = {}) => (
+    <label className="cdb-field">
+      <span>{label}</span>
+      <input value={form[k]} onChange={(e) => set(k, e.target.value)} {...props} />
+    </label>
+  );
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 sm:p-4"
+      className="cdb-sheet-backdrop"
       onMouseDown={(e) => {
-        // ปิดเฉพาะเมื่อเริ่มกดบนฉากหลังจริง ๆ การลากเลือกข้อความใน input
-        // อาจปล่อยเมาส์นอกช่องและเกิด click ที่ ancestor ได้ จึงห้ามใช้ onClick ปิด modal
+        // ปิดเฉพาะเมื่อเริ่มกดบนฉากหลังจริง ๆ (ลากเลือกข้อความแล้วปล่อยนอกกล่องต้องไม่ปิด)
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-[var(--surface)] w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl max-h-[92vh] overflow-y-auto shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="sticky top-0 bg-[var(--surface)] border-b border-[var(--line)] px-4 py-3 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="font-semibold text-[var(--ink)] truncate">{row.customer_name || "(ไม่มีชื่อ)"}</h3>
-            <p className="text-xs text-[var(--ink-3)] truncate">{row.page_name || row.page_id} · เฟสบุคไอดี {row.psid || "-"}</p>
+      <div className="cdb-sheet" role="dialog" aria-modal="true" aria-label={`ข้อมูลของ ${row.customer_name || "ลูกค้า"}`} onClick={(e) => e.stopPropagation()}>
+        <div className="cdb-sheet-grip" aria-hidden="true" />
+        <header className="cdb-sheet-head">
+          <span className="cdb-avatar is-lg" aria-hidden="true">
+            <span>{(row.customer_name || "?").trim().slice(0, 1).toUpperCase()}</span>
+            {row.profile_pic && <img src={row.profile_pic} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
+          </span>
+          <div className="min-w-0 flex-1">
+            <h3>{row.customer_name || "(ไม่มีชื่อ)"}</h3>
+            <p>{row.page_name || row.page_id} · {srcLabel}</p>
           </div>
-          <button onClick={onClose} className="text-[var(--ink-3)] hover:text-[var(--ink-2)] p-1 shrink-0" aria-label="ปิด"><X size={20} /></button>
-        </div>
+          <button type="button" onClick={onClose} className="cdb-icon-btn" aria-label="ปิด"><X size={20} /></button>
+        </header>
 
-        <div className="p-4 space-y-5">
-          {/* สรุปข้อมูลที่มา */}
-          <div className="rounded-xl border border-[var(--line)] bg-[var(--ground)]/60 p-3">
-            <div className="text-[11px] text-[var(--ink-3)]">แหล่งที่มา: {srcLabel} · ข้อความลูกค้า/รวม: {row.user_message_count}/{row.message_count} · ล่าสุด: {fmt(row.last_message_at)}</div>
-          </div>
-
-          {/* ทดสอบส่งสถานะไป Meta (ติดเป็น Custom Label บนบทสนทนาของเพจ) */}
-          <div className="rounded-xl border border-[var(--line)] p-3 space-y-2">
-            <div className="flex items-center justify-between gap-3 flex-wrap">
-              <div>
-                <div className="text-sm font-medium text-[var(--ink-2)]">ส่งสถานะไป Meta (ทดสอบ)</div>
-                <p className="text-[11px] text-[var(--ink-3)]">ติดป้าย "{CHAT_STAGES.find((s) => s.key === row.stage)?.label || row.stage}" ให้ลูกค้าคนนี้บนกล่องข้อความของเพจ · แทนที่เฉพาะป้ายสถานะระบบเดิม (ป้ายอื่นที่แอดมินติดเอง เช่น "ชำระเงินแล้ว" ไม่ถูกแตะ)</p>
+        <div className="cdb-sheet-body">
+          <section>
+            <div className="cdb-sec-label">สถานะลูกค้า{statusBusy && <Loader2 size={12} className="animate-spin" />}</div>
+            {canStatus ? (
+              <div className="lead-status-picker" role="radiogroup" aria-label="สถานะลูกค้า">
+                {LEAD_INTEREST.map((l) => (
+                  <button key={l.key} type="button" role="radio" aria-checked={statusKey === l.key} disabled={statusBusy}
+                    onClick={() => onStatus?.(l.key)}
+                    title={l.key === "spam" ? "บล็อกทันที ทั้งในระบบและในเพจ Facebook" : statusKey === l.key ? "กดอีกครั้งเพื่อล้าง" : `ตั้งเป็น "${l.label}"`}
+                    className={`lead-status-btn lead-${l.key} ${statusKey === l.key ? "is-on" : ""}`}>
+                    {l.label}
+                  </button>
+                ))}
               </div>
-              <button onClick={pushToMeta} disabled={pushing || !row.psid} className="bg-brand-600 text-white rounded-lg px-3 py-2 text-sm font-medium hover:bg-brand-700 disabled:opacity-60 flex items-center gap-1.5 shrink-0">
-                {pushing ? <Loader2 className="animate-spin" size={14} /> : <RefreshCw size={14} />} ทดสอบส่งป้าย
-              </button>
-            </div>
-            {!row.psid && <div className="text-[11px] text-rose-500">ลูกค้าคนนี้ไม่มี PSID จึงส่งไม่ได้</div>}
-            {pushResult && (
-              <div className={`text-xs rounded-lg px-3 py-2 ${pushResult.ok ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-600"}`}>
-                {pushResult.ok ? "✓ " : "✗ "}{pushResult.msg}
-              </div>
+            ) : (
+              <div className="cdb-muted">{leadInterestOf(statusKey)?.label || "ยังไม่ระบุ"} — ตั้งสถานะได้เฉพาะแชท BeSight / LINE OA BeSight</div>
             )}
-          </div>
+            {statusKey === "spam" && <div className="cdb-muted mt-1.5">บล็อกไว้แล้ว — เลือกสถานะอื่นเพื่อปลดบล็อก (ทั้งในระบบและในเพจ Facebook)</div>}
+          </section>
 
-          {/* แก้ไขข้อมูล */}
-          <div>
-            <div className="text-sm font-medium text-[var(--ink-2)] mb-2">แก้ไขข้อมูล</div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs text-[var(--ink-3)]">สถานะ</label>
-                <select value={form.stage} onChange={(e) => set("stage", e.target.value)} className={fieldCls}>
-                  {CHAT_STAGES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="text-xs text-[var(--ink-3)]">ไอดีเทรด</label>
-                <input value={form.trade_id} onChange={(e) => set("trade_id", e.target.value)} className={fieldCls} />
-              </div>
-              <div>
-                <label className="text-xs text-[var(--ink-3)]">เบอร์โทร</label>
-                <input value={form.phone} onChange={(e) => set("phone", e.target.value)} className={fieldCls} />
-              </div>
-              <div>
-                <label className="text-xs text-[var(--ink-3)]">อีเมล</label>
-                <input value={form.email} onChange={(e) => set("email", e.target.value)} className={fieldCls} />
-              </div>
-              <div>
-                <label className="text-xs text-[var(--ink-3)]">Username (TradingView)</label>
-                <input value={form.username} onChange={(e) => set("username", e.target.value)} className={fieldCls} />
-              </div>
+          <section>
+            <div className="cdb-sec-label">ข้อมูลลูกค้า</div>
+            <div className="cdb-fields">
+              {field("trade_id", "ไอดีเทรด", { inputMode: "numeric" })}
+              {field("phone", "เบอร์โทร", { inputMode: "tel" })}
+              {field("email", "อีเมล", { inputMode: "email", type: "email" })}
+              {field("username", "User TradingView")}
             </div>
-            <div className="flex items-center gap-3 mt-3">
-              <button onClick={save} disabled={saving} className="bg-brand-600 text-white rounded-lg px-5 py-2 text-sm font-medium hover:bg-brand-700 disabled:opacity-60 flex items-center gap-2">
-                {saving ? <Loader2 className="animate-spin" size={15} /> : null} บันทึก
+            <div className="cdb-save-row">
+              <button type="button" onClick={save} disabled={saving} className="cdb-btn is-primary">
+                {saving ? <Loader2 className="animate-spin" size={15} /> : null} บันทึกข้อมูล
               </button>
-              {saved && <span className="text-sm text-emerald-700">บันทึกแล้ว</span>}
+              {saved && <span className="cdb-saved"><CheckCircle2 size={14} /> บันทึกแล้ว</span>}
+              {onOpenChat && (
+                <button type="button" onClick={() => { onClose(); onOpenChat(row.id, row.last_message_at); }} className="cdb-btn ml-auto">
+                  <MessageSquare size={15} /> เปิดแชท
+                </button>
+              )}
             </div>
-          </div>
+          </section>
 
           {/* ที่อยู่ลูกค้า — กล่องเดียวกับในหน้าตอบแชท บันทึกแยกปุ่ม */}
           <CustomerAddressBox row={row} onSaved={(patch) => onSaved?.(row.id, patch)} />
 
-          {/* บทสนทนาที่ดึงมา */}
-          <div>
-            <div className="text-sm font-medium text-[var(--ink-2)] mb-1">บทสนทนาที่ดึงมา ({transcript.length} ข้อความ)</div>
-            {transcript.length === 0 ? (
-              <div className="text-xs text-[var(--ink-3)] bg-[var(--ground)] rounded-lg px-3 py-4 text-center">
-                ยังไม่มีบทสนทนาเก็บไว้ — ต้อง deploy ฟังก์ชันซิงก์เวอร์ชันใหม่ + รัน migration แล้วซิงก์ใหม่ ระบบจึงจะเก็บบทสนทนาให้
+          {/* ระยะ Meta (Leads Center) + ทดสอบส่งป้าย — ใช้ไม่บ่อย ซ่อนไว้ */}
+          <details className="cdb-advanced">
+            <summary>ระยะ Meta และขั้นสูง</summary>
+            <div className="space-y-3 pt-3">
+              <label className="cdb-field">
+                <span>ระยะ (Leads Center ของ Meta)</span>
+                <select value={form.stage} onChange={(e) => set("stage", e.target.value)}>
+                  {CHAT_STAGES.map((st) => <option key={st.key} value={st.key}>{st.label}</option>)}
+                </select>
+              </label>
+              <div className="cdb-muted">เปลี่ยนระยะแล้วกด "บันทึกข้อมูล" — ส่งขึ้น Meta ให้อัตโนมัติ · ข้อความลูกค้า/รวม {row.user_message_count ?? 0}/{row.message_count ?? 0} · เฟสบุคไอดี {row.psid || "-"}</div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <button type="button" onClick={pushToMeta} disabled={pushing || !row.psid} className="cdb-btn">
+                  {pushing ? <Loader2 className="animate-spin" size={14} /> : <RefreshCw size={14} />} ทดสอบส่งป้ายไป Meta
+                </button>
+                {!row.psid && <span className="text-[11px] text-rose-500">ไม่มี PSID จึงส่งไม่ได้</span>}
               </div>
-            ) : (
-              <div className="space-y-2 max-h-[40vh] overflow-y-auto pr-1">
-                {transcript.map((m, i) => (
-                  <div key={i} className={`flex ${m.w === "u" ? "justify-start" : "justify-end"}`}>
-                    <div className={`max-w-[80%] rounded-2xl px-3 py-1.5 text-sm ${m.w === "u" ? "bg-[var(--ground)] text-[var(--ink)]" : "bg-brand-500 text-white"}`}>
-                      <div className="text-[10px] opacity-70 mb-0.5">{m.w === "u" ? "ลูกค้า" : "เพจ"}{m.at ? ` · ${fmt(m.at)}` : ""}</div>
-                      <div className="whitespace-pre-wrap break-words">{m.t}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+              {pushResult && <div className={`cdb-alert ${pushResult.ok ? "is-ok" : "is-error"}`}>{pushResult.msg}</div>}
+            </div>
+          </details>
         </div>
       </div>
     </div>

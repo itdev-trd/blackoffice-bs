@@ -29,6 +29,7 @@ import {
   MoreVertical,
   Lock,
   Sparkles,
+  Tv,
 } from "lucide-react";
 import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase/client";
 import { lsGet, lsSet } from "@/lib/utils/storage";
@@ -48,6 +49,7 @@ import { LEAD_INTEREST, leadInterestOf, leadInterestTitle } from "@/lib/constant
 import { avatarTone } from "@/lib/utils/avatar-tone";
 import { isChatPage, chatPageIds, loadChatPageAccess, isReadOnlyChatPage, CHAT_PAGE_IDS } from "@/lib/constants/chat-pages";
 import { pushLeadStageToMeta, pushStageLabelToMeta } from "@/lib/utils/lead-stage";
+import { hasFullData } from "@/lib/constants/roles";
 
 // ตัวเลือกอิโมจิชุดเต็มมีข้อมูลจำนวนมาก — โหลดเฉพาะตอนเปิดใช้ ไม่ถ่วงหน้าแชท/PWA ตอนเริ่มต้น
 const EmojiPicker = React.lazy(() => import("emoji-picker-react").then((module) => ({ default: module.default })));
@@ -616,6 +618,22 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   }, []);
   // จอที่มีแผงขวาแล้ว บังคับกลับโหมดตอบเสมอ
   const activeComposeRaw = hasSidePanel ? "reply" : composeMode;
+  // ปุ่ม "เพิ่มสิทธิ์" (อินดิเคเตอร์) แยกจากฟอร์มข้อมูลลูกค้า วางแบบเดียวกับ "เช็คไอดีเทรด" (14 ธ.ค. 69)
+  //   เห็นเฉพาะคนที่ใช้ฟีเจอร์ TV ได้ (แอดมินขึ้นไป หรือ owner ปล่อยแล้ว — ตรงกับใน CustomerDataForm)
+  const [tvGrantOn, setTvGrantOn] = useState(false);
+  useEffect(() => {
+    let stop = false;
+    (async () => {
+      const { data: u } = await supabase.auth.getUser();
+      const email = u?.user?.email;
+      const [{ data: p }, { data: tf }] = await Promise.all([
+        email ? supabase.from("user_permissions").select("role").eq("email", email).maybeSingle() : Promise.resolve({ data: null }),
+        supabase.from("settings").select("value").eq("key", "tv_features").maybeSingle(),
+      ]);
+      if (!stop) setTvGrantOn(hasFullData(p?.role) || tf?.value?.released === true);
+    })().catch(() => {});
+    return () => { stop = true; };
+  }, []);
   // โน้ต/แท็ก/สรุปบทสนทนา — เก็บ draft ของโน้ตแยกจาก selected เพราะพิมพ์แล้วค่อย save ตอน blur
   const [notesDraft, setNotesDraft] = useState("");
   const [notesSaving, setNotesSaving] = useState(false);
@@ -2138,21 +2156,39 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
     } finally { setSending(false); setPatternRun(null); notifyTyping(true); }
   }
 
-  async function blockCustomer(id, block) {
-    if (!id || blocking) return;
-    if (block && !window.confirm("บล็อกแชทนี้เป็นสแปม? แชทจะถูกซ่อนจากลิสต์ และข้อความใหม่ของลูกค้าคนนี้จะไม่เด้ง/ไม่แจ้งเตือน (ปลดบล็อกภายหลังได้จาก \"ดูที่บล็อกไว้\")")) return;
+  // บล็อก/ปลดบล็อก — block-customer บล็อกในเพจ Facebook ด้วย (IG/LINE บล็อกได้เฉพาะในระบบนี้)
+  //   spam = มาจากการเลือกสถานะ "สแปม" (บล็อกทันทีไม่ต้องยืนยัน — Danai เลือก 14 ธ.ค. 69) · ตั้ง lead_interest = spam ที่ server
+  async function blockCustomer(id, block, { spam = false } = {}) {
+    if (!id || blocking) return false;
+    if (block && !spam && !window.confirm("บล็อกแชทนี้เป็นสแปม? แชทจะถูกซ่อนจากลิสต์ และบล็อกในเพจ Facebook ด้วย (ลูกค้าส่งข้อความหาเพจไม่ได้จนกว่าจะปลดบล็อก)")) return false;
     setBlocking(true); setSendMsg("");
     try {
-      const { data, error } = await supabase.functions.invoke("block-customer", { body: { id, block } });
-      if (error || !data?.ok) { setSendMsg((block ? "บล็อกไม่สำเร็จ: " : "ปลดบล็อกไม่สำเร็จ: ") + (data?.error || error?.message || "ลองใหม่อีกครั้ง — อาจยังไม่ได้ deploy block-customer")); return; }
-      logActivity(block ? "block_customer" : "unblock_customer", { id, customer_name: selected?.customer_name });
+      const { data, error } = await supabase.functions.invoke("block-customer", { body: { id, block, spam: spam || undefined } });
+      if (error || !data?.ok) { setSendMsg((block ? "บล็อกไม่สำเร็จ: " : "ปลดบล็อกไม่สำเร็จ: ") + (data?.error || (error ? await readFunctionErrorMessage(error) : "") || "ลองใหม่อีกครั้ง")); return false; }
+      logActivity(block ? "block_customer" : "unblock_customer", { id, customer_name: selected?.customer_name, spam, meta: data.meta?.ok ? "ok" : (data.meta?.error || data.meta?.skipped || null) });
       setList((l) => (l || []).filter((x) => x.id !== id));   // ออกจากลิสต์ปัจจุบันทันที
       setSelected((s) => (s && s.id === id ? null : s));
-      setSendMsg(block ? "บล็อกแล้ว ✓ (ย้ายไป \"ดูที่บล็อกไว้\")" : "ปลดบล็อกแล้ว ✓");
+      const metaNote = data.meta?.ok ? (block ? " · บล็อกในเพจ Facebook แล้ว" : " · ปลดบล็อกในเพจ Facebook แล้ว")
+        : data.meta?.error ? ` · ⚠️ ${block ? "บล็อก" : "ปลดบล็อก"}ในเพจ Facebook ไม่สำเร็จ: ${data.meta.error}`
+        : data.meta?.skipped ? ` · ${data.meta.skipped}` : "";
+      setSendMsg((block ? `${spam ? "ตั้งเป็นสแปมและบล็อกแล้ว" : "บล็อกแล้ว"} ✓ (ย้ายไป "บล็อกไว้ (สแปม)")` : "ปลดบล็อกแล้ว ✓") + metaNote);
+      return true;
     } finally { setBlocking(false); }
   }
 
-  // ระดับความสนใจ (AI คัดกรอง) — เขียนผ่าน edge function chat-lead-screen เท่านั้น (หน้าเว็บไม่มีสิทธิ์เขียนคอลัมน์นี้)
+  // เลือกสถานะลูกค้า (เปิดบัญชี/สนใจ/ไม่สนใจ/สแปม) — สแปม = บล็อก · ออกจากสแปม = ปลดบล็อกก่อน
+  async function setLeadStatus(row, key) {
+    if (!row?.id) return;
+    const cur = row.lead_interest;
+    if (key === "spam") { if (cur !== "spam") await blockCustomer(row.id, true, { spam: true }); return; }
+    if (cur === "spam" || row.blocked_at) {
+      const ok = await blockCustomer(row.id, false);
+      if (!ok) return;
+    }
+    await leadInterestAction(row.id, { action: "set", level: cur === key ? null : key });
+  }
+
+  // สถานะลูกค้า — เขียนผ่าน edge function chat-lead-screen (action set) เท่านั้น (หน้าเว็บไม่มีสิทธิ์เขียนคอลัมน์นี้)
   //   screen = ให้ AI อ่านแชทนี้ตอนนี้ · set = แอดมินตั้งเอง (level null = ล้าง ให้ AI ประเมินใหม่ครั้งหน้า)
   async function leadInterestAction(id, body) {
     setLeadBusy({ id });
@@ -2559,49 +2595,33 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
       {/* ความสนใจ (AI คัดกรอง) — แยกจากป้าย/ระยะ ไม่ส่งไป Meta · เฉพาะแชท BeSight / LINE OA BeSight
           AI ประเมินเองเมื่อลูกค้าพิมพ์มาใหม่ (ทุก 10 นาที) · แชทเก่ากด "ให้ AI ประเมิน" ได้ · กดระดับ = ตั้งเอง (AI ไม่ทับ) · กดซ้ำ = ล้าง */}
       {CHAT_PAGE_IDS.includes(String(selected.page_id)) && !isComment && (() => {
-        const lv = leadInterestOf(selected.lead_interest);
-        const busy = leadBusy?.id === selected.id && !leadBusy?.error;
-        const manual = selected.lead_interest_by && selected.lead_interest_by !== "ai";
+        const busy = (leadBusy?.id === selected.id && !leadBusy?.error) || blocking;
         return (
           <div>
-            <div className="flex items-center justify-between gap-2 text-xs text-night-ink-3 mb-1">
-              <span className="inline-flex items-center gap-1"><Sparkles size={12} /> ความสนใจ (AI คัดกรอง)</span>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => leadInterestAction(selected.id, { action: "screen" })}
-                title="ให้ AI อ่านแชทนี้แล้วประเมินใหม่ตอนนี้"
-                className="ui-chip inline-flex items-center gap-1 rounded-full border border-night-border bg-night-surface2 px-2 py-0.5 text-[11px] font-medium text-night-ink-2 hover:text-night-ink disabled:opacity-50"
-              >
-                {busy ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />} {lv ? "ประเมินใหม่" : "ให้ AI ประเมิน"}
-              </button>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="text-xs text-night-ink-3 mb-1.5">สถานะลูกค้า</div>
+            <div className="lead-status-picker" role="radiogroup" aria-label="สถานะลูกค้า">
               {LEAD_INTEREST.map((l) => {
                 const active = selected.lead_interest === l.key;
                 return (
                   <button
                     key={l.key}
                     type="button"
+                    role="radio"
+                    aria-checked={active}
                     disabled={busy}
-                    onClick={() => leadInterestAction(selected.id, { action: "set", level: active ? null : l.key })}
-                    title={active ? "กดอีกครั้งเพื่อล้าง (ให้ AI ประเมินใหม่เมื่อลูกค้าพิมพ์มา)" : `ตั้งเป็น "${l.label}" เอง (AI จะไม่ทับ)`}
-                    className={`ui-chip text-[11px] font-medium px-2.5 py-1 rounded-full border disabled:opacity-60 ${
-                      active ? `${l.cls} border-transparent` : "bg-night-surface2 border-night-border text-night-ink-2 hover:text-night-ink hover:border-night-accent/50"
-                    }`}
+                    onClick={() => setLeadStatus(selected, l.key)}
+                    title={l.key === "spam" ? (active ? "กดสถานะอื่นเพื่อปลดบล็อก" : "บล็อกทันที ทั้งในระบบและในเพจ Facebook") : active ? "กดอีกครั้งเพื่อล้าง" : `ตั้งเป็น "${l.label}"`}
+                    className={`lead-status-btn lead-${l.key} ${active ? "is-on" : ""}`}
                   >
-                    <span aria-hidden>{l.icon}</span> {l.label}
+                    {l.label}
                   </button>
                 );
               })}
             </div>
             {leadBusy?.id === selected.id && leadBusy?.error && <div className="mt-1 text-[11px] text-danger-fg">{leadBusy.error}</div>}
-            {lv && (
-              <div className="mt-1 text-[11px] text-night-ink-3">
-                {manual ? `ตั้งเองโดย ${selected.lead_interest_by}` : selected.lead_interest_reason ? `AI: ${selected.lead_interest_reason}` : "AI ประเมินแล้ว"}
-              </div>
+            {selected.lead_interest && selected.lead_interest_by && (
+              <div className="mt-1 text-[11px] text-night-ink-3">ตั้งโดย {String(selected.lead_interest_by).split("@")[0]}</div>
             )}
-            {!lv && !busy && <div className="mt-1 text-[11px] text-night-ink-3">ยังไม่ได้ประเมิน — AI จะประเมินเองเมื่อลูกค้าพิมพ์มาใหม่</div>}
           </div>
         );
       })()}
@@ -3216,7 +3236,10 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
             {[
               { key: "all", label: "ทั้งหมด", on: !unreadOnly && !waitingOnly && !leadFilter && !showBlocked && !showDropped, go: () => { setUnreadOnly(false); setWaitingOnly(false); setLeadFilter(null); setShowBlocked(false); setShowDropped(false); } },
               { key: "waiting", label: waitingCount && !waitingOnly ? `รอตอบ ${waitingCount > 99 ? "99+" : waitingCount}` : "รอตอบ", on: waitingOnly, go: () => { setShowBlocked(false); setShowDropped(false); setWaitingOnly((v) => !v); } },
-              ...LEAD_INTEREST.map((l) => ({ key: l.key, label: l.label, on: leadFilter === l.key, go: () => setLeadFilter((cur) => (cur === l.key ? null : l.key)) })),
+              // สแปม = แชทที่บล็อกไว้ทั้งหมด (เลือกสแปม = บล็อกอัตโนมัติ · รวมที่บล็อกก่อนมีสถานะสแปม)
+              ...LEAD_INTEREST.map((l) => l.key === "spam"
+                ? { key: l.key, label: l.label, on: showBlocked, go: () => { setShowDropped(false); setLeadFilter(null); setUnreadOnly(false); setWaitingOnly(false); setShowBlocked((v) => !v); } }
+                : { key: l.key, label: l.label, on: leadFilter === l.key && !showBlocked, go: () => { setShowBlocked(false); setLeadFilter((cur) => (cur === l.key ? null : l.key)); } }),
               { key: "unread", label: "ยังไม่อ่าน", on: unreadOnly, go: () => { setShowBlocked(false); setShowDropped(false); setUnreadOnly((v) => !v); } },
             ].map((c) => (
               <button key={c.key} type="button" aria-pressed={c.on} onClick={c.go} className={`m-chip ${c.on ? "is-on" : ""}`}>{c.label}</button>
@@ -3249,26 +3272,6 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
             <FilterPill active={showDropped} onClick={() => { setShowDropped(true); setShowBlocked(false); setUnreadOnly(false); }} className={showDropped ? "" : "!bg-night-surface2 !border-night-border !text-night-ink-2"}>
               <span className="inline-flex items-center gap-1">🚫 ไม่สนใจ</span>
             </FilterPill>
-          </div>
-          {/* คัดกรองความสนใจด้วย AI — แยกจากป้าย/ระยะ กรองที่ฐานข้อมูลจึงเห็นครบทุกห้อง กดซ้ำเพื่อยกเลิก */}
-          <div className="hidden items-center gap-1.5 overflow-x-auto -mx-0.5 px-0.5 pb-0.5">
-            <span className="shrink-0 inline-flex items-center gap-1 text-[10.5px] font-medium text-night-ink-3" title="AI อ่านแชทที่ลูกค้าพิมพ์มาใหม่ทุก 10 นาที แล้วให้ระดับความสนใจ (ไม่ยุ่งกับป้าย/ระยะ และไม่ส่งไป Meta)">
-              <Sparkles size={11} /> AI คัดกรอง
-            </span>
-            {LEAD_INTEREST.map((l) => (
-              <button
-                key={l.key}
-                type="button"
-                onClick={() => setLeadFilter((cur) => (cur === l.key ? null : l.key))}
-                className={`ui-chip shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium border whitespace-nowrap ${
-                  leadFilter === l.key
-                    ? "bg-night-accent border-night-accent text-white"
-                    : "bg-night-surface2 border-night-border text-night-ink-2 hover:text-night-ink"
-                }`}
-              >
-                <span aria-hidden>{l.icon}</span> {l.label}
-              </button>
-            ))}
           </div>
           {/* เคลียร์จุดแดงทั้งช่องทางที่เปิดอยู่ — จำนวนมาจากตัวนับฐานข้อมูล (ตัวเดียวกับจุดแดง) */}
           {(scopeUnreadCount() > 0 || markAllMsg) && (
@@ -3430,10 +3433,10 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                   x.unread
                     ? { key: "read", label: "อ่านแล้ว", icon: "✓", className: "is-read", onClick: () => setUnreadById(x.id, false) }
                     : { key: "unread", label: "ยังไม่อ่าน", icon: "●", className: "is-unread", onClick: () => setUnreadById(x.id, true) },
-                  // AI คัดกรองรับเฉพาะ BeSight + LINE OA (chat-lead-screen เช็คซ้ำฝั่ง server)
-                  ...(CHAT_PAGE_IDS.includes(String(x.page_id)) ? [x.lead_interest === "hot"
-                    ? { key: "unhot", label: "ล้างระดับ", icon: "🔥", className: "is-muted", onClick: () => leadInterestAction(x.id, { action: "set", level: null }) }
-                    : { key: "hot", label: "สนใจมาก", icon: "🔥", className: "is-hot", onClick: () => leadInterestAction(x.id, { action: "set", level: "hot" }) }] : []),
+                  // สถานะลูกค้ารับเฉพาะ BeSight + LINE OA (chat-lead-screen เช็คซ้ำฝั่ง server)
+                  ...(CHAT_PAGE_IDS.includes(String(x.page_id)) ? [x.lead_interest === "interested"
+                    ? { key: "uninterested", label: "ล้างสถานะ", icon: "🙂", className: "is-muted", onClick: () => leadInterestAction(x.id, { action: "set", level: null }) }
+                    : { key: "interested", label: "สนใจ", icon: "🙂", className: "is-hot", onClick: () => leadInterestAction(x.id, { action: "set", level: "interested" }) }] : []),
                 ]}>
                 <button onClick={() => openChat(x)} onMouseEnter={() => prefetchChat(x)} onMouseLeave={cancelPrefetch} onFocus={() => prefetchChat(x)} className={`chat-row w-full text-left p-3 hover:bg-night-surface2 flex gap-2.5 ${x.unread ? "is-unread" : ""} ${selected?.id === x.id ? "bg-night-accent/15 chat-item-active" : ""}`}>
                   <div className="relative shrink-0">
@@ -3450,6 +3453,8 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                       <span className="flex items-center gap-1.5 min-w-0">
                         {x.unread && <span className="chat-row-unread-dot w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />}
                         <span className={`chat-row-name text-sm truncate ${x.unread ? "font-bold text-night-ink" : "font-medium text-night-ink"}`}>{chatName(x)}</span>
+                        {/* จุดแดงหลังชื่อ = ลูกค้าทักมาแล้วยังไม่มีใครตอบ (แบบ Messenger) */}
+                        {x.awaiting_reply && !x.blocked_at && !isCommentChat(x) && !isReadOnlyChatPage(x.page_id) && <span className="chat-row-wait-dot" title="ยังไม่มีใครตอบ" aria-label="ยังไม่มีใครตอบ" />}
                       </span>
                       <span className="chat-row-time text-[10px] text-night-ink-3 shrink-0" title={fmt(x.last_message_at)}>{listTime(x.last_message_at)}</span>
                     </div>
@@ -3877,14 +3882,30 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                   </div>
                   </MobileSheet>
                 )}
-                {activeCompose === "customer" && (
-                  <MobileSheet title={chatName(selected, "ข้อมูลลูกค้า")} onClose={() => { setComposeMode("reply"); clearFormActivity(); }}>
+                {activeCompose === "tv" && (
+                  <MobileSheet title={`เพิ่มสิทธิ์ · ${chatName(selected, "ลูกค้า")}`} onClose={() => { setComposeMode("reply"); clearFormActivity(); }}>
                   <div {...formActivityProps} className="m-sheet-body">
-                    {/* ความสนใจ (AI) + สรุป + ระยะ มาก่อน — ตัดสินใจได้ในจอแรก แล้วค่อยกรอกข้อมูลด้านล่าง */}
-                    <div className="mb-3">{ConversationInsights()}</div>
                     <CustomerDataForm
                       darkMode
                       compact
+                      section="tv"
+                      row={selected}
+                      onSaved={(v) => {
+                        setSelected((sel) => (sel ? { ...sel, ...v } : sel));
+                        setList((l) => (l || []).map((x) => (x.id === selected.id ? { ...x, ...v } : x)));
+                      }}
+                    />
+                  </div>
+                  </MobileSheet>
+                )}
+                {activeCompose === "customer" && (
+                  <MobileSheet title={chatName(selected, "ข้อมูลลูกค้า")} onClose={() => { setComposeMode("reply"); clearFormActivity(); }}>
+                  <div {...formActivityProps} className="m-sheet-body">
+                    {/* ฟอร์มข้อมูลลูกค้ามาก่อน (ใช้บ่อยสุด — Danai 14 ธ.ค. 69) แล้วค่อยสถานะลูกค้า/สรุป/ระยะข้อมูลด้านล่าง */}
+                    <CustomerDataForm
+                      darkMode
+                      compact
+                      section={tvGrantOn ? "data" : "all"}
                       addressDraft={addressDraft}
                       row={selected}
                       onSaved={(v) => {
@@ -3892,6 +3913,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                         setList((l) => (l || []).map((x) => (x.id === selected.id ? { ...x, ...v } : x)));
                       }}
                     />
+                    <div className="mt-4">{ConversationInsights()}</div>
                     {/* ย้ายมาจากเมนูแฮมเบอร์เกอร์ที่ถอดออกไป — บนจอแคบไม่มีแผงขวา
                         ถ้าไม่ย้ายมา จะกดทำเป็นอ่านแล้ว/ไม่สนใจ/บล็อก จากมือถือไม่ได้เลย */}
                     <div className="mt-2.5 space-y-2 border-t border-night-border pt-2.5">
@@ -4141,6 +4163,9 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                   <button onClick={() => fileInputRef.current?.click()} disabled={isCommentChat(selected)} className="chat-tool-button chat-tool-attach disabled:opacity-30" title={isCommentChat(selected) ? "การตอบใต้คอมเมนต์ไม่รองรับไฟล์แนบ" : "แนบไฟล์/รูป"}><Paperclip size={16} /><span>แนบไฟล์</span></button>
                   <input ref={fileInputRef} type="file" multiple className="hidden" onChange={onFile} accept="image/*,video/*,application/pdf" />
                   <button onClick={() => setSavedOpen((o) => !o)} className={`chat-tool-button chat-tool-saved ${savedOpen ? "is-active" : ""}`} title="ข้อความตอบกลับที่บันทึกไว้"><MessageSquare size={16} /><span>ข้อความบันทึก</span><b>{savedReplies.length}</b></button>
+                  {!hasSidePanel && tvGrantOn && !isCommentChat(selected) && !isReadOnlyChatPage(selected.page_id) && (
+                    <button type="button" onClick={() => { setComposeMode("tv"); if (isTouchRef.current) markFormActivity(); }} className="chat-tool-button chat-tool-tv" title="เพิ่มสิทธิ์อินดิเคเตอร์ (TradingView)"><Tv size={16} /><span>เพิ่มสิทธิ์</span></button>
+                  )}
                   {!hasSidePanel && isBeSightPage(selected) && (
                     <button type="button" onClick={() => { setComposeMode("trade"); if (isTouchRef.current) markFormActivity(); }} className="chat-tool-button" title="เช็คไอดีเทรด"><CheckCircle2 size={16} /><span>เช็คไอดี</span></button>
                   )}
@@ -4260,6 +4285,19 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                 <div className="text-[10px] text-night-ink-3 break-all">{selected.source === "line" ? "LINE" : "FB"} {selected.psid || "-"}</div>
               </div>
             </div>
+            {lockedBy ? (
+              <div className="chat-lock-panel">{renderLockCard(true)}</div>
+            ) : <div {...formActivityProps} className="chat-panel-work space-y-3">
+            <CustomerDataForm darkMode section={tvGrantOn ? "data" : "all"} addressDraft={addressDraft} row={selected} onSaved={(v) => { setSelected((s) => (s ? { ...s, ...v } : s)); setList((l) => (l || []).map((x) => (x.id === selected.id ? { ...x, ...v } : x))); }} />
+            {/* ฟอร์มข้อมูลลูกค้าอยู่บนสุด (ใช้บ่อยสุด — Danai 14 ธ.ค. 69) → สถานะลูกค้า/สรุป/ระยะ → เช็คไอดี → ที่มา */}
+            {ConversationInsights()}
+            {isBeSightPage(selected) && <TradeIdChecker darkMode />}
+            {/* เพิ่มสิทธิ์อินดิเคเตอร์ — กล่องของตัวเองถัดจากเช็คไอดีเทรด (มีข้อมูลลูกค้าให้กดคัดลอก) */}
+            {tvGrantOn && !isCommentChat(selected) && !isReadOnlyChatPage(selected.page_id) && (
+              <div className="chat-tv-box">
+                <CustomerDataForm darkMode compact section="tv" hideWhenOff row={selected} onSaved={(v) => { setSelected((s) => (s ? { ...s, ...v } : s)); setList((l) => (l || []).map((x) => (x.id === selected.id ? { ...x, ...v } : x))); }} />
+              </div>
+            )}
             <div className="text-xs space-y-1.5">
               <div><span className="text-night-ink-3">ประเทศ:</span> <span className="text-night-ink">{selected.country || "ไม่ทราบ"}</span></div>
               <div><span className="text-night-ink-3">ภาษา:</span> <span className="text-night-ink">{selected.cust_lang || "-"}</span></div>
@@ -4271,12 +4309,6 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
               {!adLoading && adSources.length === 0 && <div className="text-[11px] text-night-ink-2">{srcLabel(selected)}</div>}
               {adSources.map(renderAd)}
             </div>
-            {lockedBy ? (
-              <div className="chat-lock-panel">{renderLockCard(true)}</div>
-            ) : <div {...formActivityProps} className="chat-panel-work">
-            <CustomerDataForm darkMode addressDraft={addressDraft} row={selected} onSaved={(v) => { setSelected((s) => (s ? { ...s, ...v } : s)); setList((l) => (l || []).map((x) => (x.id === selected.id ? { ...x, ...v } : x))); }} />
-            {isBeSightPage(selected) && <TradeIdChecker darkMode />}
-            {ConversationInsights()}
             {retentionBox}
             <button onClick={() => blockCustomer(selected.id, !selected.blocked_at)} disabled={blocking}
               className={`w-full rounded-lg px-3 py-2 text-sm font-medium flex items-center justify-center gap-1.5 disabled:opacity-50 ${selected.blocked_at ? "border border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/15" : "border border-rose-500/40 text-rose-400 hover:bg-rose-500/15"}`}>

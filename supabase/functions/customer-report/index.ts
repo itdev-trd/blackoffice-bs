@@ -11,12 +11,12 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 });
 const PAGE_SIZE = 50;
 const MAX_ROWS = 50_000;
-const SELECT_COLUMNS = "id,customer_name,page_id,page_name,trade_id,phone,email,username,address,psid,source,entry_ad_id,entry_ad_name,comment_ad_name,comment_ad_names,comment_ad_ids,comment_is_ad,last_user_text,user_message_count,message_count,first_customer_message_at,last_message_at,stage,stage_manual,meta_push_status,meta_push_at,meta_push_error";
+const SELECT_COLUMNS = "id,customer_name,page_id,page_name,trade_id,phone,email,username,address,psid,source,entry_ad_id,entry_ad_name,comment_ad_name,comment_ad_names,comment_ad_ids,comment_is_ad,last_user_text,user_message_count,message_count,first_customer_message_at,last_message_at,stage,stage_manual,meta_push_status,meta_push_at,meta_push_error,lead_interest,lead_interest_by,blocked_at,profile_pic,awaiting_reply,country,broker";
 const VALID_DATE_FILTERS = new Set(["all", "today", "yesterday", "last3", "this_week", "last_week", "this_month", "last_month", "this_year", "last_year", "7", "30", "90", "custom"]);
 const SORT_COLUMNS: Record<string, string> = {
   customer_name: "customer_name", page_name: "page_name", trade_id: "trade_id", phone: "phone",
   email: "email", username: "username", psid: "psid", source: "source", messages: "user_message_count",
-  stage: "stage", first_customer_message_at: "first_customer_message_at", last_message_at: "first_customer_message_at", synced_at: "first_customer_message_at",
+  stage: "stage", status: "lead_interest", first_customer_message_at: "first_customer_message_at", last_message_at: "first_customer_message_at", synced_at: "first_customer_message_at",
 };
 
 const clean = (value: unknown, max = 200) => String(value ?? "").trim().slice(0, max);
@@ -58,7 +58,7 @@ const presetRange = (preset: string, from: string, to: string, now = new Date())
 };
 
 async function cacheKey(pageId: string, dateFilter: string, dateFrom: string, dateTo: string) {
-  const bytes = new TextEncoder().encode(JSON.stringify({ version: 2, pageId, dateFilter, dateFrom, dateTo }));
+  const bytes = new TextEncoder().encode(JSON.stringify({ version: 3, pageId, dateFilter, dateFrom, dateTo }));
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -129,6 +129,9 @@ Deno.serve(async (req) => {
     const dataFilter = clean(body.data_filter, 20) || "all";
     const source = clean(body.source_filter, 20) || "all";
     const search = clean(body.q, 200).toLocaleLowerCase("th-TH");
+    // สถานะลูกค้า (แอดมินเลือกในแชท 14 ธ.ค. 69) — บล็อกไว้ = สแปม · ทั้งหมด = ไม่รวมสแปม
+    const statusFilter = clean(body.status_filter, 20) || "all";
+    const statusOf = (row: any) => (row.blocked_at ? "spam" : row.lead_interest || "none");
     if (stage !== "all") rows = rows.filter((row) => row.stage === stage);
     if (dataFilter === "has") rows = rows.filter((row) => row.phone || row.trade_id || row.username);
     if (dataFilter === "none") rows = rows.filter((row) => !row.phone && !row.trade_id && !row.username);
@@ -140,6 +143,13 @@ Deno.serve(async (req) => {
       const fields = ["customer_name", "phone", "trade_id", "username", "email", "psid", "last_user_text", "page_name", "entry_ad_id"];
       rows = rows.filter((row) => fields.some((field) => String(row[field] ?? "").toLocaleLowerCase("th-TH").includes(search)));
     }
+    const statusCounts: Record<string, number> = { all: 0, opened: 0, interested: 0, not_interested: 0, spam: 0, none: 0 };
+    for (const row of rows) {
+      const st = statusOf(row);
+      statusCounts[st] = (statusCounts[st] || 0) + 1;
+      if (st !== "spam") statusCounts.all++;
+    }
+    rows = statusFilter === "all" ? rows.filter((row) => statusOf(row) !== "spam") : rows.filter((row) => statusOf(row) === statusFilter);
     const sortColumn = SORT_COLUMNS[clean(body.sort_key, 40)] || "first_customer_message_at";
     const direction = body.sort_dir === "asc" ? 1 : -1;
     rows.sort((a, b) => String(a[sortColumn] ?? "").localeCompare(String(b[sortColumn] ?? ""), "th", { numeric: true }) * direction);
@@ -147,7 +157,7 @@ Deno.serve(async (req) => {
     const total = rows.length;
     const start = (page - 1) * PAGE_SIZE;
     return json({
-      ok: true, rows: rows.slice(start, start + PAGE_SIZE), total, cached: servedFromCache,
+      ok: true, rows: rows.slice(start, start + PAGE_SIZE), total, cached: servedFromCache, status_counts: statusCounts,
       refreshed_at: snapshot.refreshed_at, refreshed_by: snapshot.refreshed_by,
     });
   } catch (error) {

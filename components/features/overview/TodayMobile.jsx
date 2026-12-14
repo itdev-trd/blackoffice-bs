@@ -81,11 +81,12 @@ export default function TodayMobile({ perm }) {
           .eq("awaiting_reply", true).is("blocked_at", null).is("not_interested_at", null).in("page_id", pages)
           .gte("last_message_at", new Date(Date.now() - 86_400_000).toISOString())
           .order("last_message_at", { ascending: false }).limit(200),
-        base().select("id, customer_name, profile_pic, last_message_at, lead_interest_reason, awaiting_reply")
-          .eq("lead_interest", "hot").is("blocked_at", null).in("page_id", pages)
+        // สถานะ "สนใจ" (แอดมินตั้งเอง — ปิด AI คัดกรองแล้ว 14 ธ.ค. 69)
+        base().select("id, customer_name, profile_pic, last_message_at, lead_interest_by, awaiting_reply")
+          .eq("lead_interest", "interested").is("blocked_at", null).in("page_id", pages)
           .order("last_message_at", { ascending: false }).limit(5),
         base().select("id", { count: "exact", head: true })
-          .eq("lead_interest", "hot").gte("lead_interest_at", today).in("page_id", pages),
+          .eq("lead_interest", "opened").gte("lead_interest_at", today).in("page_id", pages),
         base().select("source").gte("first_customer_message_at", today).in("page_id", pages).limit(1000),
       ]);
       const cutoff = Date.now() - OVERDUE_MIN * 60_000;
@@ -191,9 +192,9 @@ export default function TodayMobile({ perm }) {
 
       <div className="today-grid today-grid-a">
         <Link href={ROUTE_PATH.inbox} className="today-card today-stat">
-          <span className="today-stat-label is-hot"><span className="today-dot" /> สนใจมาก</span>
+          <span className="today-stat-label is-hot"><span className="today-dot" /> เปิดบัญชี</span>
           <strong>{d ? int(d.hotToday) : "–"}</strong>
-          <span className="today-muted">AI คัดกรองวันนี้</span>
+          <span className="today-muted">ตั้งสถานะวันนี้</span>
         </Link>
         <Link href={ROUTE_PATH.inbox} className="today-card today-stat">
           <span className="today-stat-label"><span className="today-dot" /> ทักใหม่</span>
@@ -205,10 +206,10 @@ export default function TodayMobile({ perm }) {
       <section className="today-card today-hot" aria-label="ลูกค้าน่าปิดการขาย">
         <div className="today-card-head">
           <h2>ลูกค้าน่าปิดการขาย</h2>
-          <Link href={`${ROUTE_PATH.inbox}?lead=hot`}>ดูทั้งหมด</Link>
+          <Link href={`${ROUTE_PATH.inbox}?lead=interested`}>ดูทั้งหมด</Link>
         </div>
         {!d && <p className="today-muted today-pad">กำลังโหลด…</p>}
-        {d && d.hot.length === 0 && <p className="today-muted today-pad">ยังไม่มีลูกค้าที่ AI ให้ระดับ "สนใจมาก" — ระบบประเมินแชทใหม่ทุก 10 นาที</p>}
+        {d && d.hot.length === 0 && <p className="today-muted today-pad">ยังไม่มีลูกค้าสถานะ "สนใจ" — ตั้งได้ในแผงข้อมูลลูกค้าของแต่ละแชท</p>}
         <ul className="today-list">
           {(d?.hot || []).map((r) => (
             <li key={r.id}>
@@ -216,7 +217,7 @@ export default function TodayMobile({ perm }) {
                 <Avatar row={r} />
                 <span className="today-row-text">
                   <b>{r.customer_name || "(ไม่มีชื่อ)"}</b>
-                  <span>{r.lead_interest_reason || "AI ให้ระดับสนใจมาก"}</span>
+                  <span>สนใจ{r.lead_interest_by ? ` · ตั้งโดย ${String(r.lead_interest_by).split("@")[0]}` : ""}</span>
                 </span>
                 <span className={`today-when ${r.awaiting_reply ? "is-waiting" : ""}`}>{r.awaiting_reply ? <Clock size={12} /> : null}{ago(r.last_message_at)}</span>
               </Link>

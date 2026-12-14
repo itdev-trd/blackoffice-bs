@@ -2,7 +2,7 @@
 // กระดานแต้มโบนัส — อ่านจากสมุด point_events (append-only) ไม่คิดแต้มสดอีกแล้ว
 //
 // ทุกคน (มีเมนูกระดานแต้ม): overview · events · file_dispute · list_disputes · rules_history
-// เฉพาะ owner: resolve_dispute · adjust · reverse · close_period · rules_set · backfill
+// เฉพาะ owner: analytics · resolve_dispute · adjust · reverse · close_period · rules_set · backfill
 // ทุก action ของ owner ลง activity_log ด้วย (ใคร ทำอะไร กับแต้มของใคร เมื่อไหร่)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { authorizeRequest, isOwner } from "../_shared/permissions.ts";
@@ -243,6 +243,70 @@ Deno.serve(async (req) => {
     }
 
     // ================= ต่อจากนี้เฉพาะ owner =================
+
+    // ---------- วิเคราะห์รายวัน (owner เท่านั้น · 14 ธ.ค. 69) ----------
+    // แต้มต่อวัน แยกในเวลา/นอกเวลา + เวลาตอบเฉลี่ย (วินาที) แยกในเวลา/นอกเวลา ต่อคนต่อวัน
+    // เวลาตอบ = reply_at − msg_at จาก evidence ของแต้มตอบแชท (นับรอบที่ได้ 0 แต้มเพราะติดเพดานด้วย)
+    // รายการคืนแต้ม/คิดใหม่ (refund_of/regrade_of) นับแต้มเข้าวันของมัน แต่ไม่นับเป็นการตอบซ้ำ
+    // อ่านแค่ตาราง point_events ของเดือนนั้น (ตารางเล็ก ไม่แตะ chat_customers)
+    if (action === "analytics") {
+      const deny = ownerOnly(); if (deny) return deny;
+      // period "all" = ทุกเดือนรวมกัน (หน้าเว็บจัดกลุ่มเป็นรายเดือนเอง) · ไม่งั้นเดือนเดียวตาม periodArg
+      const allTime = body?.period === "all";
+      const cols = "id, staff_email, kind, points, occurred_at, msg_at:evidence->>msg_at, reply_at:evidence->>reply_at, refund_of:evidence->>refund_of, regrade_of:evidence->>regrade_of";
+      const [rows, names] = await Promise.all([
+        allTime
+          ? fetchAll((a, b) => admin.from("point_events").select(cols).order("id").range(a, b))
+          : eventsOf(periodArg, cols),
+        nicknames(),
+      ]);
+      const cells = new Map<string, any>();
+      for (const r of rows) {
+        const at = new Date(r.occurred_at).getTime();
+        if (!Number.isFinite(at)) continue;
+        const date = thaiDateOf(at);
+        const staff = String(r.staff_email);
+        const key = `${date}|${staff}`;
+        const c = cells.get(key) || {
+          date, staff, pts: 0, pts_office: 0, pts_off: 0, pts_tv: 0, pts_other: 0,
+          n_office: 0, n_off: 0, sec_office: 0, sec_off: 0, timed_office: 0, timed_off: 0,
+          slow_office: 0, slow_off: 0, w_office: [] as number[], w_off: [] as number[],
+        };
+        const pts = Number(r.points) || 0;
+        c.pts += pts;
+        if (r.kind === "reply_office") c.pts_office += pts;
+        else if (r.kind === "reply_offhours") c.pts_off += pts;
+        else if (r.kind === "tv_grant" || r.kind === "tv_renew") c.pts_tv += pts;
+        else c.pts_other += pts;
+        const isReply = r.kind === "reply_office" || r.kind === "reply_offhours";
+        if (isReply && !r.refund_of && !r.regrade_of) {
+          const off = r.kind === "reply_offhours";
+          if (off) c.n_off++; else c.n_office++;
+          const sec = (new Date(r.reply_at).getTime() - new Date(r.msg_at).getTime()) / 1000;
+          // รอบที่ลูกค้าทักทิ้งไว้เกิน 24 ชม. (เช่นแชทเก่าเป็นเดือน) ไม่นับในค่าเฉลี่ย — รอบเดียวดึงเฉลี่ยทั้งเดือนเพี้ยนเป็นชั่วโมง
+          //   (ธ.ค. 69: เฉลี่ย 281 วิ → 4,135 วิ เพราะรอบเดียวที่ค้าง 58 วัน) · นับแยกเป็น slow_* ให้เห็นแทน
+          if (Number.isFinite(sec) && sec >= 0) {
+            if (sec > 86400) { if (off) c.slow_off++; else c.slow_office++; }
+            else if (off) { c.sec_off += sec; c.timed_off++; c.w_off.push(Math.round(sec)); }
+            else { c.sec_office += sec; c.timed_office++; c.w_office.push(Math.round(sec)); }
+          }
+        }
+        cells.set(key, c);
+      }
+      const out = [...cells.values()].map((c) => ({
+        ...c, pts: round2(c.pts), pts_office: round2(c.pts_office), pts_off: round2(c.pts_off),
+        pts_tv: round2(c.pts_tv), pts_other: round2(c.pts_other), sec_office: Math.round(c.sec_office), sec_off: Math.round(c.sec_off),
+      })).sort((a, b) => a.date.localeCompare(b.date) || a.staff.localeCompare(b.staff));
+      const staff = [...new Set(out.map((c) => c.staff))].map((email) => ({ email, name: names[email] || null }));
+      if (allTime) {
+        const first = out[0]?.date?.slice(0, 7) || currentPeriod;
+        const { startMs } = periodRange(first);
+        const { endMs } = periodRange(currentPeriod);
+        return json({ ok: true, period: "all", cells: out, staff, range: { start: new Date(startMs).toISOString(), end: new Date(endMs).toISOString() } });
+      }
+      const { startMs, endMs } = periodRange(periodArg);
+      return json({ ok: true, period: periodArg, cells: out, staff, range: { start: new Date(startMs).toISOString(), end: new Date(endMs).toISOString() } });
+    }
 
     // เพิ่ม/แก้ชื่อ/ยกเลิกวันหยุด — ถ้าเป็นวันที่ผ่านมาแล้ว คิดแต้มของวันนั้นใหม่ให้อัตโนมัติ
     // (แต้มบันทึกตามวันหยุด ณ ตอนตอบ ถ้าตั้งวันหยุดย้อนหลังโดยไม่คิดใหม่ คนที่ทำงานวันนั้นจะเสียแต้ม)

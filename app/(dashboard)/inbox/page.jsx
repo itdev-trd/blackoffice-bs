@@ -11,7 +11,7 @@ function InboxPageInner() {
   const router = useRouter();
   const params = useSearchParams();
   const chatId = params.get("chat");
-  // /inbox?lead=hot — มาจากหน้า "วันนี้" (ดูลูกค้าสนใจมากทั้งหมด)
+  // /inbox?lead=interested — มาจากหน้า "วันนี้" (ดูลูกค้าสถานะสนใจทั้งหมด)
   const lead = params.get("lead");
 
   useEffect(() => {

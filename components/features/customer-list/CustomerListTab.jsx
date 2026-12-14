@@ -14,20 +14,24 @@ import { supabase } from "@/lib/supabase/client";
 import { Button, Dialog, EmptyState, SectionTitle } from "@/components/ui";
 import Spinner from "@/components/shared/Spinner";
 import MiniChatWindow from "@/components/features/customer-list/MiniChatWindow";
+import { LEAD_INTEREST, leadInterestOf } from "@/lib/constants/lead-interest";
 
-// คำที่ทีมใช้ในชีต ไม่ใช่ค่า stage ดิบในฐานข้อมูล
+// สถานะลูกค้า (14 ธ.ค. 69): ใช้ค่าที่แอดมินเลือกในแชท (lead_interest: เปิดบัญชี/สนใจ/ไม่สนใจ/สแปม) ก่อน
+//   ยังไม่ได้เลือก → เดาจากระยะ (stage) แบบเดิม · บล็อกไว้ = สแปม
 const SHEET_STATUS = {
-  account_opened: "เปิดบัญชีแล้ว",
-  converted: "เปิดบัญชีแล้ว",
+  account_opened: "เปิดบัญชี",
+  converted: "เปิดบัญชี",
   qualified: "สนใจ",
   new: "สนใจ",
   disqualified: "ไม่สนใจ",
 };
-const STATUS_STYLE = {
-  "เปิดบัญชีแล้ว": "bg-emerald-100 text-emerald-700",
-  "สนใจ": "bg-sky-100 text-sky-700",
-  "ไม่สนใจ": "bg-slate-100 text-slate-600",
+const statusOf = (r) => {
+  if (r.blocked_at) return "สแปม";
+  const lv = leadInterestOf(r.lead_interest);
+  if (lv) return lv.label;
+  return SHEET_STATUS[r.stage_manual || r.stage] || "สนใจ";
 };
+const STATUS_CLASS = Object.fromEntries(LEAD_INTEREST.map((l) => [l.label, `lead-pill lead-${l.key}`]));
 
 // วันที่ในรูปแบบ YYYY-MM-DD ตามเวลาไทย — ใช้เติมช่องวันที่จากปุ่มลัด
 const thaiToday = (offsetDays = 0) => {
@@ -52,7 +56,7 @@ const contactChannel = (r) => {
 
 const COLS = ["ลำดับ", "ชื่อ", "สถานะ", "เลขบัญชีเทรด", "อีเมล", "User TradingView", "สถานะอินดี้", "วันที่เริ่มใช้", "วันหมดอายุ", "ช่องทางการติดต่อ", "วันที่ติดต่อ"];
 
-const DB_COLS = "id, customer_name, page_id, page_name, source, stage, stage_manual, trade_id, email, username, entry_ad_id, entry_ad_name, comment_is_ad, first_customer_message_at";
+const DB_COLS = "id, customer_name, page_id, page_name, source, stage, stage_manual, trade_id, email, username, entry_ad_id, entry_ad_name, comment_is_ad, first_customer_message_at, lead_interest, blocked_at";
 
 export default function CustomerListTab({ onOpenChat }) {
   const [pages, setPages] = useState([]);
@@ -106,7 +110,7 @@ export default function CustomerListTab({ onOpenChat }) {
       for (let guard = 0; guard < 50; guard++) {
         let query = supabase
           .from("chat_customers").select(DB_COLS)
-          .eq("page_id", pageFilter).is("blocked_at", null);
+          .eq("page_id", pageFilter);   // รวมที่บล็อก (สแปม) — ซ่อนไว้จนกว่าจะเลือกตัวกรอง "สแปม"
         // ระบุโซนเวลาไทยให้ชัด ไม่งั้นเบราว์เซอร์คนละโซนจะได้ขอบเขตวันไม่ตรงกัน
         if (loadFrom) query = query.gte("first_customer_message_at", `${loadFrom}T00:00:00+07:00`);
         if (loadTo) query = query.lte("first_customer_message_at", `${loadTo}T23:59:59+07:00`);
@@ -137,8 +141,8 @@ export default function CustomerListTab({ onOpenChat }) {
   const view = useMemo(() => {
     const term = q.trim().toLowerCase();
     return (rows || []).filter((r) => {
-      const status = SHEET_STATUS[r.stage_manual || r.stage] || "สนใจ";
-      if (statusFilter !== "all" && status !== statusFilter) return false;
+      const status = statusOf(r);
+      if (statusFilter === "all" ? status === "สแปม" : status !== statusFilter) return false;
       if (!term) return true;
       return [r.customer_name, r.trade_id, r.email, r.username].some((v) => String(v || "").toLowerCase().includes(term));
     });
@@ -147,7 +151,9 @@ export default function CustomerListTab({ onOpenChat }) {
   const counts = useMemo(() => {
     const c = { total: (rows || []).length, opened: 0, withTrade: 0 };
     for (const r of rows || []) {
-      if ((SHEET_STATUS[r.stage_manual || r.stage] || "") === "เปิดบัญชีแล้ว") c.opened++;
+      const st = statusOf(r);
+      if (st === "สแปม") { c.total--; continue; }
+      if (st === "เปิดบัญชี") c.opened++;
       if (r.trade_id) c.withTrade++;
     }
     return c;
@@ -163,7 +169,7 @@ export default function CustomerListTab({ onOpenChat }) {
     return [
       String(i + 1),
       r.customer_name || "",
-      SHEET_STATUS[r.stage_manual || r.stage] || "สนใจ",
+      statusOf(r),
       r.trade_id || "",
       r.email || "",
       r.username || "",
@@ -220,10 +226,8 @@ export default function CustomerListTab({ onOpenChat }) {
             onChange={(e) => setStatusFilter(e.target.value)}
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
           >
-            <option value="all">สถานะ: ทั้งหมด</option>
-            <option value="สนใจ">สนใจ</option>
-            <option value="เปิดบัญชีแล้ว">เปิดบัญชีแล้ว</option>
-            <option value="ไม่สนใจ">ไม่สนใจ</option>
+            <option value="all">สถานะ: ทั้งหมด (ไม่รวมสแปม)</option>
+            {LEAD_INTEREST.map((l) => <option key={l.key} value={l.label}>{l.label}</option>)}
           </select>
           <div className="relative min-w-[220px] flex-1">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -279,7 +283,7 @@ export default function CustomerListTab({ onOpenChat }) {
         {rows && rows.length > 0 && (
           <div className="flex flex-wrap gap-4 text-sm text-slate-600">
             <span>ทั้งหมด <b className="text-slate-900">{counts.total}</b> คน</span>
-            <span>เปิดบัญชีแล้ว <b className="text-emerald-700">{counts.opened}</b> คน</span>
+            <span>เปิดบัญชี <b className="text-emerald-700">{counts.opened}</b> คน</span>
             <span>มีเลขบัญชีเทรด <b className="text-slate-900">{counts.withTrade}</b> คน</span>
             {/* ต้องนับตัวกรองวันด้วย ไม่งั้นย่อดูช่วงวันแล้วบรรทัดนี้ยังบอกยอดเต็ม ทำให้เข้าใจผิด */}
             {q || statusFilter !== "all" ? <span>· แสดง <b className="text-slate-900">{view.length}</b> คนตามตัวกรอง</span> : null}
@@ -347,7 +351,7 @@ export default function CustomerListTab({ onOpenChat }) {
                       </div>
                       <div className="mt-1 text-[11px] text-slate-500">{c[9]} · ติดต่อ {c[10] || "—"}</div>
                     </div>
-                    <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_STYLE[c[2]] || "bg-slate-100 text-slate-600"}`}>{c[2]}</span>
+                    <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_CLASS[c[2]] || "bg-slate-100 text-slate-600"}`}>{c[2]}</span>
                   </div>
                   <div className="mt-3 flex items-center gap-2">
                     <button type="button" onClick={() => setDetailRow(r)}
@@ -384,7 +388,7 @@ export default function CustomerListTab({ onOpenChat }) {
                               {v || "—"}
                             </button>
                           ) : ci === 2 ? (
-                            <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_STYLE[v] || "bg-slate-100 text-slate-600"}`}>{v}</span>
+                            <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_CLASS[v] || "bg-slate-100 text-slate-600"}`}>{v}</span>
                           ) : v || <span className="text-slate-300">—</span>}
                         </td>
                       ))}

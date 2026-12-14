@@ -1,3 +1,7 @@
+// ⚠️ เปลี่ยน 14 ธ.ค. 69 (Danai): สถานะลูกค้าให้แอดมินเลือกเอง 4 แบบ เปิดบัญชี/สนใจ/ไม่สนใจ/สแปม — ปิด AI คัดกรองแล้ว
+//   ใช้ได้แค่ action "set" { id, level: opened|interested|not_interested|null } · สแปม = block-customer { spam: true } (บล็อกด้วย)
+//   action "screen" และ cron ตอบว่าปิดแล้ว (cron chat-lead-screen-10m ปิดใน migration 20261214150000)
+// ---- ของเดิม ----
 // คัดกรองลูกค้าจากแชทว่าสนใจแค่ไหน (14 ธ.ค. 69) — hot/warm/unclear/cold แยกจากป้าย/ระยะ/ป้าย Meta (ไม่ส่งไป Meta)
 //
 // ไม่ใส่ action (cron ทุก 10 นาที scheduled_jobs chat_lead_screen · หรือ admin เรียกเอง)
@@ -26,6 +30,8 @@ const PAGES = ["438134449376109", "line:U548349abdb0b1b38b650bbbf3f64a78d"];
 const CURSOR_KEY = "lead_screen_cursor";
 const BATCH = 20;      // ห้องต่อการอ่านฐานข้อมูล 1 ครั้ง
 const AI_CHUNK = 10;   // ห้องต่อการเรียก AI 1 ครั้ง
+const AI_DISABLED = true;   // ปิด AI คัดกรอง (14 ธ.ค. 69) — แอดมินเลือกสถานะเอง
+const STATUS_LEVELS = ["opened", "interested", "not_interested"] as const;   // สแปมไปทาง block-customer
 
 type Row = {
   id: string; page_id: string; last_message_at: string; transcript: unknown;
@@ -57,6 +63,7 @@ Deno.serve(async (req) => {
     const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
     // ---- แอดมินในหน้าตอบแชท: ประเมินห้องเดียว / ตั้งเอง ----
+    if (action === "screen" && AI_DISABLED) return json({ ok: false, error: "ปิด AI คัดกรองแล้ว — เลือกสถานะลูกค้าเอง" }, 410);
     if (action === "screen" || action === "set") {
       const auth = await authorizeRequest(req, { tab: ["inbox", "chat", "feed"] });
       if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
@@ -75,11 +82,11 @@ Deno.serve(async (req) => {
 
       if (action === "set") {
         const lv = body?.level == null || body?.level === "" ? null : String(body.level);
-        if (lv !== null && !(LEAD_LEVELS as readonly string[]).includes(lv)) return json({ ok: false, error: "ระดับไม่ถูกต้อง" }, 400);
+        if (lv === "spam") return json({ ok: false, error: "สแปมต้องเลือกผ่านการบล็อก (block-customer)" }, 400);
+        if (lv !== null && !(STATUS_LEVELS as readonly string[]).includes(lv)) return json({ ok: false, error: "สถานะไม่ถูกต้อง" }, 400);
         const patch = lv === null
-          // ล้าง = ให้ AI ประเมินใหม่เมื่อลูกค้าพิมพ์มาครั้งหน้า
           ? { lead_interest: null, lead_interest_reason: null, lead_interest_at: null, lead_interest_msg_at: null, lead_interest_by: null }
-          : { lead_interest: lv, lead_interest_reason: "ตั้งเองโดยแอดมิน", lead_interest_at: nowIso, lead_interest_by: email || "admin" };
+          : { lead_interest: lv, lead_interest_reason: null, lead_interest_at: nowIso, lead_interest_by: email || "admin" };
         const { error: upErr } = await db.from("chat_customers").update(patch).eq("id", id);
         if (upErr) return json({ ok: false, error: upErr.message }, 500);
         return json({ ok: true, ...patch });
@@ -103,6 +110,7 @@ Deno.serve(async (req) => {
     // ---- cron / admin: ประเมินแชทใหม่เป็นชุด ----
     const auth = await authorizeRequest(req, { admin: true, allowService: true });
     if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+    if (AI_DISABLED && body?.stats !== true) return json({ ok: true, disabled: true, note: "ปิด AI คัดกรองแล้ว (14 ธ.ค. 69)" });
 
     const { data: cur } = await db.from("settings").select("value").eq("key", CURSOR_KEY).maybeSingle();
     const nowIso = new Date().toISOString();
@@ -115,7 +123,7 @@ Deno.serve(async (req) => {
 
     if (body?.stats === true) {
       const counts: Record<string, number> = {};
-      for (const lv of LEAD_LEVELS) {
+      for (const lv of [...STATUS_LEVELS, "spam"]) {
         const { count } = await db.from("chat_customers").select("id", { count: "exact", head: true }).eq("lead_interest", lv).in("page_id", PAGES);
         counts[lv] = count ?? 0;
       }
