@@ -10,7 +10,7 @@ import { readJsonBody } from "../_shared/security.ts";
 import { loadPointConfig, insertPointEvent, replyIdemKey } from "../_shared/points.ts";
 import {
   periodOf, periodRange, scoreReply, capFor, overCap, isExcludedCustomer, thaiDateOf, validateRules, ledgerFingerprint,
-  normalizeRules, normalizeOfficeHours,
+  normalizeRules, normalizeOfficeHours, officeWaitSec, officeStartOf,
 } from "../_shared/points-rules.ts";
 
 const corsHeaders = {
@@ -254,11 +254,12 @@ Deno.serve(async (req) => {
       // period "all" = ทุกเดือนรวมกัน (หน้าเว็บจัดกลุ่มเป็นรายเดือนเอง) · ไม่งั้นเดือนเดียวตาม periodArg
       const allTime = body?.period === "all";
       const cols = "id, staff_email, kind, points, occurred_at, msg_at:evidence->>msg_at, reply_at:evidence->>reply_at, refund_of:evidence->>refund_of, regrade_of:evidence->>regrade_of";
-      const [rows, names] = await Promise.all([
+      const [rows, names, cfgA] = await Promise.all([
         allTime
           ? fetchAll((a, b) => admin.from("point_events").select(cols).order("id").range(a, b))
           : eventsOf(periodArg, cols),
         nicknames(),
+        loadPointConfig(admin),
       ]);
       const cells = new Map<string, any>();
       for (const r of rows) {
@@ -282,7 +283,9 @@ Deno.serve(async (req) => {
         if (isReply && !r.refund_of && !r.regrade_of) {
           const off = r.kind === "reply_offhours";
           if (off) c.n_off++; else c.n_office++;
-          const sec = (new Date(r.reply_at).getTime() - new Date(r.msg_at).getTime()) / 1000;
+          // ในเวลา: นับจากเปิดทำการ ถ้าลูกค้าทักตอนปิด (ทักคืนนี้ ตอบพรุ่งนี้เช้า ≠ รอ 13 ชม.)
+          const msgMs = new Date(r.msg_at).getTime(), replyMs = new Date(r.reply_at).getTime();
+          const sec = off ? (replyMs - msgMs) / 1000 : officeWaitSec(msgMs, replyMs, cfgA.officeHours);
           // รอบที่ลูกค้าทักทิ้งไว้เกิน 24 ชม. (เช่นแชทเก่าเป็นเดือน) ไม่นับในค่าเฉลี่ย — รอบเดียวดึงเฉลี่ยทั้งเดือนเพี้ยนเป็นชั่วโมง
           //   (ธ.ค. 69: เฉลี่ย 281 วิ → 4,135 วิ เพราะรอบเดียวที่ค้าง 58 วัน) · นับแยกเป็น slow_* ให้เห็นแทน
           if (Number.isFinite(sec) && sec >= 0) {
@@ -322,6 +325,7 @@ Deno.serve(async (req) => {
       let from: number | null = null, to: number | null = null;
       if (date) { const [y, m, d] = date.split("-").map(Number); from = Date.UTC(y, m - 1, d) - TZ; to = from + 86400e3; }
       else if (month) { const r = periodRange(month); from = r.startMs; to = r.endMs; }
+      const cfgS = await loadPointConfig(admin);
       const rows = await fetchAll((a, b) => {
         let q = admin.from("point_events")
           .select("id, kind, points, occurred_at, conversation_id, page_id, evidence")
@@ -334,10 +338,14 @@ Deno.serve(async (req) => {
         .filter((r: any) => !r.evidence?.refund_of && !r.evidence?.regrade_of && r.evidence?.msg_at && r.evidence?.reply_at)
         .map((r: any) => {
           const e = r.evidence || {};
-          const sec = Math.round((new Date(e.reply_at).getTime() - new Date(e.msg_at).getTime()) / 1000);
+          const msgMs = new Date(e.msg_at).getTime(), replyMs = new Date(e.reply_at).getTime();
+          const office = r.kind === "reply_office";
+          const startMs = office ? Math.min(officeStartOf(msgMs, cfgS.officeHours), replyMs) : msgMs;
+          const sec = office ? officeWaitSec(msgMs, replyMs, cfgS.officeHours) : Math.round((replyMs - msgMs) / 1000);
           return {
             id: r.id, kind: r.kind, points: Number(r.points), occurred_at: r.occurred_at, conversation_id: r.conversation_id, page_id: r.page_id,
             customer_name: e.customer_name || null, page_name: e.page_name || null, msg_at: e.msg_at, reply_at: e.reply_at, sec,
+            count_from: startMs > msgMs ? new Date(startMs).toISOString() : null,   // ทักตอนปิด → นับจากเวลานี้
             in_time: e.in_time ?? null, slow_min: e.slow_min ?? null, slot: e.used === "msg" ? e.slot_msg : e.slot_reply, via: e.via || e.source || null,
           };
         })

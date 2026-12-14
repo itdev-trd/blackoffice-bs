@@ -132,3 +132,28 @@ test("fingerprint เรียงตาม id และเปลี่ยนเ�
   assert.equal(a, "1:a:0.50\n2:b:1.00");
   assert.notEqual(a, ledgerFingerprint([{ id: 1, points: 0.5, staff_email: "a" }, { id: 2, points: 2, staff_email: "b" }]));
 });
+
+test("เวลารอในเวลาทำการ นับจากเปิดทำการ (หน้าวิเคราะห์)", async () => {
+  const { officeStartOf, officeWaitSec } = await import("../supabase/functions/_shared/points-rules.ts");
+  const oh = normalizeOfficeHours({ holidays: ["2026-10-13"] });
+  // ทักในเวลา → นับจากตอนทัก
+  assert.equal(officeWaitSec(th("2026-10-12T10:00:00"), th("2026-10-12T10:02:00"), oh), 120);
+  // ทักจันทร์ 19:40 ตอบอังคาร… แต่ 13 ต.ค. เป็นวันหยุด → นับจากพุธ 14 ต.ค. 09:00
+  assert.equal(officeStartOf(th("2026-10-12T19:40:00"), oh), th("2026-10-14T09:00:00"));
+  assert.equal(officeWaitSec(th("2026-10-12T19:40:00"), th("2026-10-14T09:03:00"), oh), 180);
+  // ทักเช้ามืดวันทำงาน → นับจาก 09:00 วันเดียวกัน
+  assert.equal(officeWaitSec(th("2026-10-15T03:28:00"), th("2026-10-15T09:10:00"), oh), 600);
+  // ทักช่วงพักเที่ยง → นับจาก 13:00
+  assert.equal(officeWaitSec(th("2026-10-15T12:20:00"), th("2026-10-15T13:05:00"), oh), 300);
+  // ทักวันเสาร์ → นับจากจันทร์ 09:00
+  assert.equal(officeStartOf(th("2026-10-10T10:00:00"), oh), th("2026-10-12T09:00:00"));
+  // ตอบก่อนเปิด (กรณีแปลก) → 0 ไม่ติดลบ
+  assert.equal(officeWaitSec(th("2026-10-15T07:00:00"), th("2026-10-15T08:00:00"), oh), 0);
+  // ทักในเวลาแล้วทิ้งข้ามคืน → ยังนับเต็ม (ช้าจริง)
+  assert.equal(officeWaitSec(th("2026-10-15T16:00:00"), th("2026-10-16T09:00:00"), oh), 17 * 3600);
+});
+
+test("เวลารอในเวลาทำการ: ไม่มีเวลาทัก → NaN ไม่ throw", async () => {
+  const { officeWaitSec } = await import("../supabase/functions/_shared/points-rules.ts");
+  assert.ok(Number.isNaN(officeWaitSec(NaN, th("2026-10-12T10:00:00"), OH)));
+});

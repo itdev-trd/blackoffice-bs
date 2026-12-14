@@ -98,6 +98,7 @@ function SlowReplies({ staff, scope, period, bucket, allTime, onOpenChat }) {
                 <div className="pa-slow-name">{r.customer_name || r.conversation_id || "ไม่ทราบชื่อ"}{r.page_name && <span> · {r.page_name}</span>}</div>
                 <div className="pa-slow-time">
                   ลูกค้าทัก <b>{fmtWhen(r.msg_at)}</b> → ตอบ <b>{fmtWhen(r.reply_at, !sameThaiDay(r.msg_at, r.reply_at))}</b>
+                  {r.count_from && <span className="pa-slow-from"> · ทักตอนปิด นับจาก {fmtWhen(r.count_from, !sameThaiDay(r.msg_at, r.count_from))}</span>}
                   {r.slot && <span> · {r.slot}</span>}
                   <span> · {fmtPts(r.points)} แต้ม</span>
                   {r.sec > 86400 && <span className="pa-slow-tag">ไม่นับในเฉลี่ย</span>}
@@ -186,7 +187,7 @@ export default function PointsAnalytics({ period, periods = [], onPeriod, onOpen
       <div className="pa-head">
         <div>
           <h3>วิเคราะห์แต้มและความเร็วในการตอบ</h3>
-          <p>เห็นเฉพาะ owner · เวลาตอบ = ตั้งแต่ลูกค้าทักจนแอดมินตอบครั้งแรกของรอบ · ค่าเฉลี่ยไม่นับรอบที่ค้างเกิน 24 ชม.</p>
+          <p>เห็นเฉพาะ owner · เวลาตอบ = ตั้งแต่ลูกค้าทักจนแอดมินตอบครั้งแรกของรอบ (ในเวลา: ถ้าทักตอนปิด นับจากเปิดทำการ) · ค่าเฉลี่ยไม่นับรอบที่ค้างเกิน 24 ชม.</p>
         </div>
         <div className="pa-controls">
           <div className="pa-seg-toggle" role="tablist" aria-label="ช่วงเวลา">

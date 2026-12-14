@@ -119,6 +119,28 @@ export function isOfficeTime(ms: number, oh: OfficeHours) {
   return min >= toMin(oh.open) && min < toMin(oh.close) && !inBreak;
 }
 
+// เวลาแรกที่ "เปิดทำการ" นับจาก ms (ถ้า ms อยู่ในเวลาทำการอยู่แล้ว = ms เอง)
+//   ทักตอนปิด/วันหยุด → เวลาเปิดของวันทำงานถัดไป · ทักช่วงพักเที่ยง → เวลาหมดพัก · หาไม่เจอใน 60 วัน → ms
+export function officeStartOf(ms: number, oh: OfficeHours): number {
+  if (!Number.isFinite(ms) || isOfficeTime(ms, oh)) return ms;
+  const dayStart = (t: number) => { const [y, m, d] = thaiDateOf(t).split("-").map(Number); return Date.UTC(y, m - 1, d) - TZ_MS; };
+  const at = (d0: number, hhmm: string) => d0 + toMin(hhmm) * 60000;
+  let d0 = dayStart(ms);
+  for (let i = 0; i < 60; i++, d0 += 86400000) {
+    if (isHoliday(d0 + 12 * 3600000, oh)) continue;
+    const candidates = [at(d0, oh.open), ...(oh.break_end ? [at(d0, oh.break_end)] : [])].sort((a, b) => a - b);
+    for (const c of candidates) if (c > ms && isOfficeTime(c, oh)) return c;
+  }
+  return ms;
+}
+
+// เวลารอ "ในเวลาทำการ" (วินาที) — นับจากเปิดทำการ ถ้าลูกค้าทักตอนปิด (14 ธ.ค. 69 — Danai สั่ง)
+//   เช่น ทัก 19:40 ตอบพรุ่งนี้ 09:03 = 180 วิ ไม่ใช่ 13 ชม. · ใช้เฉพาะหน้าวิเคราะห์ แต้มที่บันทึกแล้วไม่เปลี่ยน
+export function officeWaitSec(msgAtMs: number, replyAtMs: number, oh: OfficeHours): number {
+  if (!Number.isFinite(msgAtMs) || !Number.isFinite(replyAtMs)) return NaN;
+  return Math.max(0, Math.round((replyAtMs - Math.min(officeStartOf(msgAtMs, oh), replyAtMs)) / 1000));
+}
+
 const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
 export function slotOf(ms: number, oh: OfficeHours, rules: PointRules): Slot {
   const holiday = isHoliday(ms, oh);

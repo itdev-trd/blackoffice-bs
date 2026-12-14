@@ -1044,3 +1044,4 @@ html .pa-table tr.pa-ev-row > td { padding: 0 !important; background: rgb(var(--
 /* แผงหลักฐานอยู่ในตารางที่เลื่อนแนวนอนได้ (มือถือ) — ตรึงให้กว้างเท่ากรอบที่เห็น ไม่ล้นไปตามความกว้างตาราง */
 .pa-table-wrap { container-type: inline-size; }
 .pa-ev-row .pa-slow { position: sticky; left: 0; width: 100cqw; box-sizing: border-box; }
+.pa-slow-time .pa-slow-from { color: var(--brand); }
