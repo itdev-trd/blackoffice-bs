@@ -8,10 +8,45 @@
 const MAX_BYTES = 25 * 1024 * 1024;   // เพดานไฟล์แนบของ Messenger
 
 // attachment_id ใช้ซ้ำได้ (is_reusable) ต่อเพจ — รูปคลังคำตอบที่ส่งบ่อยไม่ต้องอัปซ้ำทุกครั้ง
-// เก็บแค่ในหน่วยความจำของ isolate (หายเมื่อ function เย็น) ไม่ต้องมีตารางเพิ่ม
+// ชั้นแรก: หน่วยความจำของ isolate (เร็วสุด แต่หายเมื่อ function เย็น)
+// ชั้นสอง: ตาราง meta_attachment_cache (ข้ามรอบได้) — ผู้เรียกส่ง store เข้ามา เก็บเฉพาะรูปคลังคำตอบ
 const cache = new Map<string, string>();
 export const attachmentCacheKey = (pageId: string, url: string) => `${pageId}|${url}`;
-export const forgetAttachment = (pageId: string, url: string) => cache.delete(attachmentCacheKey(pageId, url));
+
+// ที่เก็บถาวร — แยกเป็น interface เพื่อให้เทสต์ได้โดยไม่ต้องมีฐานข้อมูล · พังก็แค่อัปใหม่ ห้ามทำให้การส่งล้ม
+export type AttachmentStore = {
+  get(pageId: string, url: string): Promise<string | null>;
+  set(pageId: string, url: string, attachmentId: string): Promise<void>;
+  forget(pageId: string, url: string): Promise<void>;
+};
+// รูปคลังคำตอบ (อัปไว้ที่ chat-media/saved/) ถูกส่งซ้ำบ่อย · ไฟล์ที่แนบครั้งเดียวไม่ต้องเก็บถาวร
+export const isReusableUrl = (url: string) => url.includes("/chat-media/saved/");
+
+export async function forgetAttachment(pageId: string, url: string, store?: AttachmentStore) {
+  cache.delete(attachmentCacheKey(pageId, url));
+  if (store && isReusableUrl(url)) await store.forget(pageId, url).catch(() => {});
+}
+
+// store จากตาราง meta_attachment_cache (admin = Supabase client ของ service role)
+// deno-lint-ignore no-explicit-any
+export function dbAttachmentStore(admin: any): AttachmentStore {
+  const T = "meta_attachment_cache";
+  return {
+    async get(pageId, url) {
+      const { data, error } = await admin.from(T).select("attachment_id").eq("page_id", pageId).eq("url", url).maybeSingle();
+      if (error) throw error;
+      return data?.attachment_id ? String(data.attachment_id) : null;
+    },
+    async set(pageId, url, attachmentId) {
+      const { error } = await admin.from(T).upsert({ page_id: pageId, url, attachment_id: attachmentId, created_at: new Date().toISOString() });
+      if (error) throw error;
+    },
+    async forget(pageId, url) {
+      const { error } = await admin.from(T).delete().eq("page_id", pageId).eq("url", url);
+      if (error) throw error;
+    },
+  };
+}
 
 // ไฟล์ขาดท้ายหรือไม่ — JPEG ต้องจบด้วย FFD9 · PNG ต้องมี IEND ท้ายไฟล์ · ชนิดอื่นเช็คแค่ขนาด
 export function looksTruncated(bytes: Uint8Array, contentType: string): boolean {
@@ -33,7 +68,7 @@ export function looksTruncated(bytes: Uint8Array, contentType: string): boolean 
   return false;
 }
 
-type UploadOpts = { pageId: string; pageTok: string; url: string; type: string; filename?: string; graphBase: string; fetchFn?: typeof fetch };
+type UploadOpts = { pageId: string; pageTok: string; url: string; type: string; filename?: string; graphBase: string; fetchFn?: typeof fetch; store?: AttachmentStore };
 
 // คืน attachment_id · โยน error เมื่อโหลดไม่ครบ/อัปไม่ได้ (ผู้เรียกตัดสินใจเองว่าจะ fallback ไหม)
 export async function uploadMetaAttachment(o: UploadOpts): Promise<{ attachment_id: string; cached: boolean; bytes: number }> {
@@ -41,6 +76,11 @@ export async function uploadMetaAttachment(o: UploadOpts): Promise<{ attachment_
   const key = attachmentCacheKey(o.pageId, o.url);
   const hit = cache.get(key);
   if (hit) return { attachment_id: hit, cached: true, bytes: 0 };
+  const persist = !!o.store && isReusableUrl(o.url);
+  if (persist) {
+    const saved = await o.store!.get(o.pageId, o.url).catch((e) => { console.warn("[attachment store get]", String(e?.message || e)); return null; });
+    if (saved) { cache.set(key, saved); return { attachment_id: saved, cached: true, bytes: 0 }; }
+  }
 
   // เพดานเวลารวมต้องเหลือพอให้ส่งข้อความต่อได้ (ส่ง 30 วิ) — รวมแล้วไม่เกิน ~75 วิ
   const r = await f(o.url, { signal: AbortSignal.timeout(15_000) });
@@ -62,5 +102,6 @@ export async function uploadMetaAttachment(o: UploadOpts): Promise<{ attachment_
   const j = await up.json().catch(() => ({}));
   if (!up.ok || !j?.attachment_id) throw new Error(`อัปโหลดขึ้น Meta ไม่สำเร็จ: ${j?.error?.message || up.status}`);
   cache.set(key, String(j.attachment_id));
+  if (persist) await o.store!.set(o.pageId, o.url, String(j.attachment_id)).catch((e) => console.warn("[attachment store set]", String(e?.message || e)));
   return { attachment_id: String(j.attachment_id), cached: false, bytes: bytes.length };
 }

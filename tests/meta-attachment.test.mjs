@@ -69,3 +69,52 @@ test("Meta ปฏิเสธการอัป → โยน error ให้ผ
   const ok = fakeFetch(jpeg());
   assert.equal((await uploadMetaAttachment(opts(url, ok.fn))).cached, false);
 });
+
+// ที่เก็บถาวรปลอม (แทนตาราง meta_attachment_cache)
+function memStore(initial = {}) {
+  const rows = new Map(Object.entries(initial));
+  const log = [];
+  return {
+    rows, log,
+    async get(p, u) { log.push("get"); return rows.get(`${p}|${u}`) ?? null; },
+    async set(p, u, id) { log.push("set"); rows.set(`${p}|${u}`, id); },
+    async forget(p, u) { log.push("forget"); rows.delete(`${p}|${u}`); },
+  };
+}
+
+test("รูปคลังคำตอบ: function เย็น (ความจำว่าง) แต่ตารางมี id → ใช้ id เดิม ไม่โหลด/ไม่อัปใหม่", async () => {
+  const url = "https://x.supabase.co/storage/v1/object/public/chat-media/saved/verify.jpg";
+  await forgetAttachment("438134449376109", url);
+  const store = memStore({ [`438134449376109|${url}`]: "777" });
+  const { fn, calls } = fakeFetch(jpeg());
+  const r = await uploadMetaAttachment({ ...opts(url, fn), store });
+  assert.deepEqual(r, { attachment_id: "777", cached: true, bytes: 0 });
+  assert.equal(calls.length, 0);
+});
+
+test("รูปคลังคำตอบที่ยังไม่เคยอัป → อัปแล้วจดลงตาราง · forget ลบทั้งความจำและตาราง", async () => {
+  const url = "https://x.supabase.co/storage/v1/object/public/chat-media/saved/new.jpg";
+  const store = memStore();
+  await forgetAttachment("438134449376109", url, store);
+  const { fn } = fakeFetch(jpeg());
+  assert.equal((await uploadMetaAttachment({ ...opts(url, fn), store })).cached, false);
+  assert.equal(store.rows.get(`438134449376109|${url}`), "999");
+  await forgetAttachment("438134449376109", url, store);
+  assert.equal(store.rows.size, 0);
+});
+
+test("ไฟล์ที่แนบครั้งเดียว (ไม่ใช่ chat-media/saved) → ไม่แตะตาราง", async () => {
+  const url = "https://x.supabase.co/storage/v1/object/public/chat-media/uploads/once.jpg";
+  const store = memStore();
+  const { fn } = fakeFetch(jpeg());
+  await uploadMetaAttachment({ ...opts(url, fn), store });
+  assert.deepEqual(store.log, []);
+});
+
+test("ตารางพัง → ยังอัปและส่งได้ตามปกติ", async () => {
+  const url = "https://x.supabase.co/storage/v1/object/public/chat-media/saved/broken.jpg";
+  await forgetAttachment("438134449376109", url);
+  const bad = { get: async () => { throw new Error("db down"); }, set: async () => { throw new Error("db down"); }, forget: async () => {} };
+  const { fn } = fakeFetch(jpeg());
+  assert.equal((await uploadMetaAttachment({ ...opts(url, fn), store: bad })).attachment_id, "999");
+});

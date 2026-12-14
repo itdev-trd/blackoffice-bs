@@ -14,7 +14,7 @@ import { readJsonBody } from "../_shared/security.ts";
 import { MAX_TRANSCRIPT_ITEMS } from "../_shared/transcript-cap.ts";
 import { claudeJson, claudeErrorText, ClaudeError, CLAUDE_TRANSLATE_MODEL } from "../_shared/claude.ts";
 import { awardReplyPoints } from "../_shared/points.ts";
-import { uploadMetaAttachment, forgetAttachment } from "../_shared/meta-attachment.ts";
+import { uploadMetaAttachment, forgetAttachment, dbAttachmentStore } from "../_shared/meta-attachment.ts";
 
 const GRAPH_VERSION = "v22.0"; // v19 หมดอายุแล้ว (sunset ต้นปี 2026)
 const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_VERSION}`;
@@ -767,15 +767,16 @@ Deno.serve(async (req) => {
           send = await sendInstagramMessage(row.page_id, pageTok, row.psid, urlAttachment);
         } else {
           // Messenger: อัปไฟล์ขึ้น Meta เองก่อน (ดู _shared/meta-attachment.ts) — กันรูปไปถึงลูกค้าครึ่งเดียวเป็นสีเทา
+          const attachmentStore = dbAttachmentStore(admin);
           const upload = async () => {
-            try { return await uploadMetaAttachment({ pageId: row.page_id, pageTok, url, type, filename, graphBase: GRAPH_BASE }); }
+            try { return await uploadMetaAttachment({ pageId: row.page_id, pageTok, url, type, filename, graphBase: GRAPH_BASE, store: attachmentStore }); }
             catch (e1) {
               const m1 = String((e1 as Error)?.message || e1);
               // ลองซ้ำเฉพาะ "โหลดไม่ครบ" (มักเป็นชั่วคราวและเร็ว) — หมดเวลา/Meta ปฏิเสธ ลองซ้ำก็รอนานเท่าเดิมอีกรอบ
               // (เดิมลองซ้ำทุกกรณี รอได้ถึง ~3 นาทีจนเกินเวลาของ function → ขึ้น "Signal timed out.")
               if (!/ไม่ครบ|ไม่สมบูรณ์/.test(m1)) throw e1;
               console.warn("[attachment upload retry]", m1);
-              return await uploadMetaAttachment({ pageId: row.page_id, pageTok, url, type, filename, graphBase: GRAPH_BASE });
+              return await uploadMetaAttachment({ pageId: row.page_id, pageTok, url, type, filename, graphBase: GRAPH_BASE, store: attachmentStore });
             }
           };
           let up: Awaited<ReturnType<typeof uploadMetaAttachment>> | null = null;
@@ -794,7 +795,7 @@ Deno.serve(async (req) => {
             // หมดเวลา = ไม่รู้ว่าถึงลูกค้าหรือยัง ห้ามส่งซ้ำ · ลองใหม่เฉพาะ attachment_id ที่จำไว้ถูก Meta ปฏิเสธ
             if (!up?.cached || String((e as Error)?.message) === SLOW_SEND_HINT) throw e;
             // attachment_id ที่จำไว้อาจใช้ไม่ได้แล้ว — ลืมแล้วอัปใหม่หนึ่งรอบ
-            forgetAttachment(row.page_id, url);
+            await forgetAttachment(row.page_id, url, attachmentStore);
             up = await upload();
             send = await sendMessage(row.page_id, pageTok, row.psid, idAttachment(up.attachment_id), GRAPH_VERSION);
           }
