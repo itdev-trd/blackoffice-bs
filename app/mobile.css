@@ -362,3 +362,15 @@ html.dark .chat-wait-pill { color: #FCA5A5; background: rgb(244 63 94 / .16); }
   .m-sheet-body .tv-grant-title { font-size: 16px; }
   .m-sheet-body .tv-grant-chip { font-size: 14px; }
 }
+
+/* เมนูติดป้ายบนสุดของแผ่น "เพิ่มสิทธิ์" (15 ธ.ค. 69) */
+.tv-sheet-labels { padding: 12px; margin-bottom: 14px; border-radius: 14px; border: 1px solid var(--line); background: rgb(var(--n-surface2)); }
+@media (max-width: 767px) {
+  .tv-sheet-labels .text-xs { font-size: 13.5px !important; }
+  .tv-sheet-labels .text-\[11px\] { font-size: 13px !important; }
+  .tv-sheet-labels .text-\[10px\] { font-size: 12px !important; }
+  .tv-sheet-labels button.text-\[11px\] { padding: 6px 12px !important; }
+  .tv-sheet-labels input { font-size: 16px !important; padding-block: 8px !important; }
+}
+/* คำอธิบายยาวท้ายเมนูป้ายซ่อนในแผ่นนี้ (มีในแผ่นข้อมูลลูกค้าแล้ว) — ให้ฟอร์มเพิ่มสิทธิ์ขึ้นมาใกล้ ๆ */
+.tv-sheet-labels .leading-relaxed { display: none; }

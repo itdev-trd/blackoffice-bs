@@ -2550,6 +2550,114 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
 
   // เรียกเป็นฟังก์ชัน {ConversationInsights()} ห้ามใช้เป็น <ConversationInsights /> — ประกาศใหม่ทุก render
   // React จะมองเป็นคอมโพเนนต์ใหม่แล้ว mount ใหม่ทุกครั้งที่พิมพ์ ช่องโน้ตส่วนตัวเลยหลุดโฟกัสทุกตัวอักษร
+  // เมนูติดป้าย (ป้ายลัด + ป้ายใน Meta + พิมพ์เพิ่ม) — ใช้ทั้งแผงข้อมูลลูกค้าและแผ่น "เพิ่มสิทธิ์" บนมือถือ
+  // (owner 15 ธ.ค. 69: ติดป้ายตรงเพิ่มสิทธิ์อินดี้ได้ · หัวแชทบนมือถือดูป้ายได้อย่างเดียว)
+  const LabelsEditor = () => !selected ? null : (() => {
+  const isLine = selected.source === "line";
+  const isComment = selected.source === "comment" || String(selected.id).startsWith("fbc_");
+  const metaSyncable = !isLine && !isComment;   // Messenger + Instagram
+  return (
+      <div>
+        <div className="text-xs text-night-ink-3 mb-1">
+          {isLine ? "แท็ก (เฉพาะในระบบนี้)" : "ป้ายกำกับ (ซิงก์กับ Meta)"}
+        </div>
+        {/* แท็กลัด — เช็คสถานะเปิดบัญชีได้ในคลิกเดียว ไม่ต้องพิมพ์เอง */}
+        <div className="flex flex-wrap gap-1.5 mb-1.5">
+          {QUICK_TAGS.map(({ label, opposite }) => {
+            const active = (selected.tags || []).includes(label);
+            return (
+              <button
+                key={label}
+                onClick={() => toggleQuickTag(label, opposite)}
+                className={`text-[11px] font-medium px-2.5 py-1 rounded-full border ${
+                  active
+                    ? "bg-night-accent border-night-accent text-white"
+                    : "bg-night-surface2 border-night-border text-night-ink-2 hover:text-night-ink"
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+        {(() => {
+          const quickLabels = QUICK_TAGS.map((q) => q.label);
+          const customTags = (selected.tags || []).filter((t) => !quickLabels.includes(t));
+          return customTags.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 mb-1.5">
+              {customTags.map((t) => (
+                <span key={t} className="inline-flex items-center gap-1 text-[11px] font-medium pl-2 pr-1 py-1 rounded-full bg-blue-500/15 text-blue-400">
+                  {t}
+                  <button onClick={() => removeTag(t)} className="text-blue-400 hover:text-blue-400" aria-label={`ลบแท็ก ${t}`}><X size={11} /></button>
+                </span>
+              ))}
+            </div>
+          );
+        })()}
+        {/* ป้ายที่เพจมีอยู่แล้วใน Meta — กดเพื่อใช้ชื่อเดียวกัน จะได้ไม่เกิดป้ายชื่อซ้ำคนละตัว */}
+        {(() => {
+          if (!metaSyncable) return null;
+          const current = selected.tags || [];
+          const suggestions = metaLabelNames.filter((n) => !current.includes(n)).slice(0, 12);
+          return suggestions.length > 0 && (
+            <div className="mb-1.5">
+              <div className="text-[10px] text-night-ink-3 mb-1">ป้ายที่มีอยู่ใน Meta</div>
+              <div className="flex flex-wrap gap-1.5">
+                {suggestions.map((n) => (
+                  <button
+                    key={n}
+                    onClick={() => addTag(n)}
+                    className="text-[11px] px-2 py-0.5 rounded-full border border-dashed border-night-border text-night-ink-3 hover:text-night-ink hover:border-night-accent/50"
+                    title={`ติดป้าย "${n}" (จะไปขึ้นใน Meta ด้วย)`}
+                  >
+                    + {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
+        <input
+          value={tagDraft}
+          onChange={(e) => setTagDraft(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addTag(tagDraft); } }}
+          placeholder="เพิ่มแท็ก แล้วกด Enter"
+          className="w-full rounded-lg border border-night-border px-2.5 py-1.5 text-xs"
+        />
+        {tagMsg && <div role="alert" className="mt-1 text-[11px] text-rose-400 break-words">{tagMsg}</div>}
+        {/* สถานะซิงก์ขึ้น Meta — บอกให้เห็นว่าป้ายไปถึงเพจแล้วหรือยัง ไม่ใช่เงียบแล้วเดาเอง */}
+        {metaSync?.id === selected.id && (
+          <div className={`mt-1 text-[11px] break-words ${
+            metaSync.state === "error" ? "text-rose-400"
+              : metaSync.state === "ok" ? "text-emerald-500"
+              : "text-night-ink-3"
+          }`}>
+            {metaSync.channel === "line" ? (
+              <>
+                {metaSync.state === "saving" && "กำลังซิงก์กลุ่มผู้ชมใน LINE..."}
+                {metaSync.state === "ok" && "✓ อัปเดตกลุ่มผู้ชมใน LINE แล้ว"}
+                {metaSync.state === "error" && `ซิงก์กลุ่มผู้ชมไม่สำเร็จ: ${metaSync.note}`}
+              </>
+            ) : (
+              <>
+                {metaSync.state === "saving" && "กำลังซิงก์ป้ายไป Meta..."}
+                {metaSync.state === "ok" && "✓ ป้ายขึ้นใน Meta แล้ว"}
+                {metaSync.state === "unsupported" && metaSync.note}
+                {metaSync.state === "error" && `ซิงก์ป้ายไป Meta ไม่สำเร็จ: ${metaSync.note}`}
+              </>
+            )}
+          </div>
+        )}
+        {/* ข้อจำกัดที่ผู้ใช้ต้องรู้ล่วงหน้า ไม่งั้นจะรอป้ายจาก Meta ที่ไม่มีวันมา */}
+        <div className="mt-1 text-[10px] text-night-ink-3 leading-relaxed">
+          {isLine
+            ? "แท็กนี้จะไปสร้างเป็น \"กลุ่มผู้ชม\" ชื่อเดียวกันใน LINE ให้อัตโนมัติ (ใช้ยิงบรอดแคสต์เจาะกลุ่มได้) · แต่จะไม่ขึ้นเป็นแท็กในหน้าจอแชทของ LINE เพราะ LINE ไม่เปิด API แท็กแชท และดึงแท็กที่ติดใน LINE OA Manager กลับมาไม่ได้"
+            : "ป้ายที่ติดในเว็บจะไปขึ้นใน Meta ให้อัตโนมัติ · แต่ถ้าไปติดป้ายในกล่องข้อความของ Meta เอง จะไม่เด้งกลับมาที่นี่ เพราะ Meta ไม่เปิดให้อ่านย้อน — ให้ติดป้ายจากหน้านี้เป็นหลัก"}
+        </div>
+      </div>
+  );
+  })();
+
   const ConversationInsights = () => !selected ? null : (() => {
   const isLine = selected.source === "line";
   const isComment = selected.source === "comment" || String(selected.id).startsWith("fbc_");
@@ -2654,104 +2762,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
           {stageSync.state === "error" && `ส่งระยะไป Meta ไม่สำเร็จ: ${stageSync.note}`}
         </div>
       )}
-      <div>
-        <div className="text-xs text-night-ink-3 mb-1">
-          {isLine ? "แท็ก (เฉพาะในระบบนี้)" : "ป้ายกำกับ (ซิงก์กับ Meta)"}
-        </div>
-        {/* แท็กลัด — เช็คสถานะเปิดบัญชีได้ในคลิกเดียว ไม่ต้องพิมพ์เอง */}
-        <div className="flex flex-wrap gap-1.5 mb-1.5">
-          {QUICK_TAGS.map(({ label, opposite }) => {
-            const active = (selected.tags || []).includes(label);
-            return (
-              <button
-                key={label}
-                onClick={() => toggleQuickTag(label, opposite)}
-                className={`text-[11px] font-medium px-2.5 py-1 rounded-full border ${
-                  active
-                    ? "bg-night-accent border-night-accent text-white"
-                    : "bg-night-surface2 border-night-border text-night-ink-2 hover:text-night-ink"
-                }`}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
-        {(() => {
-          const quickLabels = QUICK_TAGS.map((q) => q.label);
-          const customTags = (selected.tags || []).filter((t) => !quickLabels.includes(t));
-          return customTags.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 mb-1.5">
-              {customTags.map((t) => (
-                <span key={t} className="inline-flex items-center gap-1 text-[11px] font-medium pl-2 pr-1 py-1 rounded-full bg-blue-500/15 text-blue-400">
-                  {t}
-                  <button onClick={() => removeTag(t)} className="text-blue-400 hover:text-blue-400" aria-label={`ลบแท็ก ${t}`}><X size={11} /></button>
-                </span>
-              ))}
-            </div>
-          );
-        })()}
-        {/* ป้ายที่เพจมีอยู่แล้วใน Meta — กดเพื่อใช้ชื่อเดียวกัน จะได้ไม่เกิดป้ายชื่อซ้ำคนละตัว */}
-        {(() => {
-          if (!metaSyncable) return null;
-          const current = selected.tags || [];
-          const suggestions = metaLabelNames.filter((n) => !current.includes(n)).slice(0, 12);
-          return suggestions.length > 0 && (
-            <div className="mb-1.5">
-              <div className="text-[10px] text-night-ink-3 mb-1">ป้ายที่มีอยู่ใน Meta</div>
-              <div className="flex flex-wrap gap-1.5">
-                {suggestions.map((n) => (
-                  <button
-                    key={n}
-                    onClick={() => addTag(n)}
-                    className="text-[11px] px-2 py-0.5 rounded-full border border-dashed border-night-border text-night-ink-3 hover:text-night-ink hover:border-night-accent/50"
-                    title={`ติดป้าย "${n}" (จะไปขึ้นใน Meta ด้วย)`}
-                  >
-                    + {n}
-                  </button>
-                ))}
-              </div>
-            </div>
-          );
-        })()}
-        <input
-          value={tagDraft}
-          onChange={(e) => setTagDraft(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addTag(tagDraft); } }}
-          placeholder="เพิ่มแท็ก แล้วกด Enter"
-          className="w-full rounded-lg border border-night-border px-2.5 py-1.5 text-xs"
-        />
-        {tagMsg && <div role="alert" className="mt-1 text-[11px] text-rose-400 break-words">{tagMsg}</div>}
-        {/* สถานะซิงก์ขึ้น Meta — บอกให้เห็นว่าป้ายไปถึงเพจแล้วหรือยัง ไม่ใช่เงียบแล้วเดาเอง */}
-        {metaSync?.id === selected.id && (
-          <div className={`mt-1 text-[11px] break-words ${
-            metaSync.state === "error" ? "text-rose-400"
-              : metaSync.state === "ok" ? "text-emerald-500"
-              : "text-night-ink-3"
-          }`}>
-            {metaSync.channel === "line" ? (
-              <>
-                {metaSync.state === "saving" && "กำลังซิงก์กลุ่มผู้ชมใน LINE..."}
-                {metaSync.state === "ok" && "✓ อัปเดตกลุ่มผู้ชมใน LINE แล้ว"}
-                {metaSync.state === "error" && `ซิงก์กลุ่มผู้ชมไม่สำเร็จ: ${metaSync.note}`}
-              </>
-            ) : (
-              <>
-                {metaSync.state === "saving" && "กำลังซิงก์ป้ายไป Meta..."}
-                {metaSync.state === "ok" && "✓ ป้ายขึ้นใน Meta แล้ว"}
-                {metaSync.state === "unsupported" && metaSync.note}
-                {metaSync.state === "error" && `ซิงก์ป้ายไป Meta ไม่สำเร็จ: ${metaSync.note}`}
-              </>
-            )}
-          </div>
-        )}
-        {/* ข้อจำกัดที่ผู้ใช้ต้องรู้ล่วงหน้า ไม่งั้นจะรอป้ายจาก Meta ที่ไม่มีวันมา */}
-        <div className="mt-1 text-[10px] text-night-ink-3 leading-relaxed">
-          {isLine
-            ? "แท็กนี้จะไปสร้างเป็น \"กลุ่มผู้ชม\" ชื่อเดียวกันใน LINE ให้อัตโนมัติ (ใช้ยิงบรอดแคสต์เจาะกลุ่มได้) · แต่จะไม่ขึ้นเป็นแท็กในหน้าจอแชทของ LINE เพราะ LINE ไม่เปิด API แท็กแชท และดึงแท็กที่ติดใน LINE OA Manager กลับมาไม่ได้"
-            : "ป้ายที่ติดในเว็บจะไปขึ้นใน Meta ให้อัตโนมัติ · แต่ถ้าไปติดป้ายในกล่องข้อความของ Meta เอง จะไม่เด้งกลับมาที่นี่ เพราะ Meta ไม่เปิดให้อ่านย้อน — ให้ติดป้ายจากหน้านี้เป็นหลัก"}
-        </div>
-      </div>
+      {LabelsEditor()}
       <div className="pt-2 border-t border-night-border-subtle space-y-1.5">
         <div className="flex items-center justify-between">
           <span className="text-xs text-night-ink-3">สรุปบทสนทนา (AI)</span>
@@ -3571,7 +3582,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                   {/* ป้ายกำกับจาก Meta — ต้องเห็นก่อนเริ่มตอบ (จ่ายแล้ว/ลูกค้าเก่า/สแปม)
                       ติด/ถอด/สร้างที่นี่ได้เลย ผลขึ้นใน Meta Business Suite ทันที
                       LINE/Instagram จะไม่เรนเดอร์ เพราะ Meta ผูกป้ายกับ PSID ของเพจ Facebook เท่านั้น */}
-                  <div className="chat-head-labels mt-1"><MetaLabels row={selected} onLabelsChange={syncQuickTagsFromMeta} refreshToken={metaLabelsRefreshToken} /></div>
+                  <div className="chat-head-labels mt-1"><MetaLabels row={selected} readOnly={!hasSidePanel} onLabelsChange={syncQuickTagsFromMeta} refreshToken={metaLabelsRefreshToken} /></div>
                 </div>
                 {/* ปุ่ม ⓘ ขวาบนเอาออกแล้ว (owner 15 ธ.ค. 69) — มือถือแตะชื่อลูกค้าบนหัวแชทเพื่อเปิดข้อมูลลูกค้าแทน */}
               </div>
@@ -3880,6 +3891,8 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                 {activeCompose === "tv" && (
                   <MobileSheet title={`เพิ่มสิทธิ์ · ${chatName(selected, "ลูกค้า")}`} onClose={() => { setComposeMode("reply"); clearFormActivity(); }}>
                   <div {...formActivityProps} className="m-sheet-body">
+                    {/* ติดป้ายได้ในแผ่นนี้เลย (เช่น ✅ เปิดบัญชีแล้ว หลังเพิ่มสิทธิ์) — owner 15 ธ.ค. 69 */}
+                    <div className="tv-sheet-labels">{LabelsEditor()}</div>
                     <CustomerDataForm
                       darkMode
                       compact

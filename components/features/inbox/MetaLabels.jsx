@@ -15,7 +15,8 @@ import { readFunctionErrorMessage } from "@/lib/utils/errors";
 //   ใช้ซิงก์ป้ายลัด 4 ตัวในแผงข้อมูลลูกค้า (ChatInboxTab) ให้ตรงกับที่ติดจากหัวแชทตรงนี้
 //   (สองระบบเดิมแยกกันคนละ state คนละตาราง — กดจากหัวแชทแล้วแผงข้อมูลไม่ขยับตาม)
 // refreshToken — เปลี่ยนค่าเมื่อไหร่ให้ดึงป้ายของลูกค้ารายนี้ใหม่ (ใช้ตอนแก้ป้ายจากฝั่งแผงข้อมูลแทน)
-export default function MetaLabels({ row, onLabelsChange, refreshToken }) {
+// readOnly = ดูอย่างเดียว (หัวแชทบนมือถือ — ติด/ถอดที่แผ่นเพิ่มสิทธิ์/ข้อมูลลูกค้า · owner 15 ธ.ค. 69)
+export default function MetaLabels({ row, onLabelsChange, refreshToken, readOnly = false }) {
   const [mine, setMine] = useState(null);      // ป้ายที่ติดอยู่กับลูกค้ารายนี้
   const [all, setAll] = useState([]);          // ป้ายทั้งหมดของเพจ (โหลดตอนกางเมนู)
   const [open, setOpen] = useState(false);
@@ -140,7 +141,7 @@ export default function MetaLabels({ row, onLabelsChange, refreshToken }) {
             }`}
           >
             {l.name}
-            {!l.system && (
+            {!l.system && !readOnly && (
               <button
                 type="button"
                 onClick={() => toggle(l)}
@@ -155,17 +156,17 @@ export default function MetaLabels({ row, onLabelsChange, refreshToken }) {
         ))
       )}
 
-      <button
+      {!readOnly && <button
         type="button"
         onClick={openMenu}
         className="inline-flex items-center gap-0.5 rounded-full border border-night-border bg-night-surface2 px-2 py-0.5 text-[11px] font-medium text-night-ink-2 hover:text-night-ink"
       >
         <Plus size={11} /> ป้าย <ChevronDown size={10} />
-      </button>
+      </button>}
 
       {error && <span className="text-[11px] text-rose-400">{error}</span>}
 
-      {open && (
+      {open && !readOnly && (
         <div className="absolute left-0 top-full z-40 mt-1.5 w-64 overflow-hidden rounded-xl border border-night-border bg-night-surface shadow-xl">
           <div className="max-h-56 overflow-y-auto">
             {loading ? (
