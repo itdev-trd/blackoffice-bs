@@ -339,8 +339,8 @@ html.dark .chat-wait-pill { color: #FCA5A5; background: rgb(244 63 94 / .16); }
   .nova-inbox .chat-tool-button { border-radius: 999px !important; min-height: 36px; padding-inline: 12px !important; }
 }
 @media (max-width: 1023px) {
-  /* หัวแชทเหลือ 2 บรรทัดตามต้นแบบ: ชื่อ / ระดับความสนใจ + ที่มา — ป้าย Meta กับชื่อเพจอยู่ในแผ่นข้อมูลลูกค้า (ปุ่ม ⓘ) */
-  .chat-conversation-panel .chat-head-labels,
+  /* หัวแชท: ชื่อ / ระดับความสนใจ + ที่มา + ภาษา / ป้าย Meta — ป้ายกลับมาโชว์บนหัวแชทแล้ว (เอาปุ่ม ⓘ ออก
+     แอดมินหาที่ติดป้ายไม่เจอ — owner 15 ธ.ค. 69) · ชื่อเพจยังซ่อน (มีป้ายเพจในรายการแชทแล้ว) */
   .chat-conversation-panel .chat-head-page { display: none !important; }
   /* ช่องพิมพ์เริ่มที่บรรทัดเดียว แล้วสูงตามข้อความ (เบราว์เซอร์ที่ยังไม่รองรับ field-sizing ใช้ 2 บรรทัดเหมือนเดิม) */
   .nova-inbox .chat-input-box textarea { field-sizing: content; min-height: 40px; max-height: 132px; }
