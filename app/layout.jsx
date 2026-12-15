@@ -87,7 +87,7 @@ export default function RootLayout({ children }) {
             ต้องเป็น inline script เพราะ React hydrate ทีหลังเสมอ */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem("ui.theme.v2");var d=t==="dark";document.documentElement.classList.toggle("dark",d);document.documentElement.style.colorScheme=d?"dark":"light";}catch(e){document.documentElement.classList.remove("dark");}})();`,
+            __html: `(function(){try{var t=localStorage.getItem("ui.theme.v2");var d=t==="dark";document.documentElement.classList.toggle("dark",d);document.documentElement.style.colorScheme=d?"dark":"light";var f=localStorage.getItem("ui.fontSize.v1");if(f&&f!=="m")document.documentElement.dataset.font=f;}catch(e){document.documentElement.classList.remove("dark");}})();`,
           }}
         />
       </head>

@@ -14,7 +14,8 @@ import { parseOtnOptin, tokenExpiresAt } from "../_shared/otn.ts";
 
 // คอมเมนต์ยังเก็บเหมือนเดิม แต่ไม่ปนในกล่องแชท — ไปอยู่หน้า "ฟีด" แยกต่างหาก (แท็บ feed)
 // ตัวแปรนี้เหลือไว้เป็นสวิตช์เดียวสำหรับปิดทั้งเส้นถ้าวันหนึ่งไม่ใช้แล้ว
-const COMMENTS_ENABLED = true;
+// 15 ธ.ค. 69 owner สั่ง: ห้ามดึงคอมเมนต์ (FB feed / IG comments) เข้าแชทอีก — ปิดทั้งเส้น ห้ามเปิดกลับโดยไม่ถาม owner
+const COMMENTS_ENABLED = false;
 const GRAPH_BASE = "https://graph.facebook.com/v22.0";
 const MAX_TRANSCRIPT_TEXT = 10_000;
 // อิโมจิ/อักขระเสริมถูกเก็บเป็น surrogate pair 2 ตัว ถ้าลูกค้าส่งมาไม่ครบคู่

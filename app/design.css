@@ -474,14 +474,15 @@ html.dark .wait-pill { background: rgb(244 63 94 / .16); color: #FCA5A5; }
   .nova-inbox .chat-row-name { font-size: 17px; }
   .nova-inbox .chat-row-time { font-size: 13px; }
   .nova-inbox .chat-row-preview { font-size: 15px; }
-  .nova-inbox .chat-row-extra, .nova-inbox .chat-row-page:not(.is-readonly) { display: none !important; }
+  /* ป้ายในแถว (ระยะ/ประเทศ/แอด/แท็ก/เพจ) — owner อยากเห็นบนมือถือเหมือนคอม (15 ธ.ค. 69) */
+  .nova-inbox .chat-row-extra, .nova-inbox .chat-row-page { padding: 2px 8px !important; line-height: 1.3; }
 }
 
 /* =====================================================================
    ห้องแชทตามต้นแบบ
    ===================================================================== */
 .chat-head-av[class*="tone-"] { background: var(--tone-bg) !important; color: var(--tone-ink) !important; }
-.m-plus-btn, .m-lang-label { display: none; }
+.m-lang-label { display: none; }
 @media (max-width: 1023px) {
   /* หัวห้อง: ‹ · รูป 46 · ชื่อตัวหนา / ระดับ + ที่มา · ปุ่ม ⓘ วงกลมเทา */
   .nova-inbox .chat-head { gap: 10px; padding: 10px 12px 10px 6px; border-bottom-color: var(--line); }
@@ -499,24 +500,15 @@ html.dark .wait-pill { background: rgb(244 63 94 / .16); color: #FCA5A5; }
   .nova-inbox .chat-field { background: rgb(var(--n-surface2)); border-radius: 24px; padding: 8px 6px 4px; border: 1px solid transparent; transition: border-color .15s ease, background-color .15s ease; }
   .nova-inbox .chat-field:focus-within { border-color: var(--brand); background: var(--surface); }
   .nova-inbox .chat-input-box textarea { padding: 2px 10px 6px !important; min-height: 30px !important; }
-  .nova-inbox .m-plus-btn {
-    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-    width: 48px; height: 48px; border-radius: 999px; background: rgb(var(--n-surface2)); color: var(--ink);
-    transition: transform .3s var(--ui-spring), background-color .15s ease;
-  }
-  .nova-inbox .m-plus-btn svg { transition: transform .3s var(--ui-spring); }
-  .nova-inbox .m-plus-btn.is-open { background: var(--brand-soft); color: var(--brand); }
-  .nova-inbox .m-plus-btn.is-open svg { transform: rotate(45deg); }
+  /* ป้ายภาษาชิดขวา — ชิดซ้ายแอดมินแตะโดนบ่อยตอนจะแตะช่องพิมพ์ (15 ธ.ค. 69) */
   .nova-inbox .m-lang-label {
-    position: relative; display: inline-flex; align-items: center; gap: 4px; align-self: flex-start;
-    margin: 0 10px 2px; font-size: 12px; font-weight: 700; color: var(--brand);
+    position: relative; display: inline-flex; align-items: center; gap: 4px; align-self: flex-end;
+    margin: 0 12px 2px; font-size: 12px; font-weight: 700; color: var(--brand);
   }
   .nova-inbox .m-lang-label select { position: absolute; inset: 0; opacity: 0; font-size: 16px; }
   .nova-inbox .chat-send-btn { width: 48px !important; height: 48px; background: #2F6B47 !important; }
-  /* แถวเครื่องมือซ่อนจนกว่าจะกด + */
-  .nova-inbox .chat-composer .chat-tool-row { display: none; }
-  .nova-inbox .chat-composer .chat-tool-row.is-open { display: flex; animation: ui-pop-in .3s var(--ui-spring); }
-  .nova-inbox .m-quick-chip { min-height: 40px; padding: 0 16px; font-size: 14px; font-weight: 600; }
+  /* ชิปแพทเทิร์นเหนือช่องพิมพ์ — เล็กลง (owner 15 ธ.ค. 69) */
+  .nova-inbox .m-quick-chip { min-height: 30px; padding: 0 11px; font-size: calc(12.5px * var(--cfs)); font-weight: 600; gap: 3px; }
 }
 @media (max-width: 1023px) {
   .nova-inbox .chat-line-strip > * { white-space: nowrap; flex-shrink: 0; }
@@ -683,10 +675,10 @@ html .nova-inbox .chat-field textarea:focus,
 html .nova-inbox .chat-field textarea:focus-visible {
   border: 0 !important; outline: none !important; box-shadow: none !important; background: transparent !important; border-radius: 0 !important;
 }
-/* ป้ายภาษา (ใช้ทั้งสองขนาดจอแล้ว) */
+/* ป้ายภาษา (ใช้ทั้งสองขนาดจอแล้ว) — ชิดขวา: ชิดซ้ายแอดมินแตะโดนตอนจะแตะช่องพิมพ์ (15 ธ.ค. 69) */
 .nova-inbox .m-lang-label {
-  position: relative; display: inline-flex; align-items: center; gap: 4px; align-self: flex-start;
-  margin: 0 10px 2px; padding: 2px 0; font-size: 12px; font-weight: 700; color: var(--brand); cursor: pointer;
+  position: relative; display: inline-flex; align-items: center; gap: 4px; align-self: flex-end;
+  margin: 0 12px 2px; padding: 2px 0; font-size: 12px; font-weight: 700; color: var(--brand); cursor: pointer;
 }
 .nova-inbox .m-lang-label select { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 16px; }
 .nova-inbox .m-lang-label:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -1045,3 +1037,50 @@ html .pa-table tr.pa-ev-row > td { padding: 0 !important; background: rgb(var(--
 .pa-table-wrap { container-type: inline-size; }
 .pa-ev-row .pa-slow { position: sticky; left: 0; width: 100cqw; box-sizing: border-box; }
 .pa-slow-time .pa-slow-from { color: var(--brand); }
+
+/* =====================================================================
+   ขนาดตัวอักษรหน้าแชท — ค่า "ปกติ" เท่าแอป LINE บน iPhone (ขนาดกลาง)
+   แต่ละคนปรับเองได้ที่เมนู "เพิ่มเติม" › ขนาดตัวอักษร (เก็บในเครื่อง · html[data-font]) — 15 ธ.ค. 69
+   ===================================================================== */
+:root { --cfs: 1; }
+html[data-font="s"] { --cfs: .9; }
+html[data-font="l"] { --cfs: 1.12; }
+html[data-font="xl"] { --cfs: 1.25; }
+html .nova-inbox .chat-row-name { font-size: calc(16px * var(--cfs)) !important; }
+html .nova-inbox .chat-row-preview { font-size: calc(14px * var(--cfs)) !important; }
+html .nova-inbox .chat-row-time { font-size: calc(12px * var(--cfs)) !important; }
+html .nova-inbox .chat-row-tags > * { font-size: calc(11.5px * var(--cfs)) !important; }
+html .nova-inbox .chat-head-name { font-size: calc(17px * var(--cfs)) !important; }
+html .nova-inbox .chat-head-src { font-size: calc(12.5px * var(--cfs)) !important; }
+html .nova-inbox .chat-bubble { font-size: calc(15px * var(--cfs)) !important; }
+html .nova-inbox .chat-tr { font-size: calc(12.5px * var(--cfs)) !important; }
+html .nova-inbox .chat-meta { font-size: calc(11px * var(--cfs)) !important; }
+/* ช่องพิมพ์ต่ำกว่า 16px แล้ว iPhone จะซูมหน้าจอตอนแตะ */
+html .nova-inbox .chat-field textarea { font-size: max(16px, calc(15px * var(--cfs))) !important; }
+
+html .nova-palette-footer { flex-wrap: wrap; row-gap: 10px; }
+html .nova-palette-footer > span:first-child { order: 0; }
+html .nova-palette-footer > :not(span:first-child):not(.nova-font-row) { order: 2; }
+/* ขนาดตัวอักษร: หัวข้อ + ค่าที่เลือก / แถบเลือก 4 ช่อง แสดง "ก" ตามขนาดจริง */
+html .nova-palette-footer > .nova-font-row {
+  order: 1; flex: 1 0 100%; min-width: 0; display: flex; flex-direction: column; gap: 8px;
+  padding: 12px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line);
+}
+.nova-font-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.nova-font-head > span { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.nova-font-head > b { font-size: 12.5px; font-weight: 600; color: var(--brand); }
+.nova-font-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px; border-radius: 12px; background: rgb(var(--n-surface2)); }
+html .nova-palette-footer .nova-font-seg button {
+  min-height: 40px; padding: 0; border: 0; border-radius: 9px; background: transparent;
+  display: flex; align-items: center; justify-content: center; color: var(--ink-3); font-weight: 600; line-height: 1;
+  transition: background-color .15s ease, color .15s ease;
+}
+html .nova-palette-footer .nova-font-seg button.is-on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(16 24 40 / .14); }
+@media (min-width: 1024px) {
+  /* จอคอม: แถวเดียว [หัวข้อ · ค่าที่เลือก] .......... [ก ก ก ก] ไม่ให้เมนูสูงจนต้องเลื่อน */
+  html .nova-palette-footer > .nova-font-row { order: 3; flex-direction: row; align-items: center; justify-content: space-between; padding: 6px 6px 6px 14px; }
+  html .nova-palette-footer > span:first-child { flex: 1 1 auto; align-self: center; }
+  .nova-font-head { justify-content: flex-start; gap: 10px; }
+  .nova-font-seg { width: 240px; flex-shrink: 0; }
+  html .nova-palette-footer .nova-font-seg button { min-height: 34px; }
+}

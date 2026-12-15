@@ -16,7 +16,6 @@ import {
   ArrowUpCircle,
   AlertTriangle,
   ChevronLeft,
-  Plus,
   ChevronDown,
   SlidersHorizontal,
   MessageSquare,
@@ -218,7 +217,6 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   const [listTab, setListTab] = useState("everything");    // everything | all(=Messenger) | line | comments
   const [unreadOnly, setUnreadOnly] = useState(false);   // กรองดูเฉพาะแชทที่ยังไม่อ่าน
   const [waitingOnly, setWaitingOnly] = useState(false);
-  const [toolsOpen, setToolsOpen] = useState(false);       // มือถือ: ปุ่ม + เปิด/ปิดแถวเครื่องมือใต้ช่องพิมพ์ // กรองดูเฉพาะแชทที่ลูกค้ารอตอบ (ชิป "รอตอบ")
   const [igLimited, setIgLimited] = useState(false);   // Meta ยังให้ IG แค่ Standard Access → เห็นแค่ห้องบัญชีที่มี role ในแอป
   const [igSyncError, setIgSyncError] = useState("");     // Meta ปฏิเสธการดึงแชท IG (เช่นสิทธิ์ยังเป็น Standard Access)
   // กรองตามระดับความสนใจที่ AI คัดกรอง (แยกจากป้าย) — กรองที่ฐานข้อมูล จึงเห็นครบทุกห้อง ไม่ใช่แค่ 200 ห้องที่โหลดอยู่
@@ -4105,10 +4103,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                 )}
                 <div className="relative">
                   <div className={`chat-input-box flex items-end gap-2 rounded-lg border border-night-border bg-night-surface2 overflow-hidden pr-1.5 py-1.5`}>
-                    {/* มือถือ (ต้นแบบ): ปุ่ม + เปิดเครื่องมือ (แนบไฟล์/ข้อความบันทึก/เช็คไอดี/คลังคำตอบ/AI ร่าง) */}
-                    <button type="button" className={`m-plus-btn lg:hidden ${toolsOpen ? "is-open" : ""}`} aria-label="เครื่องมือ" aria-expanded={toolsOpen} onClick={() => setToolsOpen((v) => !v)}>
-                      <Plus size={22} />
-                    </button>
+                    {/* มือถือ: เคยมีปุ่ม + ซ่อนแถวเครื่องมือ — owner ให้แถวเครื่องมือขึ้นเลยไม่ต้องกด (15 ธ.ค. 69) */}
                     <div className="chat-field flex-1 min-w-0 flex flex-col">
                     {/* ป้ายภาษาที่ส่งอยู่ในช่องพิมพ์ — แตะเพื่อเปลี่ยนภาษา (select โปร่งใสทับป้าย) · Ctrl/⌘+Enter = ส่ง */}
                     <label className="m-lang-label" title={forceLang === "auto" && selected.cust_lang ? `อัตโนมัติ — อ้างอิงภาษาหัวแชท: ${selected.cust_lang} · แตะเพื่อเลือกภาษาเอง` : "แตะเพื่อเลือกภาษาที่ส่ง"}>
@@ -4135,7 +4130,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                     </div>
                   )}
                 </div>
-                <div className={`chat-tool-row flex flex-wrap items-center gap-1.5 mt-2 relative overflow-visible ${toolsOpen ? "is-open" : ""}`}>
+                <div className="chat-tool-row flex flex-wrap items-center gap-1.5 mt-2 relative overflow-visible">
                   {MSG_EMOJI_ENABLED && <button onClick={() => setEmojiOpen((o) => !o)} className={`chat-tool-button chat-tool-emoji ${emojiOpen ? "is-active" : ""}`} title="อิโมจิ (แทรกในข้อความ)"><span className="text-base leading-none">😊</span><span>อีโมจิ</span></button>}
                   <button onClick={() => fileInputRef.current?.click()} disabled={isCommentChat(selected)} className="chat-tool-button chat-tool-attach disabled:opacity-30" title={isCommentChat(selected) ? "การตอบใต้คอมเมนต์ไม่รองรับไฟล์แนบ" : "แนบไฟล์/รูป"}><Paperclip size={16} /><span>แนบไฟล์</span></button>
                   <input ref={fileInputRef} type="file" multiple className="hidden" onChange={onFile} accept="image/*,video/*,application/pdf" />

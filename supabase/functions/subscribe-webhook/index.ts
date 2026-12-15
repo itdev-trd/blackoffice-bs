@@ -13,7 +13,8 @@ const GRAPH_VERSION = "v22.0"; // v19 หมดอายุแล้ว (sunset 
 // message_reads = ลูกค้าเปิดอ่านข้อความเราแล้ว (ใช้โชว์สถานะ "อ่านแล้ว" ในแอป)
 // feed = คอมเมนต์/โพสต์บนหน้าเพจ (ใช้รับคอมเมนต์ใต้โฆษณาแบบเรียลไทม์)
 // คอมเมนต์ยังรับเหมือนเดิม (หน้า "ฟีด" ใช้ตอบคอมเมนต์) แค่ไม่โผล่ในกล่องแชท
-const COMMENTS_ENABLED = true;
+// 15 ธ.ค. 69 owner สั่งห้ามดึงคอมเมนต์เข้าแชท — ไม่สมัคร field feed/comments อีก
+const COMMENTS_ENABLED = false;
 // messaging_optins = ลูกค้ากด "แจ้งเตือนฉัน" บนการ์ด One-Time Notification (ระบบติดตามลูกค้าหมดอายุ otn-followup)
 const BASE_FIELDS = "messages,messaging_postbacks,messaging_referrals,message_echoes,message_reads,messaging_optins";
 const IG_MESSAGE_FIELDS = "messages,messaging_postbacks,messaging_seen,messaging_handover,message_reactions,messaging_referral,messaging_optins,message_edit,standby";

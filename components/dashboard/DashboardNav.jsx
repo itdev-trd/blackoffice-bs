@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ExternalLink, KeyRound, LogOut, Megaphone, MessageCircle, MoreHorizontal, RefreshCw, Search, Sun, UsersRound, X } from "lucide-react";
 import ThemeToggle from "@/components/shared/ThemeToggle";
+import FontSizeControl from "@/components/shared/FontSizeControl";
 import { supabase } from "@/lib/supabase/client";
 import { logActivity } from "@/lib/utils/activity";
 import { clearCustomerDatabaseCaches } from "@/lib/customerdb-cache";
@@ -134,7 +135,7 @@ export default function DashboardNav({ children }) {
         <section ref={menuRef} className="nova-palette" role="dialog" aria-modal="true" aria-label="เมนูและคำสั่ง">
           <div className="nova-palette-search"><Search size={20} /><input aria-label="ค้นหาเมนู" placeholder="ไปที่หน้า..." value={query} onChange={(event) => setQuery(event.target.value)} /><button className="nova-icon-button" aria-label="ปิดเมนู" onClick={() => setMenuOpen(false)}><X size={19} /></button></div>
           <div className="nova-palette-results">{groups.map((group) => <div key={group.label}><span>{group.label}</span>{group.tabs.map((item) => navLink(item))}</div>)}{groups.length === 0 && <p>ไม่พบเมนู</p>}</div>
-          <footer className="nova-palette-footer"><span>{perm?.email}</span><span className="nova-palette-tools"><button className="nova-icon-button" title="รีเฟรชข้อมูล" aria-label="รีเฟรชข้อมูล" disabled={refreshing} onClick={refresh}><RefreshCw size={18} className={refreshing ? "animate-spin" : ""} /></button><ThemeToggle icon /></span><button onClick={() => { setMenuOpen(false); setPwOpen(true); }}><KeyRound size={16} /> <span className="nova-hide-mobile">เปลี่ยน</span>รหัสผ่าน</button><button onClick={handleLogout}><LogOut size={16} /> ออกจากระบบ</button></footer>
+          <footer className="nova-palette-footer"><span>{perm?.email}</span><FontSizeControl /><span className="nova-palette-tools"><button className="nova-icon-button" title="รีเฟรชข้อมูล" aria-label="รีเฟรชข้อมูล" disabled={refreshing} onClick={refresh}><RefreshCw size={18} className={refreshing ? "animate-spin" : ""} /></button><ThemeToggle icon /></span><button onClick={() => { setMenuOpen(false); setPwOpen(true); }}><KeyRound size={16} /> <span className="nova-hide-mobile">เปลี่ยน</span>รหัสผ่าน</button><button onClick={handleLogout}><LogOut size={16} /> ออกจากระบบ</button></footer>
         </section>
       </div>}
       <ChangePasswordDialog open={pwOpen} email={perm?.email} onClose={() => setPwOpen(false)} />
