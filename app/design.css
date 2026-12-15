@@ -1084,3 +1084,11 @@ html .nova-palette-footer .nova-font-seg button.is-on { background: var(--surfac
   .nova-font-seg { width: 240px; flex-shrink: 0; }
   html .nova-palette-footer .nova-font-seg button { min-height: 34px; }
 }
+
+/* ภาษาที่ส่ง (มือถือ) — ชิปบนหัวแชท ห่างแป้นพิมพ์ แตะแล้วขึ้นตัวเลือกภาษาของเครื่อง (15 ธ.ค. 69) */
+.chat-head-lang {
+  position: relative; display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+  min-height: 28px; padding: 0 10px; border-radius: 999px;
+  background: var(--brand-soft); color: var(--brand); font-size: 12.5px; font-weight: 700; white-space: nowrap;
+}
+.chat-head-lang select { position: absolute; inset: 0; opacity: 0; font-size: 16px; }

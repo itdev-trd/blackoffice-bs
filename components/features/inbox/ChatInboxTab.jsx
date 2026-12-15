@@ -4,11 +4,11 @@ import React, { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import {
   CheckCircle2,
+  Languages,
   Play,
   Film,
   RefreshCw,
   CornerDownRight,
-  Info,
   Clock,
   CheckCheck,
   ExternalLink,
@@ -3024,6 +3024,24 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
     if (!hasSidePanel) setComposeMode("customer");
     markFormActivity();
   }
+  // ป้ายเลือกภาษาที่ส่ง (select โปร่งใสทับป้าย) — จอคอมอยู่ในช่องพิมพ์ · มือถืออยู่หัวแชท
+  function renderLangPicker(cls) {
+    if (!selected) return null;
+    const known = LANG_OPTIONS.find(([v]) => v !== "auto" && v === selected.cust_lang);
+    const label = forceLang === "auto"
+      // ภาษาที่ระบบเดาไม่ได้ (เช่น "Unknown") ไม่อยู่ในรายการ — อย่าโชว์คำดิบ ให้บอกว่าส่งตามภาษาลูกค้า
+      ? (known ? `ส่งเป็น${known[1].replace(/\s*\(.*\)$/, "")}` : "ส่งตามภาษาลูกค้า")
+      : `ส่งเป็น${(LANG_OPTIONS.find(([v]) => v === forceLang)?.[1] || forceLang).replace(/\s*\(.*\)$/, "")}`;
+    return (
+      <label className={cls} title={forceLang === "auto" && selected.cust_lang ? `อัตโนมัติ — อ้างอิงภาษาหัวแชท: ${selected.cust_lang} · แตะเพื่อเลือกภาษาเอง` : "แตะเพื่อเลือกภาษาที่ส่ง"}>
+        {cls === "m-lang-label" ? <span>พิมพ์ไทย · {label}</span> : <><Languages size={14} aria-hidden="true" /><span>{label}</span></>}
+        <ChevronDown size={12} aria-hidden="true" />
+        <select aria-label="ภาษาที่ส่ง" value={forceLang} onChange={(e) => { setForceLang(e.target.value); lsSet(`ui.forceLang.${selected.id}`, e.target.value); }}>
+          {LANG_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+      </label>
+    );
+  }
   async function quickSaveField(field, value, key) {
     if (!selected) return;
     setQuickFillState((s) => ({ ...s, [key]: "saving" }));
@@ -3528,7 +3546,10 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                   {selected.profile_pic && <img src={selected.profile_pic} alt="" className="absolute inset-0 w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="chat-head-name font-semibold text-night-ink truncate">{chatName(selected)}</div>
+                  {!hasSidePanel && !lockedBy
+                    ? <button type="button" className="chat-head-name block max-w-full text-left font-semibold text-night-ink truncate" title="ข้อมูลลูกค้า"
+                        onClick={() => { setComposeMode("customer"); if (isTouchRef.current) markFormActivity(); }}>{chatName(selected)}</button>
+                    : <div className="chat-head-name font-semibold text-night-ink truncate">{chatName(selected)}</div>}
                   <div className="flex items-center gap-2 flex-wrap">
                     {selected.page_name && (
                       <span className="chat-head-page inline-flex items-center gap-1 text-xs font-semibold px-1.5 py-0.5 rounded-md bg-night-accent/25 text-night-accent-light max-w-[45vw] sm:max-w-[240px]">
@@ -3544,19 +3565,15 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                     <button onClick={() => setInfoOpen((o) => !o)} className="chat-head-src text-[11px] text-night-ink-2 flex items-center gap-1 hover:text-brand-600 min-w-0">
                       <span className="truncate">มาจาก {adSources.length ? `แอด ${adSources.length} ตัว` : srcLabel(selected)}{selected.country ? ` · ${selected.country}` : ""}</span> <ChevronDown size={12} className={`shrink-0 ${infoOpen ? "rotate-180" : ""}`} />
                     </button>
+                    {/* มือถือ: เลือกภาษาที่ส่งอยู่ตรงนี้ ห่างแป้นพิมพ์ (owner 15 ธ.ค. 69) */}
+                    {!hasSidePanel && !lockedBy && !isReadOnlyChatPage(selected.page_id) && renderLangPicker("chat-head-lang")}
                   </div>
                   {/* ป้ายกำกับจาก Meta — ต้องเห็นก่อนเริ่มตอบ (จ่ายแล้ว/ลูกค้าเก่า/สแปม)
                       ติด/ถอด/สร้างที่นี่ได้เลย ผลขึ้นใน Meta Business Suite ทันที
                       LINE/Instagram จะไม่เรนเดอร์ เพราะ Meta ผูกป้ายกับ PSID ของเพจ Facebook เท่านั้น */}
                   <div className="chat-head-labels mt-1"><MetaLabels row={selected} onLabelsChange={syncQuickTagsFromMeta} refreshToken={metaLabelsRefreshToken} /></div>
                 </div>
-                {/* มือถือ: เปิดข้อมูลลูกค้าเป็นแผ่นเลื่อนจากด้านล่าง (จอคอมมีแผงขวาอยู่แล้ว) */}
-                {!hasSidePanel && !lockedBy && (
-                  <button type="button" className="m-head-btn" aria-label="ข้อมูลลูกค้า" title="ข้อมูลลูกค้า"
-                    onClick={() => { setComposeMode("customer"); if (isTouchRef.current) markFormActivity(); }}>
-                    <Info size={20} />
-                  </button>
-                )}
+                {/* ปุ่ม ⓘ ขวาบนเอาออกแล้ว (owner 15 ธ.ค. 69) — มือถือแตะชื่อลูกค้าบนหัวแชทเพื่อเปิดข้อมูลลูกค้าแทน */}
               </div>
 
               {/* แผงรายละเอียดแอด (กดขยายจากหัวแชท) */}
@@ -4105,17 +4122,8 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                   <div className={`chat-input-box flex items-end gap-2 rounded-lg border border-night-border bg-night-surface2 overflow-hidden pr-1.5 py-1.5`}>
                     {/* มือถือ: เคยมีปุ่ม + ซ่อนแถวเครื่องมือ — owner ให้แถวเครื่องมือขึ้นเลยไม่ต้องกด (15 ธ.ค. 69) */}
                     <div className="chat-field flex-1 min-w-0 flex flex-col">
-                    {/* ป้ายภาษาที่ส่งอยู่ในช่องพิมพ์ — แตะเพื่อเปลี่ยนภาษา (select โปร่งใสทับป้าย) · Ctrl/⌘+Enter = ส่ง */}
-                    <label className="m-lang-label" title={forceLang === "auto" && selected.cust_lang ? `อัตโนมัติ — อ้างอิงภาษาหัวแชท: ${selected.cust_lang} · แตะเพื่อเลือกภาษาเอง` : "แตะเพื่อเลือกภาษาที่ส่ง"}>
-                      <span>พิมพ์ไทย · {forceLang === "auto"
-                        // ภาษาที่ระบบเดาไม่ได้ (เช่น "Unknown") ไม่อยู่ในรายการ — อย่าโชว์คำดิบ ให้บอกว่าส่งตามภาษาลูกค้า
-                        ? (LANG_OPTIONS.find(([v]) => v !== "auto" && v === selected.cust_lang) ? `ส่งเป็น${LANG_OPTIONS.find(([v]) => v === selected.cust_lang)[1].replace(/\s*\(.*\)$/, "")}` : "ส่งตามภาษาลูกค้า")
-                        : `ส่งเป็น${(LANG_OPTIONS.find(([v]) => v === forceLang)?.[1] || forceLang).replace(/\s*\(.*\)$/, "")}`}</span>
-                      <ChevronDown size={12} aria-hidden="true" />
-                      <select aria-label="ภาษาที่ส่ง" value={forceLang} onChange={(e) => { setForceLang(e.target.value); if (selected) lsSet(`ui.forceLang.${selected.id}`, e.target.value); }}>
-                        {LANG_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                      </select>
-                    </label>
+                    {/* ป้ายภาษาในช่องพิมพ์ — เฉพาะจอคอม · มือถือย้ายไปหัวแชท (ใกล้แป้นพิมพ์ แอดมินแตะโดนบ่อย — owner 15 ธ.ค. 69) · Ctrl/⌘+Enter = ส่ง */}
+                    {hasSidePanel && renderLangPicker("m-lang-label")}
                     <textarea ref={replyInputRef} readOnly={!!lockedBy} value={reply} onChange={(e) => { if (lockedBy) return; setReply(e.target.value); setSendPreview(null); notifyTyping(!e.target.value.trim()); }} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) prepareSendPreview(); }} rows={2} placeholder={lockedBy ? `🔒 ${lockedBy.who.split("@")[0]} กำลังตอบแชทนี้ — ดูได้อย่างเดียว` : "พิมพ์คำตอบเป็นไทย..."} className="flex-1 w-full bg-transparent border-0 px-3 py-1 text-sm leading-relaxed resize-none focus:outline-none" />
                     </div>
                     <button onClick={prepareSendPreview} disabled={sending || !!lockedBy || (!reply.trim() && pendingFiles.length === 0)} className="chat-send-btn bg-night-accent text-white rounded-md px-3.5 py-2 text-sm font-semibold disabled:opacity-50 flex items-center gap-1.5 shrink-0 self-end" aria-label="ตรวจและส่ง">
@@ -4260,16 +4268,12 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
             {lockedBy ? (
               <div className="chat-lock-panel">{renderLockCard(true)}</div>
             ) : <div {...formActivityProps} className="chat-panel-work space-y-3">
-            <CustomerDataForm darkMode section={tvGrantOn ? "data" : "all"} addressDraft={addressDraft} row={selected} onSaved={(v) => { setSelected((s) => (s ? { ...s, ...v } : s)); setList((l) => (l || []).map((x) => (x.id === selected.id ? { ...x, ...v } : x))); }} />
+            {/* จอคอม: ฟอร์มเดียวรวมข้อมูลลูกค้า + เพิ่มสิทธิ์อินดิเคเตอร์ — เดิมแยกกล่องเพิ่มสิทธิ์ไว้ด้านล่าง
+                ทำให้ช่องไอดีเทรด/User TV/อีเมล/Broker/สแกนด้วย AI ซ้ำกันสองชุด (owner 15 ธ.ค. 69) */}
+            <CustomerDataForm darkMode section="all" addressDraft={addressDraft} row={selected} onSaved={(v) => { setSelected((s) => (s ? { ...s, ...v } : s)); setList((l) => (l || []).map((x) => (x.id === selected.id ? { ...x, ...v } : x))); }} />
             {/* ฟอร์มข้อมูลลูกค้าอยู่บนสุด (ใช้บ่อยสุด — Danai 14 ธ.ค. 69) → สถานะลูกค้า/สรุป/ระยะ → เช็คไอดี → ที่มา */}
             {ConversationInsights()}
             {isBeSightPage(selected) && <TradeIdChecker darkMode />}
-            {/* เพิ่มสิทธิ์อินดิเคเตอร์ — กล่องของตัวเองถัดจากเช็คไอดีเทรด (มีข้อมูลลูกค้าให้กดคัดลอก) */}
-            {tvGrantOn && !isCommentChat(selected) && !isReadOnlyChatPage(selected.page_id) && (
-              <div className="chat-tv-box">
-                <CustomerDataForm darkMode compact section="tv" hideWhenOff row={selected} onSaved={(v) => { setSelected((s) => (s ? { ...s, ...v } : s)); setList((l) => (l || []).map((x) => (x.id === selected.id ? { ...x, ...v } : x))); }} />
-              </div>
-            )}
             <div className="text-xs space-y-1.5">
               <div><span className="text-night-ink-3">ประเทศ:</span> <span className="text-night-ink">{selected.country || "ไม่ทราบ"}</span></div>
               <div><span className="text-night-ink-3">ภาษา:</span> <span className="text-night-ink">{selected.cust_lang || "-"}</span></div>

@@ -1097,7 +1097,7 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
 
       <div className="flex gap-1.5">
         <button onClick={save} disabled={busy} className="flex-1 rounded-lg bg-emerald-700 text-white px-3 py-2 text-sm font-semibold hover:bg-emerald-800 disabled:opacity-50 flex items-center justify-center gap-1.5">
-          {busy ? <Loader2 className="animate-spin" size={14} /> : isTv ? <Tv size={14} /> : <CheckCircle2 size={14} />} {isTv ? "เพิ่มสิทธิ์" : "บันทึกข้อมูล"}
+          {busy ? <Loader2 className="animate-spin" size={14} /> : (isTv || (tvUi && pineIds.length)) ? <Tv size={14} /> : <CheckCircle2 size={14} />} {isTv ? "เพิ่มสิทธิ์" : (tvUi && pineIds.length) ? `บันทึก + เพิ่มสิทธิ์ (${pineIds.length})` : "บันทึกข้อมูล"}
         </button>
         {/* ต่ออายุลูกค้าเดิมได้จากหน้าแชทเลย ไม่ต้องไปหน้าสมาชิก Indicator — สถานะจะขึ้นว่า "ต่ออายุ" */}
         {tvUi && (
