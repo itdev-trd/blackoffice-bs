@@ -2557,6 +2557,58 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   const isComment = selected.source === "comment" || String(selected.id).startsWith("fbc_");
   const metaSyncable = !isLine && !isComment;   // Messenger + Instagram
   return (
+    <>
+      {/* ระยะข้อมูลลูกค้า — กดเปลี่ยนได้จากหน้าตอบแชทเลย ไม่ต้องข้ามไปหน้าจัดการลูกค้า
+          ชื่อทั้งห้าตรงกับชื่อระยะใน Leads Center ของ Meta ทุกตัว (มาใหม่ / มีคุณสมบัติ /
+          สร้างคอนเวอร์ชั่นแล้ว / ลูกค้าเปิดบัญชีใหม่ / ไม่มีคุณสมบัติ) จึงเทียบกันได้ตรง ๆ
+          Meta ไม่มี API ให้อ่านลิสต์ระยะ จึงยืนยันความตรงกันด้วยการใช้ชื่อชุดเดียวกัน */}
+      {metaSyncable && (
+      <div>
+        <div className="text-xs text-night-ink-3 mb-1">ระยะข้อมูลลูกค้า</div>
+        <div className="flex flex-wrap gap-1.5">
+          {CHAT_STAGES.map((st) => {
+            const current = selected.stage_manual || selected.stage || "new";
+            const active = current === st.key;
+            return (
+              <button
+                key={st.key}
+                onClick={() => { if (!active) setStage(selected.id, st.key); }}
+                disabled={active}
+                title={active ? `ระยะปัจจุบัน: ${st.label}` : `เปลี่ยนเป็น "${st.label}" แล้วส่งขึ้น Meta`}
+                className={`text-[11px] font-medium px-2.5 py-1 rounded-full border ${
+                  active
+                    ? "bg-night-accent border-night-accent text-white"
+                    : "bg-night-surface2 border-night-border text-night-ink-2 hover:text-night-ink hover:border-night-accent/50"
+                }`}
+              >
+                {st.label}
+              </button>
+            );
+          })}
+        </div>
+        {/* บอกความจริงให้ครบ: ป้ายใน Meta เปลี่ยนตาม แต่ช่อง "ระยะข้อมูลลูกค้า" ใน Leads Center
+            เป็นช่องที่คนกรอกเอง Meta ไม่เปิด API ให้เขียน (ทุก endpoint = unknown path) */}
+        <div className="mt-1 text-[10px] text-night-ink-3 leading-relaxed">
+          เปลี่ยนแล้วจะไปติดเป็น<b>ป้ายกำกับ</b>ชื่อเดียวกันในกล่องข้อความของ Meta และส่งสัญญาณคอนเวอร์ชั่นให้ระบบโฆษณา
+          · แต่ช่อง “ระยะข้อมูลลูกค้า” ใน Leads Center จะไม่เปลี่ยนตาม เพราะ Meta ไม่เปิดให้เขียนช่องนั้นจากภายนอก
+          — ถ้าต้องให้ช่องนั้นตรงด้วย ต้องกดใน Meta เอง
+        </div>
+      </div>
+      )}
+      {/* สถานะการส่ง "ระยะข้อมูลลูกค้า" ขึ้น Meta — โชว์เฉพาะตอนมีการเปลี่ยนสถานะของห้องนี้ */}
+      {stageSync?.id === selected.id && (
+        <div className={`text-[11px] break-words ${
+          stageSync.state === "error" ? "text-rose-400"
+            : stageSync.state === "ok" ? "text-emerald-500"
+            : "text-night-ink-3"
+        }`}>
+          {stageSync.state === "saving" && "กำลังส่งไป Meta..."}
+          {stageSync.state === "ok" && "✓ ส่งสัญญาณคอนเวอร์ชั่น + ติดป้ายระยะใน Meta แล้ว"}
+          {stageSync.state === "insync" && "ส่งระยะนี้ไป Meta แล้วก่อนหน้านี้"}
+          {stageSync.state === "skipped" && stageSync.note}
+          {stageSync.state === "error" && `ส่งระยะไป Meta ไม่สำเร็จ: ${stageSync.note}`}
+        </div>
+      )}
       <div>
         <div className="text-xs text-night-ink-3 mb-1">
           {isLine ? "แท็ก (เฉพาะในระบบนี้)" : "ป้ายกำกับ (ซิงก์กับ Meta)"}
@@ -2598,7 +2650,11 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
         {(() => {
           if (!metaSyncable) return null;
           const current = selected.tags || [];
-          const suggestions = metaLabelNames.filter((n) => !current.includes(n)).slice(0, 12);
+          // เดิมตัดเหลือ 12 ป้าย — ป้ายท้าย ๆ (เช่น สร้างคอนเวอร์ชั่นแล้ว) เลยไม่โผล่ (15 ธ.ค. 69)
+          // ไม่ซ้ำกับปุ่มด้านบน: ป้ายลัด 4 ตัว + ชื่อระยะ 5 ตัว (ระยะต้องกดจากแถว "ระยะข้อมูลลูกค้า"
+          // ถึงจะส่งสัญญาณคอนเวอร์ชั่นด้วย — ติดเป็นป้ายเฉย ๆ จะไม่ส่ง)
+          const dup = new Set([...QUICK_TAGS.map((q) => q.label), ...CHAT_STAGES.map((st) => st.label)]);
+          const suggestions = metaLabelNames.filter((n) => !current.includes(n) && !dup.has(n));
           return suggestions.length > 0 && (
             <div className="mb-1.5">
               <div className="text-[10px] text-night-ink-3 mb-1">ป้ายที่มีอยู่ใน Meta</div>
@@ -2655,6 +2711,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
             : "ป้ายที่ติดในเว็บจะไปขึ้นใน Meta ให้อัตโนมัติ · แต่ถ้าไปติดป้ายในกล่องข้อความของ Meta เอง จะไม่เด้งกลับมาที่นี่ เพราะ Meta ไม่เปิดให้อ่านย้อน — ให้ติดป้ายจากหน้านี้เป็นหลัก"}
         </div>
       </div>
+    </>
   );
   })();
 
@@ -2711,57 +2768,6 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
           </div>
         );
       })()}
-      {/* ระยะข้อมูลลูกค้า — กดเปลี่ยนได้จากหน้าตอบแชทเลย ไม่ต้องข้ามไปหน้าจัดการลูกค้า
-          ชื่อทั้งห้าตรงกับชื่อระยะใน Leads Center ของ Meta ทุกตัว (มาใหม่ / มีคุณสมบัติ /
-          สร้างคอนเวอร์ชั่นแล้ว / ลูกค้าเปิดบัญชีใหม่ / ไม่มีคุณสมบัติ) จึงเทียบกันได้ตรง ๆ
-          Meta ไม่มี API ให้อ่านลิสต์ระยะ จึงยืนยันความตรงกันด้วยการใช้ชื่อชุดเดียวกัน */}
-      {metaSyncable && (
-      <div>
-        <div className="text-xs text-night-ink-3 mb-1">ระยะข้อมูลลูกค้า</div>
-        <div className="flex flex-wrap gap-1.5">
-          {CHAT_STAGES.map((st) => {
-            const current = selected.stage_manual || selected.stage || "new";
-            const active = current === st.key;
-            return (
-              <button
-                key={st.key}
-                onClick={() => { if (!active) setStage(selected.id, st.key); }}
-                disabled={active}
-                title={active ? `ระยะปัจจุบัน: ${st.label}` : `เปลี่ยนเป็น "${st.label}" แล้วส่งขึ้น Meta`}
-                className={`text-[11px] font-medium px-2.5 py-1 rounded-full border ${
-                  active
-                    ? "bg-night-accent border-night-accent text-white"
-                    : "bg-night-surface2 border-night-border text-night-ink-2 hover:text-night-ink hover:border-night-accent/50"
-                }`}
-              >
-                {st.label}
-              </button>
-            );
-          })}
-        </div>
-        {/* บอกความจริงให้ครบ: ป้ายใน Meta เปลี่ยนตาม แต่ช่อง "ระยะข้อมูลลูกค้า" ใน Leads Center
-            เป็นช่องที่คนกรอกเอง Meta ไม่เปิด API ให้เขียน (ทุก endpoint = unknown path) */}
-        <div className="mt-1 text-[10px] text-night-ink-3 leading-relaxed">
-          เปลี่ยนแล้วจะไปติดเป็น<b>ป้ายกำกับ</b>ชื่อเดียวกันในกล่องข้อความของ Meta และส่งสัญญาณคอนเวอร์ชั่นให้ระบบโฆษณา
-          · แต่ช่อง “ระยะข้อมูลลูกค้า” ใน Leads Center จะไม่เปลี่ยนตาม เพราะ Meta ไม่เปิดให้เขียนช่องนั้นจากภายนอก
-          — ถ้าต้องให้ช่องนั้นตรงด้วย ต้องกดใน Meta เอง
-        </div>
-      </div>
-      )}
-      {/* สถานะการส่ง "ระยะข้อมูลลูกค้า" ขึ้น Meta — โชว์เฉพาะตอนมีการเปลี่ยนสถานะของห้องนี้ */}
-      {stageSync?.id === selected.id && (
-        <div className={`text-[11px] break-words ${
-          stageSync.state === "error" ? "text-rose-400"
-            : stageSync.state === "ok" ? "text-emerald-500"
-            : "text-night-ink-3"
-        }`}>
-          {stageSync.state === "saving" && "กำลังส่งไป Meta..."}
-          {stageSync.state === "ok" && "✓ ส่งสัญญาณคอนเวอร์ชั่น + ติดป้ายระยะใน Meta แล้ว"}
-          {stageSync.state === "insync" && "ส่งระยะนี้ไป Meta แล้วก่อนหน้านี้"}
-          {stageSync.state === "skipped" && stageSync.note}
-          {stageSync.state === "error" && `ส่งระยะไป Meta ไม่สำเร็จ: ${stageSync.note}`}
-        </div>
-      )}
       {LabelsEditor()}
       <div className="pt-2 border-t border-night-border-subtle space-y-1.5">
         <div className="flex items-center justify-between">
@@ -3892,7 +3898,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                   <MobileSheet title={`เพิ่มสิทธิ์ · ${chatName(selected, "ลูกค้า")}`} onClose={() => { setComposeMode("reply"); clearFormActivity(); }}>
                   <div {...formActivityProps} className="m-sheet-body">
                     {/* ติดป้ายได้ในแผ่นนี้เลย (เช่น ✅ เปิดบัญชีแล้ว หลังเพิ่มสิทธิ์) — owner 15 ธ.ค. 69 */}
-                    <div className="tv-sheet-labels">{LabelsEditor()}</div>
+                    <div className="tv-sheet-labels space-y-2.5">{LabelsEditor()}</div>
                     <CustomerDataForm
                       darkMode
                       compact
