@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback, startTransition } from "react";
 import dynamic from "next/dynamic";
 import {
   CheckCircle2,
@@ -43,6 +43,7 @@ import MetaLabels from "@/components/features/inbox/MetaLabels";
 import { SearchInput, FilterPill } from "@/components/ui";
 import SwipeRow from "@/components/features/inbox/SwipeRow";
 import MobileSheet from "@/components/features/inbox/MobileSheet";
+import ReplyTextarea from "@/components/features/inbox/ReplyTextarea";
 import { CHAT_STAGES } from "@/lib/constants/settings";
 import { LEAD_INTEREST, leadInterestOf, leadInterestTitle } from "@/lib/constants/lead-interest";
 import { avatarTone } from "@/lib/utils/avatar-tone";
@@ -180,7 +181,8 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   const [selected, setSelected] = useState(null);      // full row (มี transcript)
   const [translations, setTranslations] = useState({});
   const [translating, setTranslating] = useState(false);
-  const [reply, setReply] = useState("");
+  const [reply, setReplyState] = useState("");
+  const [replyNonce, setReplyNonce] = useState(0);   // เปลี่ยนเมื่อโค้ดใส่ข้อความให้ช่องพิมพ์ (ดู ReplyTextarea)
   const [sending, setSending] = useState(false);
   const [sendPreview, setSendPreview] = useState(null); // { text, lang, sourceText, replyTo }
   const [sendMsg, setSendMsg] = useState("");
@@ -259,7 +261,17 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   const claimSinceRef = useRef(null);
   const lastBeatRef = useRef(0);
   const lockedByRef = useRef(null);
-  const replyRef = useRef("");
+  const replyRef = useRef("");   // ข้อความล่าสุดในช่องพิมพ์ (ตรงกับที่เห็นเสมอ — state reply ตามหลังได้นิดหน่อย)
+  // โค้ดใส่/ล้างข้อความในช่องพิมพ์ (AI ร่าง, แพตเทิร์น, ข้อความบันทึก, ล้างหลังส่ง) — ช่องพิมพ์เปลี่ยนตามทันที
+  // ฟังก์ชันอัปเดตได้ค่าล่าสุดจาก replyRef ไม่ใช่ state ที่อาจยังไม่ทันตัวอักษรที่เพิ่งพิมพ์
+  const typeSyncTimerRef = useRef(null);   // หน่วงการวาดหน้าจอใหญ่ตามช่องพิมพ์ จนกว่าแอดมินจะหยุดพิมพ์
+  const setReply = useCallback((u) => {
+    const next = typeof u === "function" ? u(replyRef.current) : u;
+    clearTimeout(typeSyncTimerRef.current);   // ค่าที่โค้ดใส่ให้ชนะการพิมพ์ที่ยังรอวาดอยู่
+    replyRef.current = next;
+    setReplyState(next);
+    setReplyNonce((n) => n + 1);
+  }, []);
   // ทำงานในฟอร์มข้อมูลลูกค้า/เพิ่มสิทธิ์อินดิเคเตอร์/เช็คไอดีเทรด = จองห้องเหมือนกำลังพิมพ์ตอบ
   // (เคยเจอ: แอดมินกำลังเพิ่มสิทธิ์ อีกคนพิมพ์ตอบแทรก ล็อคไปตกที่คนพิมพ์ ฟอร์มคนแรกโดนปิด เพิ่มสิทธิ์ไม่สำเร็จ)
   // นับว่ายังทำอยู่ถ้ามีการแตะ/พิมพ์ในฟอร์มภายใน FORM_IDLE_MS · มือถือเปิดแท็บ "ข้อมูลลูกค้า"/"เช็คไอดีเทรด" ก็นับทันที
@@ -1291,7 +1303,6 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   nonReplyModeRef.current = isTouchRef.current && !hasSidePanel && composeMode !== "reply";
   const formBusy = () => nonReplyModeRef.current || (!!formActiveAtRef.current && Date.now() - formActiveAtRef.current < FORM_IDLE_MS);
   useEffect(() => {
-    replyRef.current = reply;
     const draft = !!reply.trim() || pendingFiles.length > 0;
     const has = draft || formBusy();
     if (has && claimSinceRef.current == null && !lockedByRef.current) { claimSinceRef.current = Date.now(); setClaimSince(claimSinceRef.current); }
@@ -1403,6 +1414,20 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   // สัญญาณ "กำลังพิมพ์" ส่งจากตัวจับเวลาของล็อคแชทด้านบนแล้ว — ตรงนี้เหลือแค่ปล่อยล็อคตอนลบร่าง/ส่ง
   const notifyTyping = (stop = false) => {
     if (stop && claimSinceRef.current != null) releaseClaim();
+  };
+  // แอดมินพิมพ์เอง: ช่องพิมพ์โชว์ตัวอักษรทันที (ReplyTextarea เก็บเอง) ส่วนหน้าจอที่เหลือ (ปุ่มส่ง/ล็อคแชท)
+  // ตามหลังแบบไม่ด่วน — ให้การกดแป้นถัดไปแซงได้ ไม่ต้องรอวาดทั้งหน้าก่อน (15 ธ.ค. 69)
+  // ระหว่างพิมพ์ต่อเนื่องไม่วาดหน้าใหม่เลย — รอหยุดพิมพ์ 250ms ค่อยอัปเดต (หน้านี้ใหญ่มาก วาดใหม่ทีละตัวอักษรบนมือถือหน่วงชัด)
+  // ยกเว้นตอนช่องเปลี่ยนจากว่าง ↔ มีข้อความ อัปเดตทันที ให้ปุ่มส่ง/ล็อคแชทถูกต้องตั้งแต่ตัวอักษรแรก
+  // การส่งอ่านจาก replyRef เสมอ จึงได้ข้อความครบแม้กดส่งก่อนหน้าจอตามทัน
+  const onTypeReply = (v) => {
+    const wasEmpty = !replyRef.current.trim();
+    replyRef.current = v;
+    clearTimeout(typeSyncTimerRef.current);
+    const sync = () => startTransition(() => { setReplyState(replyRef.current); setSendPreview(null); });
+    if (wasEmpty !== !v.trim()) sync();
+    else typeSyncTimerRef.current = setTimeout(sync, 250);
+    notifyTyping(!v.trim());
   };
 
   // เมื่อสลับไปแท็บอื่น: หยุด subscription/poll ทั้งหมด (การแจ้งเตือนตอนปิดแอปยังทำงานผ่าน push/cron ฝั่ง server — ไม่กระทบ)
@@ -1881,7 +1906,8 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   async function prepareSendPreview() {
     if (!selected || sending) return;
     if (lockedBy) { setSendMsg(`🔒 ${lockedBy.who.split("@")[0]} กดตอบห้องนี้ก่อน — ต้องให้ ${lockedBy.who.split("@")[0]} คุยเสร็จก่อนถึงจะส่งได้ (หรือกด "ขอตอบแทน")`); return; }
-    const hasText = reply.trim().length > 0;
+    const draftText = replyRef.current.trim();   // ข้อความที่เห็นในช่องตอนกด (state reply อาจตามหลังนิดหน่อย)
+    const hasText = draftText.length > 0;
     if (!hasText && pendingFiles.length === 0) return;
     if (isCommentChat(selected) && pendingFiles.length) {
       setSendMsg("การตอบใต้คอมเมนต์รองรับข้อความ/อิโมจิเท่านั้น กรุณาลบไฟล์แนบก่อนส่ง");
@@ -1899,19 +1925,19 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
     setSending(true); setSendMsg("");
     try {
       const { data, error } = await supabase.functions.invoke("messenger-reply", { body: {
-        action: "preview", id: selected.id, text_th: reply.trim(),
+        action: "preview", id: selected.id, text_th: draftText,
         force_lang: forceLang !== "auto" ? forceLang : undefined,
       } });
       if (error) { setSendMsg("สร้างตัวอย่างไม่สำเร็จ: " + (await readFunctionErrorMessage(error))); return; }
       if (!data?.ok) { setSendMsg("สร้างตัวอย่างไม่สำเร็จ: " + (data?.error || "")); return; }
-      setSendPreview({ text: data.preview_text || reply.trim(), lang: data.lang || "Thai", sourceText: reply.trim(), replyTo: replyTo ? { ...replyTo } : null });
+      setSendPreview({ text: data.preview_text || draftText, lang: data.lang || "Thai", sourceText: draftText, replyTo: replyTo ? { ...replyTo } : null });
     } finally { setSending(false); }
   }
 
   async function sendReply(approved = sendPreview) {
     if (!selected || sending) return;
     if (lockedBy) { setSendMsg(`🔒 ${lockedBy.who.split("@")[0]} กดตอบห้องนี้ก่อน — ต้องให้ ${lockedBy.who.split("@")[0]} คุยเสร็จก่อนถึงจะส่งได้ (หรือกด "ขอตอบแทน")`); return; }
-    const hasText = reply.trim().length > 0;
+    const hasText = replyRef.current.trim().length > 0;
     if (!hasText && pendingFiles.length === 0) return;
     if (isCommentChat(selected) && pendingFiles.length) {
       setSendMsg("การตอบใต้คอมเมนต์รองรับข้อความ/อิโมจิเท่านั้น กรุณาลบไฟล์แนบก่อนส่ง");
@@ -1932,7 +1958,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
     const optimistic = hasText && pendingFiles.length === 0;
     const tempId = `tmp_${Date.now()}_${Math.random().toString(36).slice(2)}`;
     const optAt = new Date().toISOString();
-    const sourceText = approved.sourceText || reply.trim();
+    const sourceText = approved.sourceText || replyRef.current.trim();
     const makeReplyToFields = (src) => ({
       ...(src?.text ? { reply_to_text: src.text } : {}),
       ...(src?.mid ? { reply_to_mid: src.mid } : {}),
@@ -4143,7 +4169,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                     <div className="chat-field flex-1 min-w-0 flex flex-col">
                     {/* ป้ายภาษาในช่องพิมพ์ — เฉพาะจอคอม · มือถือย้ายไปหัวแชท (ใกล้แป้นพิมพ์ แอดมินแตะโดนบ่อย — owner 15 ธ.ค. 69) · Ctrl/⌘+Enter = ส่ง */}
                     {hasSidePanel && renderLangPicker("m-lang-label")}
-                    <textarea ref={replyInputRef} readOnly={!!lockedBy} value={reply} onChange={(e) => { if (lockedBy) return; setReply(e.target.value); setSendPreview(null); notifyTyping(!e.target.value.trim()); }} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) prepareSendPreview(); }} rows={2} placeholder={lockedBy ? `🔒 ${lockedBy.who.split("@")[0]} กำลังตอบแชทนี้ — ดูได้อย่างเดียว` : "พิมพ์คำตอบเป็นไทย..."} className="flex-1 w-full bg-transparent border-0 px-3 py-1 text-sm leading-relaxed resize-none focus:outline-none" />
+                    <ReplyTextarea ref={replyInputRef} readOnly={!!lockedBy} value={reply} nonce={replyNonce} onType={onTypeReply} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) prepareSendPreview(); }} rows={2} placeholder={lockedBy ? `🔒 ${lockedBy.who.split("@")[0]} กำลังตอบแชทนี้ — ดูได้อย่างเดียว` : "พิมพ์คำตอบเป็นไทย..."} className="flex-1 w-full bg-transparent border-0 px-3 py-1 text-sm leading-relaxed resize-none focus:outline-none" />
                     </div>
                     <button onClick={prepareSendPreview} disabled={sending || !!lockedBy || (!reply.trim() && pendingFiles.length === 0)} className="chat-send-btn bg-night-accent text-white rounded-md px-3.5 py-2 text-sm font-semibold disabled:opacity-50 flex items-center gap-1.5 shrink-0 self-end" aria-label="ตรวจและส่ง">
                       {sending ? <Loader2 className="animate-spin" size={15} /> : (!reply.trim() && pendingFiles.length > 0) ? <ArrowUpCircle size={15} /> : <Send size={15} />} <span className="chat-send-label">{(!reply.trim() && pendingFiles.length > 0) ? "ส่งรูป" : "ส่ง"}</span>

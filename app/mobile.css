@@ -343,7 +343,9 @@ html.dark .chat-wait-pill { color: #FCA5A5; background: rgb(244 63 94 / .16); }
      แอดมินหาที่ติดป้ายไม่เจอ — owner 15 ธ.ค. 69) · ชื่อเพจยังซ่อน (มีป้ายเพจในรายการแชทแล้ว) */
   .chat-conversation-panel .chat-head-page { display: none !important; }
   /* ช่องพิมพ์เริ่มที่บรรทัดเดียว แล้วสูงตามข้อความ (เบราว์เซอร์ที่ยังไม่รองรับ field-sizing ใช้ 2 บรรทัดเหมือนเดิม) */
-  .nova-inbox .chat-input-box textarea { field-sizing: content; min-height: 40px; max-height: 132px; }
+  /* ทีมงานขอกล่องพิมพ์ใหญ่ขึ้น (15 ธ.ค. 69): เริ่มที่ 3 บรรทัด ขยายตามข้อความได้ถึง ~8 บรรทัด แล้วค่อยเลื่อนในช่อง */
+  html .nova-inbox .chat-input-box textarea { field-sizing: content; min-height: 92px !important; max-height: 236px !important; }
+  .nova-inbox .chat-input-box { border-radius: 22px !important; }
 }
 
 /* ฟอร์มในแผ่นเลื่อนบนมือถือ (เพิ่มสิทธิ์ / ข้อมูลลูกค้า) — ตัวอักษรเดิม 10.5–14px เล็กเกินอ่านบนจอมือถือ
