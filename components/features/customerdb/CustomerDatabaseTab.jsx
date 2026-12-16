@@ -536,6 +536,43 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
   }
   useEffect(() => { loadLinkedTv(); setTvUpdateMsg(null); /* eslint-disable-next-line */ }, [tvUi, row?.id, row?.trade_id, row?.username]);
 
+  // เช็ค User TradingView ซ้ำ ตอนจะเพิ่มสิทธิ์ (owner 16 ธ.ค. 69) — ชื่อนี้มีสิทธิ์ในระบบแล้วไหม ตั้งแต่วันไหน
+  // ผูกกับไอดีเทรดอื่น หรือแชทลูกค้าคนอื่นใช้ชื่อเดียวกันไหม · ตารางเล็ก (tv_access ~4 พัน แถว) หน่วง 500ms ตอนพิมพ์
+  const [tvDup, setTvDup] = useState(null);   // null | { username, since, rows, otherTrades, otherChats }
+  const tvDupUser = String(f.username || "").trim();
+  useEffect(() => {
+    if (!tvUi || tvDupUser.length < 3) { setTvDup(null); return; }
+    let dead = false;
+    const t = setTimeout(async () => {
+      const pat = tvDupUser.replace(/[\\%_]/g, (c) => "\\" + c);   // ilike แบบตรงตัว ไม่ใช่ wildcard
+      const [{ data: acc }, { data: chats }] = await Promise.all([
+        supabase.from("tv_access").select("pine_id, trade_id, status, expiration, tv_granted_at, granted_at, created_at, granted_by_email").ilike("username", pat),
+        supabase.from("chat_customers").select("id, customer_name, page_name, trade_id").ilike("username", pat).neq("id", row?.id || "").limit(5),
+      ]);
+      if (dead) return;
+      const rows = acc || [];
+      const otherChats = chats || [];
+      if (!rows.length && !otherChats.length) { setTvDup(null); return; }
+      const names = {};
+      if (rows.length) {
+        const { data: sn } = await supabase.from("tv_scripts").select("pine_id, name").in("pine_id", [...new Set(rows.map((r) => r.pine_id))]);
+        for (const x of sn || []) names[x.pine_id] = x.name;
+        if (dead) return;
+      }
+      const startOf = (r) => r.tv_granted_at || r.granted_at || r.created_at;
+      const since = rows.map(startOf).filter(Boolean).sort()[0] || null;
+      const myTrade = String(f.trade_id || row?.trade_id || "").trim();
+      const otherTrades = [...new Set(rows.map((r) => String(r.trade_id || "").trim()).filter((t) => t && t !== myTrade))];
+      setTvDup({
+        username: tvDupUser, since, otherTrades, otherChats,
+        rows: rows.map((r) => ({ ...r, name: names[r.pine_id] || r.pine_id, start: startOf(r) }))
+          .sort((a, b) => String(a.start || "").localeCompare(String(b.start || ""))),
+      });
+    }, 500);
+    return () => { dead = true; clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tvUi, tvDupUser, row?.id, f.trade_id]);
+
   // ถอนสิทธิ์อินดิเคเตอร์ทีละตัว — ไว้แก้ตอนกดให้สิทธิ์ผิดตัว/ผิดคน
   // ถอนบน TradingView แล้วตรวจซ้ำ (edge function) · ถอนภายในช่วงที่กติกากำหนด แต้มที่ได้จากการให้สิทธิ์จะถูกหักคืนเอง
   async function revokeIndicator(ind) {
@@ -963,6 +1000,34 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
         {!isTv && inp("phone", "เบอร์โทร", "เบอร์โทร")}
         {inp("email", "อีเมล", "อีเมล")}
       </div>
+      {tvUi && tvDup && tvDup.username === tvDupUser && (() => {
+        const d = (x) => x ? new Date(x).toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", year: "2-digit" }) : "—";
+        const clash = tvDup.otherTrades.length > 0 || tvDup.otherChats.length > 0;   // ซ้ำกับคนอื่น vs มีอยู่แล้วของคนนี้เอง
+        return (
+          <div className={`tv-dup-box rounded-lg border px-3 py-2 text-[12px] leading-relaxed ${clash ? "border-amber-400 bg-amber-50 text-amber-900" : "border-[var(--line-strong)] bg-[var(--ground)] text-[var(--ink-2)]"}`}>
+            <div className="font-semibold">
+              {clash ? "⚠️ User TradingView ซ้ำ" : "ℹ️ User TradingView นี้มีในระบบแล้ว"}
+              {tvDup.since && <> · ตั้งแต่ {d(tvDup.since)}</>}
+            </div>
+            {tvDup.rows.length > 0 && (
+              <ul className="mt-1 space-y-0.5">
+                {tvDup.rows.map((r) => (
+                  <li key={r.pine_id}>
+                    • {r.name} — ให้สิทธิ์ {d(r.start)}
+                    {r.expiration ? ` · หมดอายุ ${d(r.expiration)}` : ""}
+                    {r.trade_id ? ` · ไอดีเทรด ${r.trade_id}` : ""}
+                    {r.granted_by_email ? ` · โดย ${String(r.granted_by_email).split("@")[0]}` : ""}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {tvDup.otherTrades.length > 0 && <div className="mt-1">ผูกกับไอดีเทรดอื่น: <b>{tvDup.otherTrades.join(", ")}</b></div>}
+            {tvDup.otherChats.length > 0 && (
+              <div className="mt-1">แชทลูกค้าคนอื่นใช้ชื่อนี้: {tvDup.otherChats.map((c) => `${c.customer_name || "ไม่มีชื่อ"}${c.trade_id ? ` (${c.trade_id})` : ""}`).join(", ")}</div>
+            )}
+          </div>
+        );
+      })()}
       {/* ช่องเต็มแถวแยกออกจาก grid — ถ้าอยู่ใน grid เดียวกันแบบ col-span-2 ข้อความยาวใต้ปุ่ม broker
           ทำให้เบราว์เซอร์ยกความกว้างให้คอลัมน์ขวาทั้งหมด คอลัมน์ซ้าย (ไอดีเทรด/เบอร์โทร) เหลือ 0px ในแผงขวาที่แคบ */}
       <div className="space-y-2">

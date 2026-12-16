@@ -388,6 +388,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   const iosSafariNotStandalone = /iphone|ipad|ipod/i.test(navigator.userAgent) &&
     !(window.matchMedia?.("(display-mode: standalone)")?.matches || window.navigator.standalone === true);
   const notifiedRef = useRef({ ids: "", at: 0 });   // กันเด้งรัวซ้ำเรื่องเดิม
+  const overdueCheckRef = useRef(null);   // เช็คแชทค้างอ่านทันที (หลังเปิดอ่าน — ไม่ต้องรอรอบ 30 วิ ป้าย/🔴 บนแท็บค้าง)
 
   // เสียงเตือนสั้นๆ (สร้างด้วย WebAudio ไม่ต้องมีไฟล์เสียง) — ต้องเคยคลิกในหน้าเว็บมาก่อนเบราว์เซอร์ถึงยอมเล่น
   function playPing() {
@@ -605,8 +606,9 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
       }
     }
     check();
+    overdueCheckRef.current = check;
     const iv = setInterval(check, 30 * 1000);
-    return () => { stop = true; clearInterval(iv); document.title = "Besight"; };
+    return () => { stop = true; clearInterval(iv); overdueCheckRef.current = null; document.title = "Besight"; };
   }, [alertAllowed, alertMin, alertPages.join(","), allowedPages ? allowedPages.join(",") : "", pageSel.mode, pageSel.single, pageSel.multi.join(",")]);
   const [infoOpen, setInfoOpen] = useState(false);         // มือถือ: ขยายรายละเอียดแอด
   // โหมดของพื้นที่ใต้ห้องแชท — เดิมมีแค่กล่องพิมพ์ ส่วนเช็คไอดีเทรดกับกรอกข้อมูลลูกค้า
@@ -706,6 +708,16 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
     ["Norwegian", "นอร์เวย์"], ["Finnish", "ฟินแลนด์"], ["Hungarian", "ฮังการี"], ["Nepali", "เนปาล"],
     ["Sinhala", "สิงหล"], ["Hebrew", "ฮีบรู"], ["Swahili", "สวาฮีลี"],
   ];
+  // ธง + ตัวย่อประเทศของภาษาที่ส่ง — ปุ่มภาษาบนมือถือ (เหนือปุ่มส่ง · owner 16 ธ.ค. 69)
+  const LANG_COUNTRY = {
+    English: "GB", Thai: "TH", Tagalog: "PH", "Bahasa Malaysia": "MY", "Bahasa Indonesia": "ID", Vietnamese: "VN",
+    Korean: "KR", Lao: "LA", "Chinese (Simplified)": "CN", Japanese: "JP", "Chinese (Traditional)": "TW", Hindi: "IN",
+    Spanish: "ES", Arabic: "SA", Portuguese: "PT", French: "FR", German: "DE", Russian: "RU", Bengali: "BD", Urdu: "PK",
+    Turkish: "TR", Italian: "IT", Burmese: "MM", Khmer: "KH", Tamil: "IN", Telugu: "IN", Punjabi: "IN", "Persian (Farsi)": "IR",
+    Dutch: "NL", Polish: "PL", Ukrainian: "UA", Romanian: "RO", Greek: "GR", Czech: "CZ", Swedish: "SE", Danish: "DK",
+    Norwegian: "NO", Finnish: "FI", Hungarian: "HU", Nepali: "NP", Sinhala: "LK", Hebrew: "IL", Swahili: "KE",
+  };
+  const flagOf = (cc) => String.fromCodePoint(...[...cc].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
   const initial = (n) => (String(n || "?").trim()[0] || "?").toUpperCase();
   const [myEmail, setMyEmail] = useState("");
   const fmtMsgTime = (t) => { try { return new Date(t).toLocaleString("th-TH", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); } catch { return ""; } };
@@ -1338,8 +1350,11 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
     const seenUpTo = savedPickAtRef.current;
     if (!seenUpTo || !selected?.id) return null;
     const { data } = await supabase.from("chat_customers").select("transcript").eq("id", selected.id).maybeSingle();
+    // ข้อความที่เราส่งเองไม่นับ — เดิมส่งแพทเทิร์นแล้วพิมพ์ส่งต่อไม่ได้ ขึ้นว่า "(ชื่อตัวเอง) ตอบห้องนี้ไปแล้ว" (16 ธ.ค. 69)
+    const me = String(myEmail || "").toLowerCase();
     const hit = [...(Array.isArray(data?.transcript) ? data.transcript : [])].reverse().find((m) =>
-      m?.w === "p" && !m.auto_reply && new Date(m.at || 0).getTime() > seenUpTo);
+      m?.w === "p" && !m.auto_reply && new Date(m.at || 0).getTime() > seenUpTo
+      && !(me && String(m.by || "").toLowerCase() === me));
     return hit ? { who: String(hit.by || "").split("@")[0] || "แอดมินอีกคน (ตอบจากเพจ)", at: hit.at } : null;
   }
 
@@ -1460,6 +1475,18 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
           return;
         }
         // ใช้ payload อัปเดตลิสต์โดยตรง ไม่โหลด 200 ห้องใหม่ทุกครั้งที่ข้อความ/สถานะเปลี่ยน
+        // แชทที่เปิดดูอยู่บนจอแล้วลูกค้าทักเข้ามา = อ่านแล้ว — เดิมรายการซ้ายขึ้นจุดแดงค้างจนรอบถัดไป
+        // (owner 16 ธ.ค. 69: เปิดแชทอ่านแล้วไอคอนแดงไม่หาย) · จอซ่อน/สลับแอปอยู่ ยังนับเป็นยังไม่อ่านตามเดิม
+        const seenNow = !!(row?.id && row.unread && selRef.current?.id === row.id
+          && typeof document !== "undefined" && document.visibilityState === "visible");
+        if (seenNow) {
+          const readAt = new Date().toISOString();
+          readMarksRef.current.set(String(row.id), Date.now() + 1000);   // ใหม่กว่าข้อความนี้แน่ ๆ → applyReadMark ล้างจุดแดง
+          void supabase.from("chat_customers").update({ unread: false, read_at: readAt, updated_at: readAt }).eq("id", row.id)
+            .then(() => { overdueCheckRef.current?.(); });
+          supabase.functions.invoke("messenger-reply", { body: { action: "mark_seen", id: row.id, was_unread: true } })
+            .then(() => { scheduleUnreadRefresh(0); });
+        }
         if (row?.id) {
           recordInboxLatency("realtime_received", row);
           // ห้องนี้เปลี่ยนแล้ว ของในแคช prefetch เก่าทันที ต้องทิ้ง ไม่งั้นกดเข้าไปเห็นข้อความเก่า
@@ -1498,7 +1525,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
             // ห้ามเขียนทับ transcript เดิมด้วยของว่าง/สั้นกว่า (กันข้อความกระพริบหาย)
             const keepTr = (!newTr || (Array.isArray(s.transcript) && s.transcript.length > newTr.length)) ? s.transcript : newTr;
             // อัปเดต cust_read_at ด้วย → สถานะ "อ่านแล้ว" เด้งทันทีเมื่อลูกค้าเปิดอ่าน (realtime)
-            return { ...s, transcript: keepTr, unread: row.unread ?? s.unread, awaiting_reply: row.awaiting_reply ?? s.awaiting_reply, cust_read_at: row.cust_read_at ?? s.cust_read_at };
+            return { ...s, transcript: keepTr, unread: seenNow ? false : (row.unread ?? s.unread), awaiting_reply: row.awaiting_reply ?? s.awaiting_reply, cust_read_at: row.cust_read_at ?? s.cust_read_at };
           });
           // ถ้า payload ส่ง transcript มาไม่ครบ ให้ดึงของจริงจาก DB (กันกรณี payload ใหญ่เกินถูกตัด)
           if (!newTr) {
@@ -1507,8 +1534,10 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
           }
           if (grew) {
             supabase.functions.invoke("messenger-reply", { body: { action: "translate", id: row.id } }).then(({ data: tr }) => { if (tr?.ok) setTranslations(tr.translations || {}); });
-            markReadLocally(row.id);
-            supabase.functions.invoke("messenger-reply", { body: { action: "mark_seen", id: row.id, was_unread: true } });
+            if (!seenNow) {
+              markReadLocally(row.id);
+              supabase.functions.invoke("messenger-reply", { body: { action: "mark_seen", id: row.id, was_unread: true } });
+            }
           }
         }
         // ---- แจ้งเตือน "ข้อความใหม่ทันที" (ไม่ต้องรอค้างครบ X นาที) ----
@@ -1785,9 +1814,11 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
         }
         // เขียน "อ่านแล้ว" ลงฐานข้อมูลเองทันที ไม่รอ edge function ที่ต้องคุยกับ Meta/LINE ก่อน
         // (poll ลิสต์ยิงทุก 10 วิ ถ้ารอ round-trip นั้น จุดแดงจะกลับมาให้เห็นระหว่างรอ)
-        void supabase.from("chat_customers").update({ unread: false, read_at: readAt, updated_at: readAt }).eq("id", data.id);
+        void supabase.from("chat_customers").update({ unread: false, read_at: readAt, updated_at: readAt }).eq("id", data.id)
+          .then(() => { overdueCheckRef.current?.(); });
         supabase.functions.invoke("messenger-reply", { body: { action: "mark_seen", id: data.id, was_unread: !!data.unread } }).then(() => {
           if (openSeq === openRequestRef.current.seq) scheduleUnreadRefresh(0);
+          overdueCheckRef.current?.();
         });
       }
       if (!data.profile_pic) {
@@ -2155,6 +2186,8 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
       }
       setSendMsg(patternStopRef.current ? `หยุดส่งแพทเทิร์นแล้ว (ส่งไป ${done}/${steps.length})` : `ส่งแพทเทิร์นครบ ${done} ชิ้น ✓`);
       if (!patternStopRef.current) { setPatternPick([]); setPatternMode(false); }
+      // ส่งแพทเทิร์นแล้ว = เห็นห้องนี้ล่าสุดแล้ว ไม่ต้องเช็คชนกับข้อความบันทึกที่กดไว้ก่อนส่งอีก
+      if (done > 0) savedPickAtRef.current = 0;
       logActivity("send_pattern", { id: chat.id, customer_name: chat.customer_name, page_id: chat.page_id, sent: done, total: steps.length });
       loadList();
     } finally { setSending(false); setPatternRun(null); notifyTyping(true); }
@@ -3077,7 +3110,14 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
       : `ส่งเป็น${(LANG_OPTIONS.find(([v]) => v === forceLang)?.[1] || forceLang).replace(/\s*\(.*\)$/, "")}`;
     return (
       <label className={cls} title={forceLang === "auto" && selected.cust_lang ? `อัตโนมัติ — อ้างอิงภาษาหัวแชท: ${selected.cust_lang} · แตะเพื่อเลือกภาษาเอง` : "แตะเพื่อเลือกภาษาที่ส่ง"}>
-        {cls === "m-lang-label" ? <span>พิมพ์ไทย · {label}</span> : <><Languages size={14} aria-hidden="true" /><span>{label}</span></>}
+        {cls === "m-lang-label" ? <span>พิมพ์ไทย · {label}</span>
+          : cls === "chat-send-lang" ? (() => {
+            // ภาษาที่จะส่งจริง: เลือกเองก่อน ไม่งั้นตามภาษาหัวแชท · ยังไม่รู้ภาษา = 🌐
+            const eff = forceLang !== "auto" ? forceLang : known?.[0];
+            const cc = eff && LANG_COUNTRY[eff];
+            return <><span className="chat-send-lang-flag" aria-hidden="true">{cc ? flagOf(cc) : "🌐"}</span><span>{cc || "AUTO"}</span></>;
+          })()
+          : <><Languages size={14} aria-hidden="true" /><span>{label}</span></>}
         <ChevronDown size={12} aria-hidden="true" />
         <select aria-label="ภาษาที่ส่ง" value={forceLang} onChange={(e) => { setForceLang(e.target.value); lsSet(`ui.forceLang.${selected.id}`, e.target.value); }}>
           {LANG_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -3609,7 +3649,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                       <span className="truncate">มาจาก {adSources.length ? `แอด ${adSources.length} ตัว` : srcLabel(selected)}{selected.country ? ` · ${selected.country}` : ""}</span> <ChevronDown size={12} className={`shrink-0 ${infoOpen ? "rotate-180" : ""}`} />
                     </button>
                     {/* มือถือ: เลือกภาษาที่ส่งอยู่ตรงนี้ ห่างแป้นพิมพ์ (owner 15 ธ.ค. 69) */}
-                    {!hasSidePanel && !lockedBy && !isReadOnlyChatPage(selected.page_id) && renderLangPicker("chat-head-lang")}
+                    {/* ปุ่มภาษาบนมือถือย้ายไปเหนือปุ่มส่ง (ธง + ตัวย่อประเทศ · 16 ธ.ค. 69) */}
                   </div>
                   {/* ป้ายกำกับจาก Meta — ต้องเห็นก่อนเริ่มตอบ (จ่ายแล้ว/ลูกค้าเก่า/สแปม)
                       ติด/ถอด/สร้างที่นี่ได้เลย ผลขึ้นใน Meta Business Suite ทันที
@@ -4171,9 +4211,12 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                     {hasSidePanel && renderLangPicker("m-lang-label")}
                     <ReplyTextarea ref={replyInputRef} readOnly={!!lockedBy} value={reply} nonce={replyNonce} onType={onTypeReply} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) prepareSendPreview(); }} rows={2} placeholder={lockedBy ? `🔒 ${lockedBy.who.split("@")[0]} กำลังตอบแชทนี้ — ดูได้อย่างเดียว` : "พิมพ์คำตอบเป็นไทย..."} className="flex-1 w-full bg-transparent border-0 px-3 py-1 text-sm leading-relaxed resize-none focus:outline-none" />
                     </div>
+                    <div className="chat-send-col">
+                    {!hasSidePanel && !lockedBy && !isReadOnlyChatPage(selected.page_id) && renderLangPicker("chat-send-lang")}
                     <button onClick={prepareSendPreview} disabled={sending || !!lockedBy || (!reply.trim() && pendingFiles.length === 0)} className="chat-send-btn bg-night-accent text-white rounded-md px-3.5 py-2 text-sm font-semibold disabled:opacity-50 flex items-center gap-1.5 shrink-0 self-end" aria-label="ตรวจและส่ง">
                       {sending ? <Loader2 className="animate-spin" size={15} /> : (!reply.trim() && pendingFiles.length > 0) ? <ArrowUpCircle size={15} /> : <Send size={15} />} <span className="chat-send-label">{(!reply.trim() && pendingFiles.length > 0) ? "ส่งรูป" : "ส่ง"}</span>
                     </button>
+                    </div>
                   </div>
                   {MSG_EMOJI_ENABLED && emojiOpen && (
                     <div className="absolute bottom-full left-0 z-40 mb-2 w-[min(360px,calc(100vw-2rem))] overflow-hidden rounded-xl border border-night-border bg-night-surface shadow-2xl">
