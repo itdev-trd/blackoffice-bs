@@ -10,6 +10,7 @@ import { getMetaToken, getWebhookAppSecrets, getWebhookVerifyTokens } from "../_
 import { getChatPages } from "../_shared/meta-pages.ts";
 import { getSelectedCommentPageIds, resolveCommentAds } from "../_shared/comment-realtime.ts";
 import { MAX_TRANSCRIPT_ITEMS } from "../_shared/transcript-cap.ts";
+import { isCommentNotice, isCommentOnlyThread } from "../_shared/comment-thread.ts";
 import { parseOtnOptin, tokenExpiresAt } from "../_shared/otn.ts";
 
 // คอมเมนต์ยังเก็บเหมือนเดิม แต่ไม่ปนในกล่องแชท — ไปอยู่หน้า "ฟีด" แยกต่างหาก (แท็บ feed)
@@ -583,9 +584,14 @@ Deno.serve(async (req) => {
               }
               if (pageTok) {
                 // หา conversation id (PK) + ชื่อลูกค้า จาก psid — คำขอเดียว
-                const cv = await (await fetch(`https://graph.facebook.com/v22.0/${pageId}/conversations?user_id=${psid}&fields=id,participants&access_token=${pageTok}`)).json();
+                const cv = await (await fetch(`https://graph.facebook.com/v22.0/${pageId}/conversations?user_id=${psid}&fields=id,participants,messages.limit(5){message,from,created_time}&access_token=${pageTok}`)).json();
                 const conv = cv?.data?.[0];
-                if (conv?.id) {
+                // ห้องที่ Facebook สร้างจากคอมเมนต์ (เพจยังไม่ตอบ) = คอมเมนต์ ไม่สร้างแชท ไม่แจ้งเตือน — owner สั่ง 16 ธ.ค. 69
+                const head = ((conv?.messages?.data ?? []) as any[])
+                  .map((m) => ({ w: String(m?.from?.id || "") === pageId ? "p" : "u", t: m?.message || "", at: m?.created_time || null }))
+                  .reverse();
+                const commentOnly = head.length ? isCommentOnlyThread(head) : isCommentNotice(msg.text);
+                if (conv?.id && !commentOnly) {
                   const who = (conv.participants?.data ?? []).find((p: any) => String(p.id) !== pageId);
                   const { data: pageCfg } = await admin.from("page_lead_config").select("page_name").eq("page_id", pageId).maybeSingle();
                   // ไม่ดึงรูปโปรไฟล์ FB — Meta ปิด User Profile API แล้ว (ยิงไปก็ error) ใช้ตัวอักษรย่อแทน

@@ -16,6 +16,7 @@ import { getMetaBackgroundGuard, recordMetaUsage } from "../_shared/meta-rate.ts
 import { readJsonBody } from "../_shared/security.ts";
 import { MAX_TRANSCRIPT_ITEMS } from "../_shared/transcript-cap.ts";
 import { mergeTranscript, needsHistory } from "../_shared/transcript-merge.ts";
+import { isCommentOnlyThread } from "../_shared/comment-thread.ts";
 
 const GRAPH_VERSION = "v22.0"; // v19 หมดอายุแล้ว (sunset ต้นปี 2026)
 const corsHeaders = {
@@ -356,6 +357,16 @@ Deno.serve(async (req) => {
           stage_auto: "new", classified_by: "manual", ai_reason: null, ai_hash: null,
           _unread_count: typeof c.unread_count === "number" ? c.unread_count : undefined,
         });
+      }
+      // ห้องที่ Facebook สร้างจากคอมเมนต์และเพจยังไม่ตอบ = คอมเมนต์ → ไม่ดึงเข้าแชท และลบแถวที่เคยเข้ามาแล้ว
+      // (owner สั่ง 16 ธ.ค. 69 · ตอบไปแล้ว/ลูกค้าทักเองทีหลัง = แชทจริง ดึงตามปกติ — ดู _shared/comment-thread.ts)
+      // msgs ที่ดึงมาครอบคลุมข้อความแรกของห้องก็ต่อเมื่อห้องสั้น — ห้องยาวข้อความแรกไม่ใช่ประกาศ เลยไม่โดนตัด
+      const commentIds = rows.filter((r) => isCommentOnlyThread(r.transcript)).map((r) => String(r.id));
+      if (commentIds.length) {
+        const drop = new Set(commentIds);
+        for (let i = rows.length - 1; i >= 0; i--) if (drop.has(String(rows[i].id))) rows.splice(i, 1);
+        const { error: delErr } = await admin.from("chat_customers").delete().in("id", commentIds);
+        if (!delErr) await admin.from("push_sent_log").delete().in("conversation_id", commentIds);
       }
       if (!rows.length) return { upserted: 0, worked: 0 };
       const ids = rows.map((r) => r.id);
