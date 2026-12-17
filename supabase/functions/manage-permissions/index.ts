@@ -134,7 +134,9 @@ Deno.serve(async (req) => {
       let userId: string | null = null;
       for (let page = 1; page <= 20 && !userId; page++) {
         const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
-        if (error) throw error;
+        // "Database error finding users" = มีบัญชีใน auth.users ที่ช่อง token เป็น NULL (สร้างด้วย SQL ตรง)
+        // เคยทำให้ตั้งรหัสไม่ได้ทั้งระบบ (17 ธ.ค. 69 — metareview@) แก้ด้วยการเติม '' ให้ช่องนั้น
+        if (error) throw authError(error);
         const hit = data.users.find((u) => String(u.email || "").toLowerCase() === targetEmail);
         if (hit) userId = hit.id;
         if (data.users.length < 1000) break;
