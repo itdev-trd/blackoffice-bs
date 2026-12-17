@@ -17,6 +17,7 @@ import { readJsonBody } from "../_shared/security.ts";
 import { MAX_TRANSCRIPT_ITEMS } from "../_shared/transcript-cap.ts";
 import { mergeTranscript, needsHistory } from "../_shared/transcript-merge.ts";
 import { isCommentOnlyThread } from "../_shared/comment-thread.ts";
+import { isMetaSystemNotice, lastRealMessage } from "../_shared/meta-notice.ts";
 
 const GRAPH_VERSION = "v22.0"; // v19 หมดอายุแล้ว (sunset ต้นปี 2026)
 const corsHeaders = {
@@ -343,7 +344,8 @@ Deno.serve(async (req) => {
           })
           .reverse();
         // ข้อความล่าสุดฝั่งเพจ — ไว้โชว์บนป้ายชื่อซ้าย (ข้อ 3)
-        const lastPageMsg = [...transcript].reverse().find((m: any) => m.w === "p");
+        // ข้อความระบบของ Meta (ตั้งระยะ/ติดป้าย) ไม่ใช่คำตอบแอดมิน — ข้ามไป ไม่งั้นบังข้อความลูกค้าบนรายการ
+        const lastPageMsg = [...transcript].reverse().find((m: any) => m.w === "p" && !isMetaSystemNotice(m.t));
         rows.push({
           id: c.id, page_id: page.id, page_name: page.name,
           psid: customer.id ?? null, customer_name: safeShort(customer.name, 300),
@@ -457,7 +459,8 @@ Deno.serve(async (req) => {
         const classifiedBy = prev?.classified_by || r.classified_by || "manual";
         const aiReason = prev?.ai_reason ?? null;
         const finalStage = isManual ? manualMap[r.id] : stageAuto;
-        const awaitingReply = Array.isArray(r.transcript) && r.transcript.length > 0 && r.transcript[r.transcript.length - 1]?.w === "u";
+        // รอตอบ = ข้อความล่าสุด (ไม่นับข้อความระบบของ Meta) มาจากลูกค้า
+        const awaitingReply = lastRealMessage(Array.isArray(r.transcript) ? r.transcript : [])?.w === "u";
         const originGuess = prev?.country ? null : guessOriginFromScript(String(r.last_user_text || ""));
         return {
           id: r.id, page_id: r.page_id, page_name: r.page_name, psid: r.psid, customer_name: r.customer_name,

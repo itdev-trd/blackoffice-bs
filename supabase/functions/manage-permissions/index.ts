@@ -8,7 +8,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { authorizeRequest, normAcc } from "../_shared/permissions.ts";
-import { errorResponse, readJsonBody } from "../_shared/security.ts";
+import { errorResponse, readJsonBody, RequestError } from "../_shared/security.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -16,10 +16,24 @@ const corsHeaders = {
 };
 
 // ตัดตัวที่อ่านสับสนออก (0/O, 1/l/I) เพราะ owner ต้องอ่านไปบอกต่อ
+// บังคับให้มีตัวใหญ่ ตัวเล็ก ตัวเลข และสัญลักษณ์อย่างละตัว — ผ่านนโยบายรหัสผ่านของ Supabase Auth ทุกระดับ
 function randomPassword(len = 12): string {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
-  const buf = crypto.getRandomValues(new Uint32Array(len));
-  return Array.from(buf, (n) => chars[n % chars.length]).join("");
+  const groups = ["ABCDEFGHJKLMNPQRSTUVWXYZ", "abcdefghijkmnpqrstuvwxyz", "23456789", "#@-"];
+  const all = groups.join("");
+  const buf = crypto.getRandomValues(new Uint32Array(len + groups.length));
+  const out = Array.from(buf.slice(0, len - groups.length), (n) => all[n % all.length]);
+  groups.forEach((g, i) => out.splice(buf[len + i] % (out.length + 1), 0, g[buf[i] % g.length]));
+  return out.join("");
+}
+
+// error จาก Supabase Auth → ข้อความไทยที่ owner อ่านแล้วรู้ว่าต้องทำอะไร (เดิมขึ้นแค่ "เกิดข้อผิดพลาดภายในระบบ")
+function authError(e: any): RequestError {
+  const code = String(e?.code || "");
+  const msg = String(e?.message || "");
+  if (code === "weak_password" || /weak|pwned|leaked|password should/i.test(msg)) {
+    return new RequestError(400, "รหัสผ่านนี้ใช้ไม่ได้ — ง่ายเกินไปหรือเคยหลุดในอินเทอร์เน็ต ลองตั้งให้ยากขึ้น (ผสมตัวพิมพ์ใหญ่ ตัวพิมพ์เล็ก ตัวเลข และสัญลักษณ์) หรือเว้นช่องว่างไว้ให้ระบบสุ่มให้", "weak_password");
+  }
+  return new RequestError(400, `ตั้งรหัสผ่านไม่สำเร็จ: ${msg || code || "ไม่ทราบสาเหตุ"}`, code || "auth_error");
 }
 
 Deno.serve(async (req) => {
@@ -128,11 +142,11 @@ Deno.serve(async (req) => {
       let created = false;
       if (userId) {
         const { error } = await admin.auth.admin.updateUserById(userId, { password: newPassword });
-        if (error) throw error;
+        if (error) throw authError(error);
       } else {
         // มีสิทธิ์ในระบบแต่ยังไม่เคยมีบัญชีล็อกอิน = สร้างให้เลยด้วยรหัสนี้
         const { error } = await admin.auth.admin.createUser({ email: targetEmail, password: newPassword, email_confirm: true });
-        if (error) throw error;
+        if (error) throw authError(error);
         created = true;
       }
       // เตะออกจากทุกเครื่องที่ล็อกอินค้างไว้ — รีเซ็ตมักเกิดเพราะลืมรหัสหรือรหัสรั่ว (ดู migration admin_revoke_user_sessions)
@@ -151,6 +165,9 @@ Deno.serve(async (req) => {
 
     throw new Error("action ไม่ถูกต้อง");
   } catch (err) {
+    // throw new Error("…") ในไฟล์นี้คือข้อความตรวจสอบที่เขียนให้ owner อ่าน — ส่งให้เห็นแทนข้อความกลาง ๆ
+    // (error จากฐานข้อมูล/ไลบรารีเป็นคลาสอื่น ยังถูกซ่อนตามเดิม)
+    if (err instanceof Error && err.constructor === Error) return errorResponse(new RequestError(400, err.message), corsHeaders);
     return errorResponse(err, corsHeaders);
   }
 });

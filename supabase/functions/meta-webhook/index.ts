@@ -11,6 +11,7 @@ import { getChatPages } from "../_shared/meta-pages.ts";
 import { getSelectedCommentPageIds, resolveCommentAds } from "../_shared/comment-realtime.ts";
 import { MAX_TRANSCRIPT_ITEMS } from "../_shared/transcript-cap.ts";
 import { isCommentNotice, isCommentOnlyThread } from "../_shared/comment-thread.ts";
+import { isMetaSystemNotice } from "../_shared/meta-notice.ts";
 import { parseOtnOptin, tokenExpiresAt } from "../_shared/otn.ts";
 
 // คอมเมนต์ยังเก็บเหมือนเดิม แต่ไม่ปนในกล่องแชท — ไปอยู่หน้า "ฟีด" แยกต่างหาก (แท็บ feed)
@@ -625,7 +626,8 @@ Deno.serve(async (req) => {
 
         // ---- echo: เพจส่งข้อความเอง (ตอบจากแชทเพจ/แอปอื่น) → ลูกค้าคือ recipient (ไม่ใช่ sender=เพจ) ----
         // ปลดธง "ยังไม่ได้ตอบ" + ต่อ transcript ให้เห็นว่าแอดมินตอบอะไรไป
-        if (msg?.is_echo) {
+        // echo ของข้อความระบบ Meta (ตั้งระยะ/ติดป้าย) ไม่ใช่การตอบ — ห้ามปิดจุดแดง/รอตอบ (sync จะเก็บลง transcript เอง)
+        if (msg?.is_echo && !isMetaSystemNotice(msg.text)) {
           const custPsid = ev.recipient?.id ? String(ev.recipient.id) : null;
           if (custPsid) {
             const { data: rows } = await admin.from("chat_customers")

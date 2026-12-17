@@ -555,7 +555,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
         .select("id, page_id, page_name")
         // Messenger รุ่นเก่าบางแถวมี source=NULL; รวมเงื่อนไขไว้ใน OR เดียว
         // เพราะการต่อ .neq("source", "line") จะแอบตัด NULL ทิ้งตามกฎ SQL
-        .eq("unread", true).not("id", "like", "fbc_%").or("source.is.null,and(source.neq.comment,source.neq.line)").lte("last_message_at", cutoff).limit(100);
+        .eq("unread", true).not("id", "like", "fbc_%").or("source.is.null,and(source.neq.comment,source.neq.line)").lte("last_message_at", cutoff).order("last_message_at", { ascending: true }).limit(100);
       // ข้อ 5: เตือนเฉพาะเพจที่ "user เลือกดูอยู่ในหน้าตอบแชท" ตอนนี้
       //   - เลือกเพจเดียว/หลายเพจ = เตือนเฉพาะเพจนั้น
       //   - ดูทุกเพจ = เตือนตามที่แอดมินตั้งให้ (alertPages) ไม่งั้นทุกเพจที่เข้าถึงได้
@@ -581,7 +581,8 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
         const ps = pageSelRef.current;
         const viewing = ps.mode === "single" ? (ps.single ? [ps.single] : []) : (ps.multi || []);
         const outOfView = viewing.length > 0 && !pageIds.some((id) => viewing.includes(id));
-        setOverdueAlert({ count: rows.length, pages: pageNames, pageIds, outOfView });
+        // ids เรียงค้างนานสุดก่อน — ปุ่ม "ดูเลย" เปิดห้องแรกให้เลย
+        setOverdueAlert({ count: rows.length, pages: pageNames, pageIds, outOfView, ids: rows.map((r) => r.id) });
         document.title = `🔴 (${rows.length}) แชทค้างอ่านเกิน ${alertMin} นาที`;
         // ---- แจ้งเตือนระดับ OS: เด้งทับแอปอื่นเมื่อพนักงานไม่ได้อยู่ที่หน้านี้ ----
         // เงื่อนไขกันรำคาญ: เด้งเมื่อ (ก) มีแชทค้างรายใหม่ หรือ (ข) ยังค้างเหมือนเดิมแต่ผ่านไปแล้ว 5 นาที
@@ -3228,7 +3229,14 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                     : { ...pageSel, mode: "multi", multi: ids });
                 }
                 setListTab("everything");
+                // เปิดห้องที่ค้างนานสุดให้เลย — เดิมแค่สลับไปแท็บทั้งหมด ห้องค้างจมอยู่ล่าง ๆ (ข้อความระบบ Meta บังจนดูเหมือนตอบแล้ว)
+                // หาไม่เจอ ปิดแถบ แล้วรอบเช็ค 30 วิ ถัดไปจะขึ้นใหม่ถ้ายังค้าง (owner 17 ธ.ค. 69)
+                const firstId = (overdueAlert.ids || [])[0];
                 setOverdueAlert(null);
+                if (firstId) {
+                  supabase.from("chat_customers").select(LIST_COLS).eq("id", firstId).maybeSingle()
+                    .then(({ data }) => { if (data) openChat(normalizeChatSource(data)); });
+                }
               }}
               className="bg-night-surface text-rose-400 rounded-full px-2.5 py-1 text-xs font-semibold shrink-0 hover:bg-rose-500/15"
             >
