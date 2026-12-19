@@ -1,5 +1,6 @@
 "use client";
 
+import { lineAttempt } from "../../../lib/line-send-attempt";
 import React, { useState, useEffect, useRef, useCallback, startTransition } from "react";
 import dynamic from "next/dynamic";
 import {
@@ -1966,6 +1967,21 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
     } finally { setSending(false); }
   }
 
+  async function sendInboxItem(chat, body, identity, batch) {
+    if (chat.source !== "line") return supabase.functions.invoke("messenger-reply", { body });
+    try {
+      const attempt = await lineAttempt([myEmail, chat.id, body.action, identity]);
+      const result = await supabase.functions.invoke("messenger-reply", { body: { ...body, line_retry_key: attempt.key } });
+      if (result.data?.ok && !result.error) {
+        if (batch) batch.push(attempt.finish);
+        else attempt.finish();
+      }
+      return result;
+    } catch (error) {
+      return { data: { ok: false, error: error.message } };
+    }
+  }
+
   async function sendReply(approved = sendPreview) {
     if (!selected || sending) return;
     if (lockedBy) { setSendMsg(`🔒 ${lockedBy.who.split("@")[0]} กดตอบห้องนี้ก่อน — ต้องให้ ${lockedBy.who.split("@")[0]} คุยเสร็จก่อนถึงจะส่งได้ (หรือกด "ขอตอบแทน")`); return; }
@@ -2005,7 +2021,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
     const rollbackOptimistic = () => {
       if (!optimistic) return;
       setSelected((s) => (s ? { ...s, transcript: (s.transcript || []).filter((m) => m._tmp !== tempId) } : s));
-      setReply(sourceText);
+      setReply(sourceText); setReplyTo(approved.replyTo || null);
     };
 
     // Optimistic UI สำหรับไฟล์: โชว์บับเบิลรูป/ไฟล์ทันทีจากพรีวิวในเครื่อง (สถานะกำลังส่ง)
@@ -2023,7 +2039,8 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
       setPendingFiles([]);   // เคลียร์ช่องแนบทันทีให้ดูส่งไปแล้ว
     }
     const removeFileTemps = () => setSelected((s) => (s ? { ...s, transcript: (s.transcript || []).filter((m) => !fileTemps.some((f) => f.tmp === m._tmp)) } : s));
-    const restoreFiles = () => { removeFileTemps(); if (fileTemps.length) setPendingFiles(filesSnapshot); };
+    let remainingFiles = filesSnapshot;
+    const restoreFiles = () => { removeFileTemps(); if (remainingFiles.length) setPendingFiles(remainingFiles); };
 
     try {
       // อัปโหลดขึ้น storage (ถ้ายังไม่มี URL) แล้วส่งทีละไฟล์
@@ -2033,8 +2050,8 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
         prepared = await Promise.all(fileTemps.map(async (f) => {
           const url = f.pf.url || await uploadToStorage(await compressImage(f.pf.file));
           // LINE ต้องมีรูปตัวอย่างของวิดีโอแยก (ส่ง URL วิดีโอเป็นรูปตัวอย่าง = LINE ปฏิเสธ)
-          let previewUrl = null;
-          if (isLine && f.pf.type === "video" && f.pf.file) {
+          let previewUrl = f.pf.previewUrl || null;
+          if (!previewUrl && isLine && f.pf.type === "video" && f.pf.file) {
             const poster = await videoPoster(f.pf.file);
             if (!poster) throw new Error("ทำรูปตัวอย่างของวิดีโอนี้ไม่ได้ (LINE ต้องมี) — ลองแปลงเป็น .mp4 แล้วส่งใหม่");
             previewUrl = await uploadToStorage(poster);
@@ -2046,10 +2063,12 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
         setSendMsg("อัปโหลดไฟล์ไม่สำเร็จ: " + (er?.message || er));
         return;
       }
+      remainingFiles = prepared.map(f => ({ ...f.pf, url: f.url, previewUrl: f.previewUrl }));
       for (const { pf, tmp, url, previewUrl } of prepared) {
-        const { data, error } = await supabase.functions.invoke("messenger-reply", { body: { action: "send_attachment", id: selected.id, url, type: pf.type, filename: pf.name, by: myEmail, preview_url: previewUrl || undefined } });
+        const { data, error } = await sendInboxItem(selected, { action: "send_attachment", id: selected.id, url, type: pf.type, filename: pf.name, by: myEmail, preview_url: previewUrl || undefined }, [url, previewUrl, pf.type]);
         if (error) { restoreFiles(); rollbackOptimistic(); setSendMsg("ส่งไฟล์ไม่สำเร็จ: " + (await readFunctionErrorMessage(error))); return; }
         if (!data?.ok) { restoreFiles(); rollbackOptimistic(); setSendMsg("ส่งไฟล์ไม่สำเร็จ: " + (data?.error || "")); return; }
+        remainingFiles = remainingFiles.slice(1);
         // reconcile: แทนบับเบิลชั่วคราวด้วยผลจริง (URL จาก storage + message_id)
         setSelected((s) => {
           if (!s) return s;
@@ -2064,7 +2083,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
       filesSnapshot.forEach((pf) => pf.preview && String(pf.preview).startsWith("blob:") && URL.revokeObjectURL(pf.preview));
       // ส่งข้อความ (ถ้ามี)
       if (hasText) {
-        const { data, error } = await supabase.functions.invoke("messenger-reply", { body: {
+        const { data, error } = await sendInboxItem(selected, {
           action: "send", id: selected.id, text_th: sourceText,
           approved_text: approved.text, approved_lang: approved.lang, by: myEmail,
           reply_to_text: approved.replyTo?.text || null, reply_to_mid: approved.replyTo?.mid || null,
@@ -2072,9 +2091,9 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
           reply_to_quote_token: approved.replyTo?.quoteToken || null,
           force_lang: forceLang !== "auto" ? forceLang : undefined,
           comment_reply_mode: isCommentChat(selected) ? "public" : undefined,
-        } });
-        if (error) { rollbackOptimistic(); setFailedText(approved.text || sourceText); setSendMsg("ส่งไม่สำเร็จ: " + (await readFunctionErrorMessage(error))); return; }
-        if (!data?.ok) { rollbackOptimistic(); setFailedText(approved.text || sourceText); setSendMsg("ส่งไม่สำเร็จ: " + (data?.error || "")); return; }
+        }, [sourceText, approved.text, approved.lang, approved.replyTo?.mid, approved.replyTo?.at]);
+        if (error) { rollbackOptimistic(); if (selected.source === "line") setSendPreview(approved); setFailedText(approved.text || sourceText); setSendMsg("ส่งไม่สำเร็จ: " + (await readFunctionErrorMessage(error))); return; }
+        if (!data?.ok) { rollbackOptimistic(); if (selected.source === "line") setSendPreview(approved); setFailedText(approved.text || sourceText); setSendMsg("ส่งไม่สำเร็จ: " + (data?.error || "")); return; }
         setFailedText("");
         const realItem = { w: "p", t: data.sent_text, at: optAt, by: myEmail, mid: data.message_id || null, ...(data.quote_token ? { quote_token: data.quote_token } : {}), ...(data.reply_to_text ? { reply_to_text: data.reply_to_text } : {}), ...(data.reply_to_mid ? { reply_to_mid: data.reply_to_mid } : {}), ...(data.reply_to_img ? { reply_to_img: data.reply_to_img } : {}), ...(data.reply_to_at ? { reply_to_at: data.reply_to_at } : {}) };
         setSelected((s) => {
@@ -2158,6 +2177,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
     patternStopRef.current = false;
     setSavedOpen(false); setSending(true); setSendMsg(""); setPatternRun({ done: 0, total: steps.length });
     let done = 0;
+    const confirmed = [];
     try {
       for (const st of steps) {
         if (patternStopRef.current) break;
@@ -2172,7 +2192,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
           : { action: "send", id: chat.id, text_th: st.text, by: myEmail,
               force_lang: forceLang !== "auto" ? forceLang : undefined,
               comment_reply_mode: comment ? "public" : undefined };
-        const { data, error } = await supabase.functions.invoke("messenger-reply", { body });
+        const { data, error } = await sendInboxItem(chat, body, ["pattern", steps, done, body.force_lang], confirmed);
         if (error || !data?.ok) {
           const why = error ? await readFunctionErrorMessage(error) : (data?.error || "");
           setSendMsg(`ส่งแพทเทิร์นหยุดที่ "${st.title || "(ไม่มีชื่อ)"}" (ส่งไปแล้ว ${done}/${steps.length}): ${why}`);
@@ -2186,7 +2206,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
         setPatternRun({ done, total: steps.length });
       }
       setSendMsg(patternStopRef.current ? `หยุดส่งแพทเทิร์นแล้ว (ส่งไป ${done}/${steps.length})` : `ส่งแพทเทิร์นครบ ${done} ชิ้น ✓`);
-      if (!patternStopRef.current) { setPatternPick([]); setPatternMode(false); }
+      if (!patternStopRef.current) { confirmed.forEach(finish => finish()); setPatternPick([]); setPatternMode(false); }
       // ส่งแพทเทิร์นแล้ว = เห็นห้องนี้ล่าสุดแล้ว ไม่ต้องเช็คชนกับข้อความบันทึกที่กดไว้ก่อนส่งอีก
       if (done > 0) savedPickAtRef.current = 0;
       logActivity("send_pattern", { id: chat.id, customer_name: chat.customer_name, page_id: chat.page_id, sent: done, total: steps.length });

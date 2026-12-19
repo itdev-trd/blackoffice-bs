@@ -1,3 +1,4 @@
+import { linePush } from "../_shared/line-push.ts";
 // supabase/functions/messenger-reply/index.ts
 // หน้า "ตอบแชท" — แปลข้อความลูกค้าเป็นไทย + ส่งคำตอบกลับ (แปลไทย→ภาษาลูกค้า) ผ่าน Meta Send API
 //   { action: "translate", id }            → คืนคำแปลไทยของข้อความลูกค้า + ตรวจภาษา/ประเทศ (เก็บลง DB)
@@ -34,18 +35,6 @@ async function fetchJson(url: string, init?: RequestInit, timeoutMs = 12_000) {
 // ห้ามลองยิงซ้ำเองหลังหมดเวลา — ไม่รู้ว่ารอบแรกถึงลูกค้าหรือยัง
 const SEND_TIMEOUT_MS = 30_000;
 const SLOW_SEND_HINT = "Meta ตอบช้าเกิน 30 วินาที — ข้อความ/รูปนี้อาจถึงลูกค้าแล้ว รอประมาณ 1 นาทีให้แชทซิงก์ แล้วเช็คในห้องแชทก่อนกดส่งซ้ำ";
-const SLOW_LINE_HINT = "LINE ตอบช้าเกิน 30 วินาที — ข้อความ/รูปนี้อาจถึงลูกค้าแล้ว เช็คใน LINE OA Manager ก่อนกดส่งซ้ำ";
-async function linePush(accessToken: string, to: string, messages: unknown[]) {
-  try {
-    return await lineApi("/v2/bot/message/push", accessToken, {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to, messages }), signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
-    });
-  } catch (e) {
-    if ((e as Error)?.name === "TimeoutError") throw new Error(SLOW_LINE_HINT);
-    throw e;
-  }
-}
 async function postSend(url: string, body: unknown) {
   try {
     return await fetchJson(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, SEND_TIMEOUT_MS);
@@ -403,6 +392,15 @@ Deno.serve(async (req) => {
     }
     const transcript = Array.isArray(row.transcript) ? row.transcript : [];
 
+    // The browser may have lost our HTTP response after the transcript was saved.
+    const retryKey = row.source === "line" && typeof body.line_retry_key === "string" ? body.line_retry_key : null;
+    if (retryKey && (action === "send" || action === "send_attachment")) {
+      const prior = transcript.find((m: any) => m.w === "p" && m.line_retry_key === retryKey && m.by === actor);
+      if (prior) return json({ ok: true, message_id: prior.mid, sent_text: prior.t, img: prior.img || null,
+        lang: prior.sent_lang || row.cust_lang || "Thai", quote_token: prior.quote_token || null, via: "line", delivery_mode: "line_push",
+        reply_to_mid: prior.reply_to_mid, reply_to_at: prior.reply_to_at, reply_to_text: prior.reply_to_text, reply_to_img: prior.reply_to_img });
+    }
+
     // ---------- แปลข้อความลูกค้าเป็นไทย + ตรวจภาษา/ประเทศ ----------
     if (action === "translate") {
       // แปลทั้งสองฝั่ง: ฝั่งลูกค้า (เข้าใจว่าลูกค้าพูดอะไร) + ฝั่งเพจ (ย้อนดูว่าแอดมินตอบอะไรไป)
@@ -566,7 +564,7 @@ Deno.serve(async (req) => {
       if (row.source === "line") {
         const cfg = await getLineConfig();
         if (!cfg.accessToken) throw new Error("ยังไม่ได้ตั้งค่า LINE Channel access token");
-        send = await linePush(cfg.accessToken, row.psid, [{ type: "text", text: outText, ...(replyToQuoteToken ? { quoteToken: replyToQuoteToken } : {}) }]);
+        send = await linePush(cfg.accessToken, row.psid, [{ type: "text", text: outText, ...(replyToQuoteToken ? { quoteToken: replyToQuoteToken } : {}) }], body.line_retry_key);
         send = { ...send, message_id: send?.sentMessages?.[0]?.id || null, quote_token: send?.sentMessages?.[0]?.quoteToken || null, _delivery_mode: "line_push" };
       } else {
         // ช่องทาง Meta เท่านั้นจึงต้องดึง Page access token
@@ -631,6 +629,7 @@ Deno.serve(async (req) => {
       const statRuntime = (globalThis as any).EdgeRuntime;
       if (statRuntime?.waitUntil) statRuntime.waitUntil(statTask);
       const replyItem = {
+        ...(retryKey ? { line_retry_key: retryKey, sent_lang: lang } : {}),
         w: "p", t: replyText, at: nowIso, by: actor, mid: send?.message_id || null, via,
         ...(replyToText ? { reply_to_text: replyToText.slice(0, 10_000) } : {}),
         ...(replyToMid ? { reply_to_mid: replyToMid } : {}),
@@ -770,7 +769,7 @@ Deno.serve(async (req) => {
             // LINE ต้องการรูปตัวอย่าง (JPEG/PNG https) แยกจากไฟล์วิดีโอ — หน้าเว็บทำจากเฟรมแรกแล้วส่ง preview_url มา
             ? { type: "video", originalContentUrl: url, previewImageUrl: lineVideoPreview(body?.preview_url) }
             : { type: "audio", originalContentUrl: url, duration: Number(body?.duration || 1000) };
-        send = await linePush(cfg.accessToken, row.psid, [lineMessage]);
+        send = await linePush(cfg.accessToken, row.psid, [lineMessage], body.line_retry_key);
         send = { ...send, message_id: send?.sentMessages?.[0]?.id || null };
       } else {
         const meta = await getMetaMessagingContext();
@@ -830,7 +829,7 @@ Deno.serve(async (req) => {
       const statTask = recordReplyStat(admin, row, actor, transcript, nowIso, { points: true, via: "attachment" }); // ก่อน append
       const statRuntime = (globalThis as any).EdgeRuntime;
       if (statRuntime?.waitUntil) statRuntime.waitUntil(statTask); else await statTask;
-      const item: Record<string, unknown> = { w: "p", t: label, at: nowIso, by: actor, mid: send?.message_id || null, via: row.source === "line" ? "line" : row.source === "instagram" ? "instagram" : "messenger" };
+      const item: Record<string, unknown> = { ...(retryKey ? { line_retry_key: retryKey } : {}), w: "p", t: label, at: nowIso, by: actor, mid: send?.message_id || null, via: row.source === "line" ? "line" : row.source === "instagram" ? "instagram" : "messenger" };
       if (type === "image" || type === "video") item.img = url;   // เก็บ URL ไว้แสดงรูปในแชท
       // ต่อท้าย transcript ที่ฝั่งฐานข้อมูล (เหมือนส่งข้อความ) แทนส่งทั้งก้อนกลับไปเขียนทับ — เร็วกว่าและไม่ทับข้อความที่เข้ามาระหว่างส่ง
       const { error: appendErr } = await admin.rpc("app_append_page_messages", {
