@@ -7,7 +7,7 @@ test("lost acknowledgement and manual retry deliver only one LINE message", asyn
   const storage = new Map();
   t.mock.method(globalThis, "fetch", async (_url, init) => {
     requests.push(init);
-    if (requests.length <= 2) throw new DOMException("response lost", "TimeoutError");
+    if (requests.length <= 3) throw new DOMException("response lost", "TimeoutError");   // ครบ 3 รอบของการกดครั้งแรก
     return Response.json({ sentMessages: [{ id: "sent-on-first-request" }] }, {
       status: 409, headers: { "x-line-accepted-request-id": "accepted" }
     });
@@ -19,10 +19,15 @@ test("lost acknowledgement and manual retry deliver only one LINE message", asyn
   const requests = [];
   const identity = ["agent", "chat", "message"];
   const first = await lineAttempt(identity);
-  const push = key => linePush("test", "test-recipient", [{ type: "text", text: "hello" }], key);
+  const stats = [];
+  const push = key => linePush("test", "test-recipient", [{ type: "text", text: "hello" }], key, s => stats.push(s));
   await assert.rejects(push(first.key), /ยังไม่ได้รับการยืนยัน/);
+  assert.deepEqual(stats[0].statuses, ["TimeoutError", "TimeoutError", "TimeoutError"]);
+  assert.equal(stats[0].ok, false);
   const retry = await lineAttempt(identity);
   assert.equal((await push(retry.key)).sentMessages[0].id, "sent-on-first-request");
+  assert.equal(stats[1].ok, true);
+  assert.deepEqual(stats[1].statuses, [409]);
   assert.equal(new Set(requests.map(r => r.headers["X-Line-Retry-Key"])).size, 1);
   assert.equal(new Set(requests.map(r => r.body)).size, 1);
   retry.finish();

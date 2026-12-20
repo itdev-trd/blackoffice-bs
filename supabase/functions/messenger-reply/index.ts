@@ -1,4 +1,4 @@
-import { linePush } from "../_shared/line-push.ts";
+import { linePush, type LinePushStats } from "../_shared/line-push.ts";
 // supabase/functions/messenger-reply/index.ts
 // หน้า "ตอบแชท" — แปลข้อความลูกค้าเป็นไทย + ส่งคำตอบกลับ (แปลไทย→ภาษาลูกค้า) ผ่าน Meta Send API
 //   { action: "translate", id }            → คืนคำแปลไทยของข้อความลูกค้า + ตรวจภาษา/ประเทศ (เก็บลง DB)
@@ -374,6 +374,21 @@ Deno.serve(async (req) => {
     if (!id) throw new Error("ต้องส่ง id ของบทสนทนา");
 
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    // ส่ง LINE ช้า (> 3 วิ) หรือไม่สำเร็จ → จดลง activity_log ไว้ดูย้อนหลัง (ไม่มีทางอื่นเห็น log ฝั่ง edge)
+    // ดูได้ด้วย: select created_at, email, event, detail from activity_log where event like 'line_push_%'
+    const pushLine = async (token: string, to: string, messages: unknown[], retryKey?: string) => {
+      let stats: LinePushStats | null = null;
+      try {
+        return await linePush(token, to, messages, retryKey, (s) => { stats = s; });
+      } finally {
+        const st = stats as LinePushStats | null;
+        if (st && (!st.ok || st.ms > 3000)) {
+          try {
+            await admin.from("activity_log").insert({ email: actor || null, event: st.ok ? "line_push_slow" : "line_push_failed", detail: { id: String(body?.id || ""), ...st } });
+          } catch { /* จดไม่ได้ไม่กระทบการส่ง */ }
+        }
+      }
+    };
     // โมเดล AI เลือกใน _shared/claude.ts แล้ว (ตั้งแต่ย้ายไป Claude 10 ธ.ค. 69) — เดิมอ่าน settings ทุกคำขอเพื่อเลือกโมเดล OpenAI
     // ซึ่งไม่ได้ใช้แล้ว ตัดออกให้การส่งไม่ต้องรอฐานข้อมูลอีกรอบ (14 ธ.ค. 69)
     const model = "";
@@ -564,7 +579,7 @@ Deno.serve(async (req) => {
       if (row.source === "line") {
         const cfg = await getLineConfig();
         if (!cfg.accessToken) throw new Error("ยังไม่ได้ตั้งค่า LINE Channel access token");
-        send = await linePush(cfg.accessToken, row.psid, [{ type: "text", text: outText, ...(replyToQuoteToken ? { quoteToken: replyToQuoteToken } : {}) }], body.line_retry_key);
+        send = await pushLine(cfg.accessToken, row.psid, [{ type: "text", text: outText, ...(replyToQuoteToken ? { quoteToken: replyToQuoteToken } : {}) }], body.line_retry_key);
         send = { ...send, message_id: send?.sentMessages?.[0]?.id || null, quote_token: send?.sentMessages?.[0]?.quoteToken || null, _delivery_mode: "line_push" };
       } else {
         // ช่องทาง Meta เท่านั้นจึงต้องดึง Page access token
@@ -769,7 +784,7 @@ Deno.serve(async (req) => {
             // LINE ต้องการรูปตัวอย่าง (JPEG/PNG https) แยกจากไฟล์วิดีโอ — หน้าเว็บทำจากเฟรมแรกแล้วส่ง preview_url มา
             ? { type: "video", originalContentUrl: url, previewImageUrl: lineVideoPreview(body?.preview_url) }
             : { type: "audio", originalContentUrl: url, duration: Number(body?.duration || 1000) };
-        send = await linePush(cfg.accessToken, row.psid, [lineMessage], body.line_retry_key);
+        send = await pushLine(cfg.accessToken, row.psid, [lineMessage], body.line_retry_key);
         send = { ...send, message_id: send?.sentMessages?.[0]?.id || null };
       } else {
         const meta = await getMetaMessagingContext();
