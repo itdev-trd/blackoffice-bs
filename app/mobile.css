@@ -376,3 +376,22 @@ html.dark .chat-wait-pill { color: #FCA5A5; background: rgb(244 63 94 / .16); }
 }
 /* คำอธิบายยาวท้ายเมนูป้ายซ่อนในแผ่นนี้ (มีในแผ่นข้อมูลลูกค้าแล้ว) — ให้ฟอร์มเพิ่มสิทธิ์ขึ้นมาใกล้ ๆ */
 .tv-sheet-labels .leading-relaxed { display: none; }
+
+/* ---- กล่อง "ตรวจข้อความก่อนส่ง" บนมือถือ (owner 22 ธ.ค. 69: แป้นพิมพ์บังข้อความที่กำลังแก้ + ปุ่มอนุมัติ) ----
+   คีย์บอร์ดเปิด: วางกล่องในพื้นที่ที่มองเห็นจริง (--app-vv-top/--app-vh จาก KeyboardViewport) ชิดเหนือคีย์บอร์ด
+   ตัวกล่องสูงไม่เกินพื้นที่ที่เหลือ เลื่อนในตัวเอง · ต้นฉบับไทยย่อเหลือ 3 บรรทัด · ปุ่มส่งติดท้ายกล่องเสมอ */
+@media (max-width: 1023px) {
+  html .send-preview-overlay { padding: 10px; }
+  html .send-preview-card { max-height: calc(100dvh - 20px); overflow-y: auto; overscroll-behavior: contain; }
+  html .send-preview-text { field-sizing: content; min-height: 96px; max-height: 40dvh; font-size: 16px; }
+  html .send-preview-actions {
+    position: sticky; bottom: -16px; margin: 0 -16px -16px; padding: 10px 16px 14px;
+    background: inherit; border-top: 1px solid rgb(127 127 127 / .18);
+  }
+  html.keyboard-open .send-preview-overlay {
+    top: var(--app-vv-top); bottom: auto; height: var(--app-vh); align-items: flex-end;
+  }
+  html.keyboard-open .send-preview-card { max-height: calc(var(--app-vh) - 20px); }
+  html.keyboard-open .send-preview-src { max-height: 4.6em; overflow-y: auto; }
+  html.keyboard-open .send-preview-text { max-height: calc(var(--app-vh) * .42); }
+}

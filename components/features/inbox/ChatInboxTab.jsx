@@ -4329,8 +4329,9 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                 </div>
               )}
               {sendPreview && (
-                <div className="fixed inset-0 z-[80] bg-black/60 flex items-center justify-center p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setSendPreview(null); }}>
-                  <div className="w-full max-w-xl rounded-2xl border border-night-border bg-night-surface p-4 shadow-2xl space-y-3">
+                <div className="send-preview-overlay fixed inset-0 z-[80] bg-black/60 flex items-center justify-center p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setSendPreview(null); }}>
+                  {/* มือถือ: คีย์บอร์ดเปิด → กล่องเกาะพื้นที่ที่มองเห็นจริง เลื่อนในตัวเอง ปุ่มส่งติดท้าย (mobile.css · owner 22 ธ.ค. 69) */}
+                  <div className="send-preview-card w-full max-w-xl rounded-2xl border border-night-border bg-night-surface p-4 shadow-2xl space-y-3">
                     <div className="flex items-center justify-between gap-3">
                       <div>
                         <div className="font-semibold text-night-ink">ตรวจข้อความก่อนส่ง</div>
@@ -4339,7 +4340,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                       <button onClick={() => setSendPreview(null)} className="p-1 text-night-ink-3 hover:text-night-ink"><X size={18} /></button>
                     </div>
                     {sendPreview.sourceText && sendPreview.sourceText !== sendPreview.text && (
-                      <div className="rounded-lg bg-night-surface2 border border-night-border px-3 py-2 text-xs text-night-ink-2 whitespace-pre-wrap"><span className="font-semibold">ต้นฉบับไทย:</span> {sendPreview.sourceText}</div>
+                      <div className="send-preview-src rounded-lg bg-night-surface2 border border-night-border px-3 py-2 text-xs text-night-ink-2 whitespace-pre-wrap"><span className="font-semibold">ต้นฉบับไทย:</span> {sendPreview.sourceText}</div>
                     )}
                     {sendPreview.replyTo && (
                       <div className="rounded-xl border border-night-accent/40 bg-night-accent/15/80 px-3 py-2.5">
@@ -4352,9 +4353,9 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                         </div>
                       </div>
                     )}
-                    <textarea value={sendPreview.text} onChange={(e) => setSendPreview((p) => ({ ...p, text: e.target.value }))} rows={6} className="w-full rounded-xl border border-night-border px-3 py-2 text-sm resize-y" autoFocus />
+                    <textarea value={sendPreview.text} onChange={(e) => setSendPreview((p) => ({ ...p, text: e.target.value }))} rows={6} className="send-preview-text w-full rounded-xl border border-night-border px-3 py-2 text-sm resize-y" autoFocus />
                     {pendingFiles.length > 0 && <div className="text-xs text-night-ink-2">ไฟล์แนบที่รอส่ง: {pendingFiles.length} รายการ</div>}
-                    <div className="flex justify-end gap-2">
+                    <div className="send-preview-actions flex justify-end gap-2">
                       <button onClick={() => setSendPreview(null)} className="rounded-lg border border-night-border px-4 py-2 text-sm text-night-ink-2">กลับไปแก้ไข</button>
                       <button onClick={() => sendReply(sendPreview)} disabled={sending || (!sendPreview.text.trim() && pendingFiles.length === 0)} className="ds-btn-primary rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 flex items-center gap-1.5">
                         {sending ? <Loader2 className="animate-spin" size={15} /> : <CheckCircle2 size={15} />} อนุมัติและส่ง
