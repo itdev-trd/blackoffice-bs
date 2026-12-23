@@ -1126,8 +1126,25 @@ Deno.serve(async (req) => {
       // เพิ่มใหม่เท่านั้น — ถ้า pine_id ซ้ำให้แจ้ง ไม่เขียนทับสคริปต์เดิม
       const { data: dup } = await db.from("tv_scripts").select("pine_id, name").eq("pine_id", pine_id).maybeSingle();
       if (dup) return json({ ok: false, error: `มีสคริปต์ pine_id นี้อยู่แล้ว ("${dup.name}") — ถ้าต้องการเปลี่ยนชื่อให้ลบอันเดิมก่อน` });
-      const { error: insErr } = await db.from("tv_scripts").insert({ pine_id, name, script_key: body?.script_key || null, brand_id });
+      // สคริปต์ใหม่ต่อท้ายลำดับของแบรนด์ (จัดใหม่ได้ด้วย ▲▼ ในหน้าตั้งค่า)
+      let lastQ = db.from("tv_scripts").select("sort_order").order("sort_order", { ascending: false, nullsFirst: false }).limit(1);
+      lastQ = brand_id ? lastQ.eq("brand_id", brand_id) : lastQ.is("brand_id", null);
+      const { data: last } = await lastQ.maybeSingle();
+      const sort_order = (Number(last?.sort_order) || 0) + 1;
+      const { error: insErr } = await db.from("tv_scripts").insert({ pine_id, name, script_key: body?.script_key || null, brand_id, sort_order });
       if (insErr) return json({ ok: false, error: insErr.message });
+      return json({ ok: true });
+    }
+
+    // จัดลำดับสคริปต์ — รับ pine_id เรียงตามที่ต้องการ แล้วเขียน sort_order 1..n
+    if (action === "reorder_scripts") {
+      if (!isAdmin) return json({ ok: false, error: "เฉพาะแอดมิน" }, 403);
+      const ids = Array.isArray(body?.pine_ids) ? body.pine_ids.map((x: unknown) => String(x || "").trim()).filter(Boolean) : [];
+      if (!ids.length || ids.length > 100 || new Set(ids).size !== ids.length) return json({ ok: false, error: "รายการ pine_id ไม่ถูกต้อง" });
+      for (let i = 0; i < ids.length; i++) {
+        const { error } = await db.from("tv_scripts").update({ sort_order: i + 1 }).eq("pine_id", ids[i]);
+        if (error) return json({ ok: false, error: error.message });
+      }
       return json({ ok: true });
     }
 

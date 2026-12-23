@@ -23,7 +23,7 @@ export default function TvCampaignsPanel() {
   async function load() {
     const [{ data: s }, { data: sc }, { data: g }] = await Promise.all([
       supabase.from("settings").select("value").eq("key", CAMPAIGNS_KEY).maybeSingle(),
-      supabase.from("tv_scripts").select("pine_id, name, brand_id, retired").order("created_at"),
+      supabase.from("tv_scripts").select("pine_id, name, brand_id, retired").order("sort_order", { nullsFirst: false }).order("created_at"),
       supabase.from("tv_campaign_grants").select("campaign_id").limit(5000),
     ]);
     setList(Array.isArray(s?.value) ? s.value : []);

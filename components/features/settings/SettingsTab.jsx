@@ -12,6 +12,7 @@ import {
   ImageIcon,
   Wand2,
   Trash2,
+  ChevronUp,
   BarChart3,
   AlertTriangle,
   ChevronRight,
@@ -554,7 +555,21 @@ function TvAdminSettingsPanel() {
   const [be, setBe] = useState(null);               // แบรนด์ที่กำลังแก้ { id?, name, sessionid, sign, tv_base, pages, show_in_manager }
   const [beSaving, setBeSaving] = useState(false);
 
-  async function loadScripts() { const { data } = await supabase.from("tv_scripts").select("*").order("created_at"); setScripts(data || []); }
+  // จัดลำดับสคริปต์ในแบรนด์ — ลำดับนี้ใช้ในหน้าตอบแชท (กล่องเพิ่มสิทธิ์) และหน้าสมาชิก
+  const [reordering, setReordering] = useState(false);
+  async function moveScript(list, i, dir) {
+    const j = i + dir;
+    if (j < 0 || j >= list.length) return;
+    const ids = list.map((x) => x.pine_id);
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    const rank = new Map(ids.map((id, k) => [id, k + 1]));
+    setScripts((cur) => cur.map((x) => (rank.has(x.pine_id) ? { ...x, sort_order: rank.get(x.pine_id) } : x)).sort((a, b) => (a.sort_order ?? 1e9) - (b.sort_order ?? 1e9) || String(a.created_at).localeCompare(String(b.created_at))));
+    setReordering(true);
+    const { data, error } = await supabase.functions.invoke("tradingview", { body: { action: "reorder_scripts", pine_ids: ids } });
+    setReordering(false);
+    if (error || !data?.ok) { setMsg("✗ จัดลำดับไม่สำเร็จ: " + (data?.error || error?.message || "")); loadScripts(); }
+  }
+  async function loadScripts() { const { data } = await supabase.from("tv_scripts").select("*").order("sort_order", { nullsFirst: false }).order("created_at"); setScripts(data || []); }
   async function loadBrands() { const { data } = await supabase.functions.invoke("tradingview", { body: { action: "list_brands" } }); setBrands(data?.brands || []); }
   async function loadPages() { const { data } = await supabase.from("page_lead_config").select("page_id, page_name").order("page_name"); setPages((data || []).map((p) => ({ id: String(p.page_id), name: p.page_name || p.page_id }))); }
   async function loadReleased() { const { data } = await supabase.from("settings").select("value").eq("key", "tv_features").maybeSingle(); setReleased(data?.value?.released === true); }
@@ -902,9 +917,15 @@ function TvAdminSettingsPanel() {
               </div>
             </div>
             <div className="divide-y divide-slate-100">
-              {bs.length === 0 ? <div className="px-4 py-4 text-center text-xs text-[var(--ink-3)]">ยังไม่มีสคริปต์ — กด "+ สคริปต์"</div> : bs.map((s) => (
+              {bs.length === 0 ? <div className="px-4 py-4 text-center text-xs text-[var(--ink-3)]">ยังไม่มีสคริปต์ — กด "+ สคริปต์"</div> : bs.map((s, i) => (
                 <div key={s.pine_id} className="flex items-center justify-between gap-2 px-4 py-2.5">
-                  <div className="min-w-0">
+                  {bs.length > 1 && (
+                    <div className="flex flex-col shrink-0 -ml-1" aria-label="จัดลำดับ">
+                      <button onClick={() => moveScript(bs, i, -1)} disabled={i === 0 || reordering} className="w-7 h-6 rounded-md text-[var(--ink-2)] hover:bg-[var(--ground)] disabled:opacity-25" title="เลื่อนขึ้น"><ChevronUp size={15} className="mx-auto" /></button>
+                      <button onClick={() => moveScript(bs, i, 1)} disabled={i === bs.length - 1 || reordering} className="w-7 h-6 rounded-md text-[var(--ink-2)] hover:bg-[var(--ground)] disabled:opacity-25" title="เลื่อนลง"><ChevronDown size={15} className="mx-auto" /></button>
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
                     <div className="font-medium text-[var(--ink)] truncate text-sm">{s.name}</div>
                     <div className="text-[11px] text-[var(--ink-3)] truncate font-mono">{s.pine_id}</div>
                     {bs.length > 1 && <ScriptAutoGrant script={s} onSaved={loadScripts} />}

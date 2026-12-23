@@ -426,7 +426,7 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
     let stop = false;
     (async () => {
       const [{ data: sc }, { data: br }] = await Promise.all([
-        supabase.from("tv_scripts").select("*").order("created_at"),
+        supabase.from("tv_scripts").select("*").order("sort_order", { nullsFirst: false }).order("created_at"),
         supabase.from("tv_brands").select("id, pages").eq("active", true),
       ]);
       if (stop) return;

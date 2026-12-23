@@ -230,7 +230,7 @@ export default function BesightMembersTab({ active = true }) {
     if (!brandId) { setRows([]); setScripts([]); return; }
     // tv_access ต้องแบ่งหน้าเอง — ทะลุ 1000 แถวแล้วสมาชิกท้าย ๆ จะหายเงียบ ๆ (ตอนนี้ 884 แถว)
     const [{ data: sc }, ac] = await Promise.all([
-      supabase.from("tv_scripts").select("pine_id, name, created_at, retired").eq("brand_id", brandId).order("name"),
+      supabase.from("tv_scripts").select("pine_id, name, created_at, retired").eq("brand_id", brandId).order("sort_order", { nullsFirst: false }).order("name"),
       (async () => {
         const all = [];
         for (let from = 0; ; from += 1000) {

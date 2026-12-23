@@ -129,7 +129,7 @@ export default function TvMembersTab({ active = true, embedded = false, onOpenCh
   async function load() {
     setLoading(true);
     const [{ data: sc }, { data: ac }, { data: u }, { data: tf }, { data: br }] = await Promise.all([
-      supabase.from("tv_scripts").select("*").order("created_at"),
+      supabase.from("tv_scripts").select("*").order("sort_order", { nullsFirst: false }).order("created_at"),
       supabase.from("tv_access").select("*").order("created_at", { ascending: false }),
       supabase.auth.getUser(),
       supabase.from("settings").select("value").eq("key", "tv_features").maybeSingle(),
