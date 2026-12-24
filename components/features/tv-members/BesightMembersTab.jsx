@@ -17,6 +17,8 @@ import { hasFullData } from "@/lib/constants/roles";
 import { readFunctionErrorMessage } from "@/lib/utils/errors";
 import { logActivity } from "@/lib/utils/activity";
 import { beToCe } from "@/lib/utils/date";
+import { normalizeCountry } from "@/lib/constants/countries";
+import CountryPicker from "@/components/shared/CountryPicker";
 import { TradeIdChecker } from "@/components/features/customerdb/CustomerDatabaseTab";
 import {
   SectionTitle, StatCard, Button, Card, Dialog, SearchInput, FilterPill, Field, Input, Select, EmptyState,
@@ -555,7 +557,7 @@ export default function BesightMembersTab({ active = true }) {
     setEditMember(m);
     setEditForm({
       username: m.username || "", display_name: m.display_name || "", email: m.email || "",
-      trade_id: m.trade_id || "", phone: m.phone || "", country: m.country || "", telegram: m.telegram || "",
+      trade_id: m.trade_id || "", phone: m.phone || "", country: normalizeCountry(m.country) || "", telegram: m.telegram || "",
       contact_channel: m.contact_channel || "", member_type: m.member_type || "", billing_cycle: m.billing_cycle || "monthly", broker: m.broker || "XM",
     });
   }
@@ -830,7 +832,7 @@ export default function BesightMembersTab({ active = true }) {
             </Field>
             <Field label="Trade ID"><Input value={form.trade_id} onChange={(e) => setForm((f) => ({ ...f, trade_id: e.target.value }))} /></Field>
             <Field label="เบอร์โทร"><Input value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} /></Field>
-            <Field label="ประเทศ"><Input value={form.country} onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))} /></Field>
+            <Field label="ประเทศ" as="div"><CountryPicker large label="ประเทศ" value={form.country} onChange={(country) => setForm((f) => ({ ...f, country }))} /></Field>
             <Field label="Telegram"><Input value={form.telegram} onChange={(e) => setForm((f) => ({ ...f, telegram: e.target.value }))} /></Field>
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -938,7 +940,7 @@ export default function BesightMembersTab({ active = true }) {
               </Field>
               <Field label="Trade ID"><Input value={editForm.trade_id} onChange={(e) => setEditForm((f) => ({ ...f, trade_id: e.target.value }))} /></Field>
               <Field label="เบอร์โทร"><Input value={editForm.phone} onChange={(e) => setEditForm((f) => ({ ...f, phone: e.target.value }))} /></Field>
-              <Field label="ประเทศ"><Input value={editForm.country} onChange={(e) => setEditForm((f) => ({ ...f, country: e.target.value }))} /></Field>
+              <Field label="ประเทศ" as="div"><CountryPicker large label="ประเทศ" value={editForm.country} onChange={(country) => setEditForm((f) => ({ ...f, country }))} /></Field>
               <Field label="Telegram"><Input value={editForm.telegram} onChange={(e) => setEditForm((f) => ({ ...f, telegram: e.target.value }))} /></Field>
             </div>
             <div className="grid grid-cols-2 gap-3">

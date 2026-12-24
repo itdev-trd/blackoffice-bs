@@ -286,9 +286,10 @@ export function FilterPill({ active = false, className = "", children, ...props 
 // ---------------------------------------------------------------
 // ฟอร์ม
 // ---------------------------------------------------------------
-export function Field({ label, hint, error, children }) {
+// as="div" ใช้กับช่องที่เปิดกล่องของตัวเอง (เช่น CountryPicker) — ถ้าครอบด้วย label การแตะในกล่องจะไปกดปุ่มซ้ำ
+export function Field({ label, hint, error, children, as: Tag = "label" }) {
   return (
-    <label className="block">
+    <Tag className="block">
       {label && <span className="text-[12.5px] text-slate-600 font-medium">{label}</span>}
       <div className={label ? "mt-1.5" : ""}>{children}</div>
       {error ? (
@@ -296,7 +297,7 @@ export function Field({ label, hint, error, children }) {
       ) : (
         hint && <span className="text-2xs text-slate-400 mt-1 block">{hint}</span>
       )}
-    </label>
+    </Tag>
   );
 }
 

@@ -6,7 +6,7 @@ import { useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import { COMMON_COUNTRY_COUNT, searchCountries } from "@/lib/constants/countries";
 
-export default function CountryPicker({ value, onChange, label = "ประเทศของลูกค้า" }) {
+export default function CountryPicker({ value, onChange, label = "ประเทศของลูกค้า", large = false }) {
   const dialogRef = useRef(null);
   const searchRef = useRef(null);
   const [open, setOpen] = useState(false);
@@ -25,7 +25,7 @@ export default function CountryPicker({ value, onChange, label = "ประเ�
 
   return (
     <>
-      <button type="button" onClick={show} aria-label={`${label}: ${value || "ยังไม่ระบุ"}`} aria-haspopup="dialog" className="country-trigger">
+      <button type="button" onClick={show} aria-label={`${label}: ${value || "ยังไม่ระบุ"}`} aria-haspopup="dialog" className={`country-trigger ${large ? "is-large" : ""}`}>
         <span className={`truncate ${value ? "" : "is-empty"}`}>{value || "— ยังไม่ระบุ —"}</span>
         <ChevronDown size={15} className="shrink-0" />
       </button>
