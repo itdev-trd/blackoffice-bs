@@ -880,3 +880,22 @@ html.keyboard-open, html.keyboard-open body { overflow: hidden; overscroll-behav
 .tv-row-act:hover { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
 .tv-row-act:disabled { opacity: .5; }
 .tv-row-act-bad:hover { background: rgb(var(--n-bad) / .12); border-color: var(--bad); color: var(--bad); }
+
+/* ---------- ช่องเลือกประเทศแบบค้นหาได้ (components/shared/CountryPicker.jsx) ---------- */
+.country-trigger { margin-top: .125rem; display: flex; width: 100%; min-height: 34px; align-items: center; justify-content: space-between; gap: .35rem; border: 1px solid var(--line-strong); border-radius: .5rem; padding: .375rem .5rem; background: var(--surface); color: var(--ink); font-size: .875rem; text-align: left; }
+.country-trigger .is-empty { color: var(--ink-3); }
+.country-dialog { width: min(420px, calc(100vw - 24px)); height: min(560px, 70dvh); margin: max(12px, 8dvh) auto auto; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); box-shadow: 0 24px 70px rgb(20 23 31 / .3); }
+.country-dialog[open] { display: flex; flex-direction: column; }
+.country-dialog::backdrop { background: rgb(20 23 31 / .45); }
+.country-search { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); padding: 6px 8px 6px 14px; color: var(--ink-3); }
+/* 16px = มือถือไม่ซูมหน้าจอเองตอนแตะช่องพิมพ์ */
+.country-search input { flex: 1 1 auto; min-width: 0; border: 0 !important; padding: 8px 0 !important; background: transparent !important; color: var(--ink); font-size: 16px !important; outline: none; box-shadow: none !important; }
+.country-search button { display: grid; width: 40px; height: 40px; flex: 0 0 auto; place-items: center; border-radius: 10px; }
+.country-search button:hover { background: var(--ground); }
+.country-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px; }
+.country-row { display: flex; width: 100%; min-height: 42px; align-items: center; justify-content: space-between; gap: 10px; border-radius: 9px; padding: 8px 10px; font-size: 15px; text-align: left; }
+.country-row small { margin-left: 8px; color: var(--ink-3); font-size: 12.5px; }
+.country-row:hover, .country-row:focus-visible { background: var(--ground); }
+.country-row.is-on { background: var(--brand-soft); font-weight: 600; }
+.country-head { padding: 12px 10px 4px; color: var(--ink-3); font-size: 12px; }
+.country-none { padding: 24px 10px; color: var(--ink-3); font-size: 14px; text-align: center; }

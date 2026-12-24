@@ -26,7 +26,8 @@ import { supabase } from "@/lib/supabase/client";
 import { pushLeadStageToMeta, pushStageLabelToMeta } from "@/lib/utils/lead-stage";
 import { beToCe, bangkokDate } from "@/lib/utils/date";
 import { hasFullData } from "@/lib/constants/roles";
-import { COUNTRIES, normalizeCountry } from "@/lib/constants/countries";
+import { normalizeCountry } from "@/lib/constants/countries";
+import CountryPicker from "@/components/shared/CountryPicker";
 import { logActivity } from "@/lib/utils/activity";
 import { isChatPage, isReadOnlyChatPage, BESIGHT_PAGE_ID, loadChatPageAccess } from "@/lib/constants/chat-pages";
 const IG_OPTION = "besight:instagram";   // ค่าในตัวเลือกเพจของรีพอร์ต — ไม่ใช่ page_id จริง
@@ -851,13 +852,7 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
   const countryField = (
     <div className="min-w-0">
       <label className="text-[11px] text-[var(--ink-3)]">ประเทศของลูกค้า</label>
-      <select value={f.country} onChange={(e) => setF((st) => ({ ...st, country: e.target.value }))} aria-label="ประเทศของลูกค้า"
-        className="mt-0.5 w-full rounded-lg border border-[var(--line-strong)] px-2 py-1.5 text-sm bg-[var(--surface)]">
-        <option value="">— ยังไม่ระบุ —</option>
-        {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
-        {/* ค่าที่มีอยู่แต่ไม่อยู่ในลิสต์ (ข้อมูลเก่า) ต้องยังเลือกอยู่ได้ ไม่ถูกล้างเงียบ ๆ */}
-        {f.country && !COUNTRIES.includes(f.country) && <option value={f.country}>{f.country}</option>}
-      </select>
+      <CountryPicker value={f.country} onChange={(country) => setF((st) => ({ ...st, country }))} />
     </div>
   );
 

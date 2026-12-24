@@ -354,6 +354,7 @@ html.dark .chat-wait-pill { color: #FCA5A5; background: rgb(244 63 94 / .16); }
   .m-sheet-body .chat-customer-form input,
   .m-sheet-body .chat-customer-form select,
   .m-sheet-body .chat-customer-form textarea { font-size: 16px !important; padding-block: 9px !important; }
+  .m-sheet-body .chat-customer-form .country-trigger { min-height: 44px; font-size: 16px; }
   .m-sheet-body .chat-customer-form label,
   .m-sheet-body .chat-customer-form .text-\[11px\],
   .m-sheet-body .chat-customer-form .text-\[10\.5px\],
