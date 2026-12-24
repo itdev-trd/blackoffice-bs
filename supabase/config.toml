@@ -24,3 +24,7 @@ verify_jwt = false
 # API ให้โปรเจกต์อื่นดึงข้อมูลลูกค้า — ตรวจ API key เองในโค้ด (ผู้เรียกเป็นเซิร์ฟเวอร์ ไม่มี JWT ของคน)
 [functions.crm-customers]
 verify_jwt = false
+
+# แจ้งเตือน — ตรวจสิทธิ์เองในโค้ด (เบราว์เซอร์ต่ออายุการแจ้งเตือนเองตอนแอปปิด ไม่มี JWT) · บนเซิร์ฟเวอร์ตั้งเป็น false อยู่แล้ว
+[functions.send-push]
+verify_jwt = false
