@@ -48,7 +48,7 @@ import ReplyTextarea from "@/components/features/inbox/ReplyTextarea";
 import { CHAT_STAGES } from "@/lib/constants/settings";
 import { LEAD_INTEREST, leadInterestOf, leadInterestTitle } from "@/lib/constants/lead-interest";
 import { avatarTone } from "@/lib/utils/avatar-tone";
-import { isChatPage, chatPageIds, loadChatPageAccess, isReadOnlyChatPage, CHAT_PAGE_IDS } from "@/lib/constants/chat-pages";
+import { isChatPage, chatPageIds, loadChatPageAccess, isReadOnlyChatPage, hasLeadStatus } from "@/lib/constants/chat-pages";
 import { pushLeadStageToMeta, pushStageLabelToMeta } from "@/lib/utils/lead-stage";
 import { hasFullData } from "@/lib/constants/roles";
 
@@ -2849,9 +2849,9 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
           className="w-full rounded-lg border border-night-border px-2.5 py-2 text-xs resize-y"
         />
       </div>
-      {/* ความสนใจ (AI คัดกรอง) — แยกจากป้าย/ระยะ ไม่ส่งไป Meta · เฉพาะแชท BeSight / LINE OA BeSight
+      {/* ความสนใจ (AI คัดกรอง) — แยกจากป้าย/ระยะ ไม่ส่งไป Meta · เฉพาะแชท BeSight / LINE OA BeSight / Telegram
           AI ประเมินเองเมื่อลูกค้าพิมพ์มาใหม่ (ทุก 10 นาที) · แชทเก่ากด "ให้ AI ประเมิน" ได้ · กดระดับ = ตั้งเอง (AI ไม่ทับ) · กดซ้ำ = ล้าง */}
-      {CHAT_PAGE_IDS.includes(String(selected.page_id)) && !isComment && (() => {
+      {hasLeadStatus(selected.page_id) && !isComment && (() => {
         const busy = (leadBusy?.id === selected.id && !leadBusy?.error) || blocking;
         return (
           <div>
@@ -2867,7 +2867,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                     aria-checked={active}
                     disabled={busy}
                     onClick={() => setLeadStatus(selected, l.key)}
-                    title={l.key === "spam" ? (active ? "กดสถานะอื่นเพื่อปลดบล็อก" : "บล็อกทันที ทั้งในระบบและในเพจ Facebook") : active ? "กดอีกครั้งเพื่อล้าง" : `ตั้งเป็น "${l.label}"`}
+                    title={l.key === "spam" ? (active ? "กดสถานะอื่นเพื่อปลดบล็อก" : isTelegramPage(selected.page_id) ? "ซ่อนแชทนี้จากรายการในเว็บทันที" : "บล็อกทันที ทั้งในระบบและในเพจ Facebook") : active ? "กดอีกครั้งเพื่อล้าง" : `ตั้งเป็น "${l.label}"`}
                     className={`lead-status-btn lead-${l.key} ${active ? "is-on" : ""}`}
                   >
                     {l.label}
@@ -3576,8 +3576,8 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                   x.unread
                     ? { key: "read", label: "อ่านแล้ว", icon: "✓", className: "is-read", onClick: () => setUnreadById(x.id, false) }
                     : { key: "unread", label: "ยังไม่อ่าน", icon: "●", className: "is-unread", onClick: () => setUnreadById(x.id, true) },
-                  // สถานะลูกค้ารับเฉพาะ BeSight + LINE OA (chat-lead-screen เช็คซ้ำฝั่ง server)
-                  ...(CHAT_PAGE_IDS.includes(String(x.page_id)) ? [x.lead_interest === "interested"
+                  // สถานะลูกค้ารับเฉพาะ BeSight + LINE OA + Telegram (chat-lead-screen เช็คซ้ำฝั่ง server)
+                  ...(hasLeadStatus(x.page_id) ? [x.lead_interest === "interested"
                     ? { key: "uninterested", label: "ล้างสถานะ", icon: "🙂", className: "is-muted", onClick: () => leadInterestAction(x.id, { action: "set", level: null }) }
                     : { key: "interested", label: "สนใจ", icon: "🙂", className: "is-hot", onClick: () => leadInterestAction(x.id, { action: "set", level: "interested" }) }] : []),
                 ]}>

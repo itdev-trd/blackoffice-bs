@@ -77,7 +77,9 @@ Deno.serve(async (req) => {
       if (!row) return json({ ok: false, error: "ไม่พบแชทนี้" }, 404);
       const email = auth.permission?.email ?? null;
       if (!canSeeChatPage(rules, (row as any).page_id, email)) return json({ ok: false, error: "ไม่มีสิทธิ์ดูแชทเพจนี้" }, 403);
-      if (!PAGES.includes(String((row as any).page_id))) return json({ ok: false, error: "คัดกรองได้เฉพาะแชท BeSight / LINE OA BeSight" }, 400);
+      const pageId = String((row as any).page_id);
+      // Telegram ตั้งสถานะเองได้ แต่ไม่ส่งแชทให้ AI อ่าน (อาจเป็นบัญชีส่วนตัว)
+      if (!PAGES.includes(pageId) && !(action === "set" && pageId.startsWith("telegram:"))) return json({ ok: false, error: "ตั้งสถานะได้เฉพาะแชท BeSight / LINE OA BeSight / Telegram" }, 400);
       const nowIso = new Date().toISOString();
 
       if (action === "set") {
