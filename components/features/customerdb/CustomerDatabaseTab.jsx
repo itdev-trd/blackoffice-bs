@@ -847,6 +847,20 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
     try { await navigator.clipboard.writeText(String(v)); setMsg({ ok: true, text: `คัดลอก${label}แล้ว` }); }
     catch { setMsg({ ok: false, text: "คัดลอกไม่ได้ — เบราว์เซอร์ไม่อนุญาต" }); }
   };
+  // ใช้ทั้งแผงข้อมูลลูกค้าและแผ่น "เพิ่มสิทธิ์" บนมือถือ (owner 24 ธ.ค. 69) — บันทึกไปกับข้อมูลลูกค้าและสิทธิ์ TV
+  const countryField = (
+    <div className="min-w-0">
+      <label className="text-[11px] text-[var(--ink-3)]">ประเทศของลูกค้า</label>
+      <select value={f.country} onChange={(e) => setF((st) => ({ ...st, country: e.target.value }))} aria-label="ประเทศของลูกค้า"
+        className="mt-0.5 w-full rounded-lg border border-[var(--line-strong)] px-2 py-1.5 text-sm bg-[var(--surface)]">
+        <option value="">— ยังไม่ระบุ —</option>
+        {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
+        {/* ค่าที่มีอยู่แต่ไม่อยู่ในลิสต์ (ข้อมูลเก่า) ต้องยังเลือกอยู่ได้ ไม่ถูกล้างเงียบ ๆ */}
+        {f.country && !COUNTRIES.includes(f.country) && <option value={f.country}>{f.country}</option>}
+      </select>
+    </div>
+  );
+
   if (isTv && !tvOn) {
     if (hideWhenOff) return null;
     return <div className="text-xs text-[var(--ink-3)] rounded-lg border border-[var(--line)] p-3">เพิ่มสิทธิ์อินดิเคเตอร์ยังไม่เปิดให้บัญชีนี้ใช้ (owner เปิดได้ที่ ตั้งค่า › ตั้งค่า TV)</div>;
@@ -1000,6 +1014,7 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
         {inp("username", "User TradingView", "username TV")}
         {!isTv && inp("phone", "เบอร์โทร", "เบอร์โทร")}
         {inp("email", "อีเมล", "อีเมล")}
+        {isTv && countryField}
       </div>
       {tvUi && tvDup && tvDup.username === tvDupUser && (() => {
         const d = (x) => x ? new Date(x).toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", year: "2-digit" }) : "—";
@@ -1032,16 +1047,7 @@ export function CustomerDataForm({ row, onSaved, darkMode = false, compact = fal
       {/* ช่องเต็มแถวแยกออกจาก grid — ถ้าอยู่ใน grid เดียวกันแบบ col-span-2 ข้อความยาวใต้ปุ่ม broker
           ทำให้เบราว์เซอร์ยกความกว้างให้คอลัมน์ขวาทั้งหมด คอลัมน์ซ้าย (ไอดีเทรด/เบอร์โทร) เหลือ 0px ในแผงขวาที่แคบ */}
       <div className="space-y-2">
-        {!isTv && <div className="min-w-0">
-          <label className="text-[11px] text-[var(--ink-3)]">ประเทศของลูกค้า</label>
-          <select value={f.country} onChange={(e) => setF((st) => ({ ...st, country: e.target.value }))}
-            className="mt-0.5 w-full rounded-lg border border-[var(--line-strong)] px-2 py-1.5 text-sm bg-[var(--surface)]">
-            <option value="">— ยังไม่ระบุ —</option>
-            {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
-            {/* ค่าที่มีอยู่แต่ไม่อยู่ในลิสต์ (ข้อมูลเก่า) ต้องยังเลือกอยู่ได้ ไม่ถูกล้างเงียบ ๆ */}
-            {f.country && !COUNTRIES.includes(f.country) && <option value={f.country}>{f.country}</option>}
-          </select>
-        </div>}
+        {!isTv && countryField}
         {(ib || !tvUi) && <div className="min-w-0">
           {/* broker ที่แอดมินเลือก (XM หลัก / Exness รอง) — กำหนดว่าจะเช็คไอดีเทรดกับฝั่งไหน */}
           <label className="text-[11px] text-[var(--ink-3)]">Broker</label>
