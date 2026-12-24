@@ -203,6 +203,11 @@ async function openaiJson(
 }
 
 // ลูกค้าไทยไหม — นับสัดส่วนตัวอักษรไทย (ไม่ต้องเรียก AI)
+// ข้อความสั้นมาก ("ea", "ok") AI ตอบว่า Unknown — ห้ามเก็บทับภาษาที่รู้อยู่แล้ว และห้ามใช้เป็นภาษาปลายทาง
+const knownLang = (v: unknown): string | null => {
+  const s = String(v ?? "").trim();
+  return s && !/^(unknown|undetermined|n\/?a|none|ไม่ทราบ|ไม่ระบุ)/i.test(s) ? s : null;
+};
 function isMostlyThai(s: string): boolean {
   const thai = (s.match(/[฀-๿]/g) || []).length;
   const letters = (s.match(/\p{L}/gu) || []).length;
@@ -450,7 +455,7 @@ Deno.serve(async (req) => {
         }
       }
 
-      let lang = row.cust_lang || null, country = row.country || null;
+      let lang = knownLang(row.cust_lang), country = row.country || null;
       const misses = needTranslate.filter((m: any) => !(m.h in cacheMap));
       if (misses.length) {
         // แปลเฉพาะข้อความใหม่ (ตัดซ้ำด้วย hash) — ส่ง hash เป็นคีย์ให้ AI คืนกลับ
@@ -472,7 +477,7 @@ Deno.serve(async (req) => {
           for (const it of (out?.items || [])) { const k = String(it?.i ?? ""); if (k) cacheMap[k] = String(it.th || ""); }
           // ภาษา/ประเทศ = ของ "ลูกค้า" เท่านั้น — batch หลังสุดที่มีข้อความลูกค้าจะตรงกับข้อความล่าสุดกว่า
           if (part.some((m: any) => m.w === "u")) {
-            lang = out?.lang ? String(out.lang) : lang;
+            lang = knownLang(out?.lang) || lang;
             country = out?.country ? String(out.country) : country;
           }
         }
@@ -492,7 +497,7 @@ Deno.serve(async (req) => {
       const latest = userMsgs[userMsgs.length - 1];
       const latestIsThai = !!latest && isMostlyThai(latest.t);
       const latestIsLao = !!latest && isMostlyLao(latest.t);
-      const dispLang = latestIsThai ? "Thai" : latestIsLao ? "Lao" : (lang || row.cust_lang || null);
+      const dispLang = latestIsThai ? "Thai" : latestIsLao ? "Lao" : (lang || null);
       const dispCountry = latestIsThai ? (row.country || "ไทย") : latestIsLao ? "ลาว" : country;
       await admin.from("chat_customers").update({ cust_lang: dispLang, country: dispCountry, updated_at: new Date().toISOString() }).eq("id", id);
       return json({ ok: true, translations, lang: dispLang, country: dispCountry, translated: misses.length });
@@ -532,7 +537,7 @@ Deno.serve(async (req) => {
       // ภาษาปลายทางต้องตรงกับค่าที่แสดงบนหัวแชท (cust_lang) — ห้ามตรวจใหม่จากข้อความล่าสุดแล้วขัดกัน
       // force_lang = แอดมินเลือกเอง มีลำดับสูงสุด; ถ้ายังไม่มี cust_lang จริง ๆ จึงค่อย fallback ตรวจข้อความล่าสุด
       const forceLang = body?.force_lang ? String(body.force_lang).trim() : null;
-      const detectedLang = row.cust_lang ? String(row.cust_lang).trim() : null;
+      const detectedLang = knownLang(row.cust_lang);
       const lastUser = [...transcript].reverse().find((m: any) => m.w === "u");
       // ลูกค้า Telegram กดแค่ START ยังไม่ได้พิมพ์ → อังกฤษ ตามข้อความต้อนรับของบอท
       const targetLang = forceLang || detectedLang || (lastUser?.t === START_LABEL ? "English" : null);

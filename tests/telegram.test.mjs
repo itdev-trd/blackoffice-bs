@@ -267,6 +267,7 @@ test("กด START → ข้อความต้อนรับ + ปุ่ม
   const r = await auto(t, "/start");
   assert.deepEqual(r.sent.map((x) => x[1].text), ["Hi Ann!", "Pick a topic"]);
   assert.deepEqual(r.sent[0][1].reply_markup.keyboard, [[{ text: "📊 Free indicators" }, { text: "🤖 EA for MT5" }]]);
+  assert.equal(r.sent[0][1].link_preview_options.is_disabled, true);
   assert.deepEqual(r.where, [["page_id", "telegram:1"]]);   // ไม่ปนข้อความของ LINE/เพจอื่น
   const a = r.rpc[0][1];
   assert.deepEqual([a.p_from_customer, a.p_auto, a.p_items.map((x) => x.mid)], [false, true, ["51", "52"]]);

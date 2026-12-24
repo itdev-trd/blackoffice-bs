@@ -45,7 +45,7 @@ export async function sendTelegramAuto(admin: any, a: TelegramAuto, storageBase:
   const key = norm(a.text);
   const rule = key && rules.find((r: any) => triggersOf(r).some((t) => norm(t) === key));
   if (!rule) return 0;
-  const target: TelegramTarget = { token: a.token, connectionId: null, chatId: a.chatId, ...(key === "/start" ? { menu: menuKeyboard(rules) } : {}) };
+  const target: TelegramTarget = { token: a.token, connectionId: null, chatId: a.chatId, noPreview: true, ...(triggersOf(rule).some(isStart) ? { menu: menuKeyboard(rules) } : {}) };
   const items: any[] = [];
   try {
     for (const b of autoBubbles(rule, a.name)) {

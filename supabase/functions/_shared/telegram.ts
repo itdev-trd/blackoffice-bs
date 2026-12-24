@@ -299,7 +299,7 @@ export async function saveTelegramMedia(admin: any, cfg: TelegramConfig, media: 
 
 // ---------------------------------------------------------------- ส่งข้อความ
 // connectionId ว่าง = ลูกค้าทักบอทโดยตรง ส่งในนามบอทเอง
-export type TelegramTarget = { token: string; connectionId: string | null; chatId: string; replyTo?: unknown; menu?: unknown };   // menu = ปุ่มใต้ช่องพิมพ์ (เฉพาะแชทกับบอท)
+export type TelegramTarget = { token: string; connectionId: string | null; chatId: string; replyTo?: unknown; menu?: unknown; noPreview?: boolean };   // menu = ปุ่มใต้ช่องพิมพ์ (เฉพาะแชทกับบอท) · noPreview = ไม่โชว์กล่องตัวอย่างลิงก์
 
 // ห้องแชทนี้ต้องส่งผ่านบัญชีไหน · ส่งไม่ได้ = โยนข้อความไทยที่บอกวิธีแก้
 export async function telegramTarget(admin: any, row: { page_id: unknown; psid: unknown }, replyTo?: unknown): Promise<TelegramTarget> {
@@ -334,7 +334,7 @@ export async function markTelegramRead(admin: any, row: { page_id: unknown; psid
 
 export async function sendTelegramText(target: TelegramTarget, text: string, timeoutMs = 30_000): Promise<string> {
   if ([...text].length > TELEGRAM_TEXT_MAX) throw new TelegramError(400, "MESSAGE_TOO_LONG");
-  const sent = await telegramCall(target.token, "sendMessage", { ...targetFields(target), text }, timeoutMs);
+  const sent = await telegramCall(target.token, "sendMessage", { ...targetFields(target), text, ...(target.noPreview ? { link_preview_options: { is_disabled: true } } : {}) }, timeoutMs);
   return String(sent.message_id);
 }
 
