@@ -4,8 +4,9 @@
 // (page_lead_config.sync_enabled) อ่านกติกาไม่ได้ = ไม่เก็บ
 import {
   botIdOf, captionMid, cleanText, mergeTelegramEdit, saveTelegramMedia, telegramCall, telegramContent, TelegramError, telegramItems,
-  telegramName, telegramPageId, telegramPreview, telegramRoomId, telegramRoute, type TelegramConfig,
+  START_LABEL, telegramName, telegramPageId, telegramPreview, telegramRoomId, telegramRoute, type TelegramConfig,
 } from "./telegram.ts";
+import type { TelegramAuto } from "./telegram-auto.ts";
 
 // ฐานข้อมูล/เน็ตสะดุดชั่วคราว → ตอบ 500 ให้ Telegram ส่งข้อความเดิมมาใหม่ (Telegram เก็บไว้ให้ 24 ชม.)
 export class RetryLater extends Error {}
@@ -63,7 +64,7 @@ export async function refreshConnections(admin: any, token: string) {
 }
 
 // คืนผลเป็นคำสั้น ๆ ไว้ดูใน log และในเทสต์
-export async function handleTelegramUpdate(admin: any, cfg: TelegramConfig, update: any, notify: (n: TelegramNotice) => void): Promise<string> {
+export async function handleTelegramUpdate(admin: any, cfg: TelegramConfig, update: any, notify: (n: TelegramNotice, auto?: TelegramAuto) => void): Promise<string> {
   if (update?.business_connection?.user?.id) {
     await saveConnection(admin, update.business_connection);
     return "connection_saved";
@@ -88,7 +89,7 @@ export async function handleTelegramUpdate(admin: any, cfg: TelegramConfig, upda
   const route = telegramRoute(m, ownerId, edited);
   const content = route && telegramContent(m);
   if (!route || !content) return "skipped";
-  if (direct && /^\/start\b/.test(content.text)) content.text = "[ลูกค้ากดเริ่มแชท]";
+  if (direct && /^\/start\b/.test(content.text)) content.text = START_LABEL;
   const id = telegramRoomId(ownerId, route.chatId);
   const preview = telegramPreview(content);
 
@@ -120,6 +121,7 @@ export async function handleTelegramUpdate(admin: any, cfg: TelegramConfig, upda
     p_items: items, p_preview: preview, p_at: items[0].at,
     p_from_customer: route.w === "u", p_auto: route.auto, p_quiet: page.chat_read_only === true,
   }));
-  if (result?.notify === true) notify({ conversation_id: id, page_id: pageId, page_name: pageName, customer_name: customerName, text: preview });
+  if (result?.notify === true) notify({ conversation_id: id, page_id: pageId, page_name: pageName, customer_name: customerName, text: preview },
+    direct && m.text ? { token: cfg.token, pageId, pageName, roomId: id, chatId: route.chatId, name: cleanText(m.chat.first_name).trim(), text: String(m.text), firstTime: result.status === "inserted" } : undefined);
   return String(result?.status || "unknown");
 }

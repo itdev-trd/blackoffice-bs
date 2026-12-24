@@ -2052,9 +2052,11 @@ export function SavedRepliesPanel({ allowedPages = null }) {
                 ใส่คำเดียวกับใน LINE ไว้ตรงนี้ → แชทในเว็บจะขึ้นข้อความนี้ว่า "ตอบอัตโนมัติ (LINE OA)" ให้แอดมินรู้ว่าลูกค้าได้อะไรไปแล้ว */}
             <div>
               <input value={it.line_triggers_text ?? (it.line_triggers || []).join(", ")} onChange={(e) => setField(idx, "line_triggers_text", e.target.value)}
-                placeholder="คำที่ลูกค้าพิมพ์/กดเมนูใน LINE เช่น สนใจ Premium (คั่นด้วย ,)"
+                placeholder={String(it.page_id || "").startsWith("telegram:") ? "คำที่ลูกค้ากดปุ่ม/พิมพ์ใน Telegram เช่น /start (คั่นด้วย ,)" : "คำที่ลูกค้าพิมพ์/กดเมนูใน LINE เช่น สนใจ Premium (คั่นด้วย ,)"}
                 className="w-full rounded-lg border border-[var(--line-strong)] px-3 py-2 text-sm" />
-              <p className="mt-0.5 text-[11px] text-[var(--ink-3)]">ใส่ให้ตรงกับคีย์เวิร์ดตอบกลับอัตโนมัติใน LINE OA Manager — เมื่อลูกค้าส่งคำนี้มา แชทในเว็บจะแสดงข้อความนี้ให้แอดมินเห็นว่า LINE ตอบไปแล้ว (ไม่ส่งซ้ำให้ลูกค้า) · ในข้อความ: บรรทัด <code>---</code> = แยกบับเบิล · บับเบิล <code>[รูป 2]</code> = วางรูปที่ 2 ตรงนั้น · <code>{"{ชื่อผู้ใช้}"}</code> = ชื่อลูกค้า</p>
+              {String(it.page_id || "").startsWith("telegram:")
+                ? <p className="mt-0.5 text-[11px] text-[var(--ink-3)]">บอทส่งข้อความนี้ให้ลูกค้าเองเมื่อได้รับคำเหล่านี้ · <b>/start</b> = ข้อความต้อนรับตอนลูกค้ากด START · คำแรกใช้เป็นชื่อปุ่มเมนู · {"{name}"} = ชื่อลูกค้า · บรรทัดที่มีแค่ --- = แยกเป็นอีกข้อความ</p>
+                : <p className="mt-0.5 text-[11px] text-[var(--ink-3)]">ใส่ให้ตรงกับคีย์เวิร์ดตอบกลับอัตโนมัติใน LINE OA Manager — เมื่อลูกค้าส่งคำนี้มา แชทในเว็บจะแสดงข้อความนี้ให้แอดมินเห็นว่า LINE ตอบไปแล้ว (ไม่ส่งซ้ำให้ลูกค้า) · ในข้อความ: บรรทัด <code>---</code> = แยกบับเบิล · บับเบิล <code>[รูป 2]</code> = วางรูปที่ 2 ตรงนั้น · <code>{"{ชื่อผู้ใช้}"}</code> = ชื่อลูกค้า</p>}
             </div>
             {/* รูปแนบ — เรียงตามลำดับที่จะถูกส่งในแชท กดลูกศรสลับตำแหน่งได้ */}
             {imagesOf(it).length > 0 && (

@@ -11,7 +11,7 @@ import { getMetaMessagingContext } from "../_shared/meta.ts";
 import { getMetaPages } from "../_shared/meta-pages.ts";
 import { authorizeRequest } from "../_shared/permissions.ts";
 import { getLineConfig, lineApi } from "../_shared/line.ts";
-import { markTelegramRead, sendTelegramFile, sendTelegramText, telegramErrorTh, telegramTarget, type TelegramTarget } from "../_shared/telegram.ts";
+import { START_LABEL, markTelegramRead, sendTelegramFile, sendTelegramText, telegramErrorTh, telegramTarget, type TelegramTarget } from "../_shared/telegram.ts";
 import { readJsonBody } from "../_shared/security.ts";
 import { MAX_TRANSCRIPT_ITEMS } from "../_shared/transcript-cap.ts";
 import { claudeJson, claudeErrorText, ClaudeError, CLAUDE_TRANSLATE_MODEL } from "../_shared/claude.ts";
@@ -431,7 +431,7 @@ Deno.serve(async (req) => {
         .map((m: any, i: number) => ({ i, w: m.w, t: String(m.t || ""), th: typeof m.th === "string" ? m.th : null }))
         .filter((m: any) => m.t.trim())
         .map((m: any) => ({ ...m, h: hashText(m.t) }));
-      const userMsgs = allMsgs.filter((m: any) => m.w === "u");
+      const userMsgs = allMsgs.filter((m: any) => m.w === "u" && m.t !== START_LABEL);
       if (!allMsgs.length) return json({ ok: true, translations: {}, lang: row.cust_lang || null, country: row.country || null });
 
       // ตรวจภาษา "รายข้อความ": ข้อความไทยไม่แปล, ที่มี th ติดมาแล้วก็ไม่แปล (ประหยัดโทเคน)
@@ -533,8 +533,9 @@ Deno.serve(async (req) => {
       // force_lang = แอดมินเลือกเอง มีลำดับสูงสุด; ถ้ายังไม่มี cust_lang จริง ๆ จึงค่อย fallback ตรวจข้อความล่าสุด
       const forceLang = body?.force_lang ? String(body.force_lang).trim() : null;
       const detectedLang = row.cust_lang ? String(row.cust_lang).trim() : null;
-      const targetLang = forceLang || detectedLang;
       const lastUser = [...transcript].reverse().find((m: any) => m.w === "u");
+      // ลูกค้า Telegram กดแค่ START ยังไม่ได้พิมพ์ → อังกฤษ ตามข้อความต้อนรับของบอท
+      const targetLang = forceLang || detectedLang || (lastUser?.t === START_LABEL ? "English" : null);
       const lastUserText = lastUser ? String(lastUser.t || "") : "";
       // เก็บบริบทการตอบกลับไว้ใน transcript ของแอป แยกจากข้อความที่ส่งจริง
       // เพราะ Meta Send API ไม่รองรับการสร้าง native inline reply และข้อความมีเพดาน 2,000 ตัวอักษร
@@ -549,7 +550,7 @@ Deno.serve(async (req) => {
         replyText = stripLegacyMediaReplyPrefix(approvedText);
         if (!replyText) throw new Error("ยังไม่มีข้อความจะส่ง");
         lang = body?.approved_lang ? String(body.approved_lang) : (targetLang || "Thai");
-      } else if (targetLang === "Thai" || (!targetLang && (row.source === "line" || row.source === "telegram" || isMostlyThai(lastUserText)))) {
+      } else if (targetLang === "Thai" || (!targetLang && (row.source === "line" || isMostlyThai(lastUserText)))) {
         // LINE OA แปลได้เหมือนช่องทางอื่นแล้ว (10 ธ.ค. 69) — แปลเมื่อแอดมินเลือกภาษาเอง หรือหัวแชทตรวจได้ว่าไม่ใช่ไทย
         // แต่ LINE ที่ยังไม่รู้ภาษา (ไม่มี cust_lang) = ส่งไทยเสมอ ห้ามเดาจากสัดส่วนอักษรของข้อความล่าสุด
         // เพราะลูกค้า LINE เกือบทั้งหมดเป็นคนไทย ข้อความที่มีเลข/อีเมล/คำอังกฤษปนจะหลุด isMostlyThai แล้วโดนแปลผิด

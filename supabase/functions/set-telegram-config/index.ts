@@ -108,7 +108,11 @@ async function save(admin: any, token: string, email: string) {
     }
     unsure = e;
   }
-  if (newBot) await telegramCall(old.token, "deleteWebhook").catch(() => { /* โทเค็นเก่าอาจถูกยกเลิกไปแล้ว */ });
+  if (newBot) {
+    await telegramCall(old.token, "deleteWebhook").catch(() => { /* โทเค็นเก่าอาจถูกยกเลิกไปแล้ว */ });
+    // ข้อความต้อนรับ/ตอบอัตโนมัติผูกกับบอทตัวเก่า → ย้ายมาใช้กับตัวใหม่
+    await must(admin.from("saved_replies").update({ page_id: telegramPageId(me.id) }).eq("page_id", telegramPageId(botIdOf(old.token))));
+  }
   await refreshConnections(admin, token);
   // เฉพาะครั้งแรกของบอทตัวนี้ — owner เอาออกจากแบรนด์เองแล้วใส่โทเค็นใหม่ ต้องไม่กลับมา
   if (firstTime) await linkBrand(admin, telegramPageId(me.id), telegramPageId(botIdOf(old.token || "")));

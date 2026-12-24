@@ -16,6 +16,7 @@ const DOWNLOAD_MAX = 20 * 1024 * 1024;   // Telegram ให้บอทโหล
 const PHOTO_MAX = 10 * 1024 * 1024;      // ส่งเป็น "รูป" ได้ไม่เกิน 10 MB ใหญ่กว่านี้ส่งเป็นไฟล์แทน
 
 export const telegramPageId = (ownerId: unknown) => `telegram:${ownerId}`;
+export const START_LABEL = "[ลูกค้ากดเริ่มแชท]";   // แทน /start ในหน้าแชท — ไม่ใช่ภาษาของลูกค้า ห้ามเอาไปเดาภาษา
 export const telegramRoomId = (ownerId: unknown, chatId: unknown) => `tg_${ownerId}_${chatId}`;
 export const botIdOf = (token: string) => token.split(":")[0];   // โทเค็นบอท = "<เลขบอท>:<รหัส>"
 export const isTelegramPage = (pageId: unknown) => String(pageId ?? "").startsWith("telegram:");
@@ -298,7 +299,7 @@ export async function saveTelegramMedia(admin: any, cfg: TelegramConfig, media: 
 
 // ---------------------------------------------------------------- ส่งข้อความ
 // connectionId ว่าง = ลูกค้าทักบอทโดยตรง ส่งในนามบอทเอง
-export type TelegramTarget = { token: string; connectionId: string | null; chatId: string; replyTo?: unknown };
+export type TelegramTarget = { token: string; connectionId: string | null; chatId: string; replyTo?: unknown; menu?: unknown };   // menu = ปุ่มใต้ช่องพิมพ์ (เฉพาะแชทกับบอท)
 
 // ห้องแชทนี้ต้องส่งผ่านบัญชีไหน · ส่งไม่ได้ = โยนข้อความไทยที่บอกวิธีแก้
 export async function telegramTarget(admin: any, row: { page_id: unknown; psid: unknown }, replyTo?: unknown): Promise<TelegramTarget> {
@@ -322,7 +323,7 @@ export async function telegramTarget(admin: any, row: { page_id: unknown; psid: 
 
 const targetFields = (t: TelegramTarget) => {
   const quoted = Number.parseInt(String(t.replyTo ?? ""), 10);   // mid ของคำบรรยายคือ "123:c" → 123
-  return { ...(t.connectionId ? { business_connection_id: t.connectionId } : {}), chat_id: t.chatId, ...(quoted > 0 ? { reply_parameters: { message_id: quoted, ...(t.connectionId ? {} : { allow_sending_without_reply: true }) } } : {}) };   // ในนามบัญชี Telegram ไม่ให้ใช้ allow_sending_without_reply
+  return { ...(t.menu ? { reply_markup: t.menu } : {}), ...(t.connectionId ? { business_connection_id: t.connectionId } : {}), chat_id: t.chatId, ...(quoted > 0 ? { reply_parameters: { message_id: quoted, ...(t.connectionId ? {} : { allow_sending_without_reply: true }) } } : {}) };   // ในนามบัญชี Telegram ไม่ให้ใช้ allow_sending_without_reply
 };
 
 // ให้ลูกค้าเห็นว่าอ่านแล้ว — ทำได้เฉพาะบัญชีที่เชื่อมบอทไว้ ลูกค้าที่ทักบอทโดยตรง Telegram ไม่มีคำสั่งนี้

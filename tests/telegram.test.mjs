@@ -5,6 +5,7 @@ import {
   sniffFile, sniffMedia, telegramCall, telegramContent, TelegramError, telegramErrorTh, telegramItems, telegramName, telegramPreview, telegramRoute, telegramTarget,
 } from "../supabase/functions/_shared/telegram.ts";
 import { canSeeChatPage, isPrivateTelegramPage, loadChatPageRules } from "../supabase/functions/_shared/chat-pages.ts";
+import { autoBubbles, autoReplyAndNotify, menuKeyboard } from "../supabase/functions/_shared/telegram-auto.ts";
 import { handleTelegramUpdate, RetryLater } from "../supabase/functions/_shared/telegram-ingest.ts";
 
 const TOKEN = "123456:SECRET-bot-token";
@@ -238,6 +239,52 @@ test("เทียบรหัสลับ + อ่านตั้งค่า�
   const q = (r) => ({ from: () => ({ select: () => ({ in: async () => r }) }) });
   assert.deepEqual(await getTelegramConfig(q({ data: [{ key: "telegram_bot_token", value: "T" }] })), { token: "T", webhookSecret: "" });
   await assert.rejects(getTelegramConfig(q({ error: new Error("db down") })));
+});
+
+// ---------- ตอบอัตโนมัติแบบ LINE OA ----------
+const RULES = [
+  { id: "w", message: "Hi {name}!\n---\nPick a topic", line_triggers: ["/start"] },
+  { id: "i", message: "Free for 1 month", line_triggers: ["📊 Free indicators", "indicator"] },
+  { id: "e", message: "[Image 1]\n---\nEA info", image_urls: [`${STORAGE}ea.jpg`], line_triggers: ["🤖 EA for MT5", "ea"] },
+  { id: "x", message: "ไม่มีคำเรียก", line_triggers: [] },
+];
+async function auto(t, text, { firstTime = true, fail = false } = {}) {
+  const sent = [], rpc = [], updates = []; let notified = 0;
+  t.mock.method(console, "warn", () => {});
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (String(url).startsWith(STORAGE)) return new Response(JPEG);
+    if (fail) return Response.json({ ok: false, error_code: 403, description: "Forbidden: bot was blocked by the user" }, { status: 403 });
+    sent.push([String(url).split("/").pop(), init.body instanceof FormData ? Object.fromEntries(init.body) : JSON.parse(init.body)]);
+    return Response.json({ ok: true, result: { message_id: 50 + sent.length } });
+  });
+  const q = { select: () => q, eq: (k, v) => { q.where.push([k, v]); return q; }, order: () => q, where: [], then: (ok) => ok({ data: RULES, error: null }) };
+  const up = (p) => { const w = []; const o = { eq: (k, v) => { w.push([k, v]); return o; }, then: (ok) => { updates.push([p, w]); ok({ error: null }); } }; return o; };
+  const db = { from: (table) => table === "saved_replies" ? q : { update: up }, rpc: async (n, a) => { rpc.push([n, a]); return { error: null }; } };
+  await autoReplyAndNotify(db, { token: TOKEN, pageId: "telegram:1", pageName: "p", roomId: "tg_1_5", chatId: "5", name: "Ann", text, firstTime }, STORAGE, () => { notified++; });
+  return { sent, rpc, updates, notified, where: q.where };
+}
+test("กด START → ข้อความต้อนรับ + ปุ่มเมนู ไม่ค้างรอตอบ ไม่เด้งแจ้งเตือน", async (t) => {
+  const r = await auto(t, "/start");
+  assert.deepEqual(r.sent.map((x) => x[1].text), ["Hi Ann!", "Pick a topic"]);
+  assert.deepEqual(r.sent[0][1].reply_markup.keyboard, [[{ text: "📊 Free indicators" }, { text: "🤖 EA for MT5" }]]);
+  assert.deepEqual(r.where, [["page_id", "telegram:1"]]);   // ไม่ปนข้อความของ LINE/เพจอื่น
+  const a = r.rpc[0][1];
+  assert.deepEqual([a.p_from_customer, a.p_auto, a.p_items.map((x) => x.mid)], [false, true, ["51", "52"]]);
+  assert.equal(r.notified, 0);
+  assert.deepEqual(r.updates[0][0], { awaiting_reply: false, unread: false });
+  assert.equal((await auto(t, "/start promo", { firstTime: false })).updates.length, 0);   // ลูกค้าเก่าอาจมีคำถามค้างอยู่
+});
+test("ปุ่ม/คำที่ตรง → ส่งข้อความนั้น และแจ้งแอดมินเหมือนเดิม · คำอื่นบอทเงียบ", async (t) => {
+  const r = await auto(t, "  free INDICATORS! ");
+  assert.deepEqual([r.sent[0][1].text, r.sent[0][1].reply_markup, r.notified, r.updates.length], ["Free for 1 month", undefined, 1, 0]);
+  assert.deepEqual((await auto(t, "🤖 EA for MT5")).sent.map((x) => x[0]), ["sendPhoto", "sendMessage"]);
+  for (const text of ["I want free indicators please", "👍", "ไม่มีคำเรียก"]) { const q = await auto(t, text); assert.deepEqual([q.sent.length, q.rpc.length, q.notified], [0, 0, 1], text); }
+});
+test("ส่งข้อความต้อนรับไม่สำเร็จ → แจ้งแอดมินตามปกติ ไม่บันทึกว่าส่งแล้ว", async (t) => {
+  const r = await auto(t, "/start", { fail: true });
+  assert.deepEqual([r.rpc.length, r.updates.length, r.notified], [0, 0, 1]);
+  assert.equal(menuKeyboard([RULES[0]]), null);
+  assert.deepEqual(autoBubbles({ message: "a", image_urls: ["1", "2"] }, ""), [{ img: "1" }, { t: "a" }, { img: "2" }]);
 });
 
 // ---------- ใครเห็น ----------

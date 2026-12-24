@@ -3843,7 +3843,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                       {/* ผู้ตอบ: ส่งจากแอปเรารู้อีเมล (m.by) · ตอบจากกล่องข้อความเพจ Meta ไม่ส่งชื่อมา = "ตอบจากเพจ" */}
                       <div className="chat-meta text-[10px] text-night-ink-3 mt-0.5 pr-1 flex items-center gap-1">
                         {m.auto_reply
-                          ? <span className="text-amber-400 font-medium" title={`${m.via === "telegram" ? "Telegram ตอบลูกค้าไปเองแล้ว (ตั้งในแอป Telegram)" : "LINE ตอบลูกค้าไปเองแล้ว (ตั้งใน LINE OA Manager)"} — ระบบบันทึกไว้ให้เห็นเท่านั้น ไม่ได้ส่งซ้ำ`}>🤖 {m.by || "ตอบอัตโนมัติ"}</span>
+                          ? <span className="text-amber-400 font-medium" title={`${m.via === "telegram" ? "ลูกค้าได้รับข้อความอัตโนมัตินี้แล้ว (แก้ข้อความได้ที่ ตั้งค่า › ข้อความบันทึกไว้)" : "LINE ตอบลูกค้าไปเองแล้ว (ตั้งใน LINE OA Manager) — ระบบบันทึกไว้ให้เห็นเท่านั้น ไม่ได้ส่งซ้ำ"}`}>🤖 {m.by || "ตอบอัตโนมัติ"}</span>
                           : <span className="text-emerald-400 font-medium">{m.by || (m.via === "telegram" ? "ตอบจากแอป Telegram" : "ตอบจากเพจ")}</span>}
                         <span>{fmtMsgTime(m.at)}</span>
                         {m.edited_at && <span title={fmtMsgTime(m.edited_at)}>· แก้ไขแล้ว</span>}

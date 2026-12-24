@@ -5,6 +5,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { readJsonBody } from "../_shared/security.ts";
 import { getTelegramConfig, safeEqual, type TelegramConfig } from "../_shared/telegram.ts";
+import { autoReplyAndNotify, type TelegramAuto } from "../_shared/telegram-auto.ts";
 import { handleTelegramUpdate, RetryLater, type TelegramNotice } from "../_shared/telegram-ingest.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -19,14 +20,18 @@ async function verifiedConfig(given: string): Promise<TelegramConfig | null> {
   return cfg.token && safeEqual(given, cfg.webhookSecret) ? cfg : null;
 }
 
-// แจ้งเตือนทำเบื้องหลัง — ตอบ Telegram ให้เร็ว ข้อความถัดไปจะได้ไม่รอ
-function notify(notice: TelegramNotice) {
-  const task = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/send-push`, {
+// แจ้งเตือนและตอบอัตโนมัติทำเบื้องหลัง — ตอบ Telegram ให้เร็ว ข้อความถัดไปจะได้ไม่รอ
+const background = (task: Promise<unknown>) => (globalThis as any).EdgeRuntime?.waitUntil?.(task);
+function notify(notice: TelegramNotice, auto?: TelegramAuto) {
+  if (auto) background(autoReplyAndNotify(admin, auto, `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/`, () => push(notice)));
+  else push(notice);
+}
+function push(notice: TelegramNotice) {
+  background(fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/send-push`, {
     method: "POST",
     headers: { "content-type": "application/json", Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}` },
     body: JSON.stringify({ action: "notify_new", ...notice }),
-  }).then((r) => r.body?.cancel()).catch(() => { /* แจ้งเตือนพลาดต้องไม่ทำให้ข้อความหาย */ });
-  (globalThis as any).EdgeRuntime?.waitUntil?.(task);
+  }).then((r) => r.body?.cancel()).catch(() => { /* แจ้งเตือนพลาดต้องไม่ทำให้ข้อความหาย */ }));
 }
 
 Deno.serve(async (req) => {
