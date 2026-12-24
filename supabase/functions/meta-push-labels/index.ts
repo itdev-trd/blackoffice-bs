@@ -78,6 +78,7 @@ Deno.serve(async (req) => {
       const { data } = await admin.from("chat_customers").select(COLS).eq("id", onlyId).maybeSingle();
       if (!data) throw new Error("ไม่พบลูกค้า id นี้");
       // สิทธิ์ตอบแชทไม่ผูกกับเพจ — ส่งป้ายจากหน้าตอบแชทได้ทุกเพจ (โหมด bulk ยังเป็น admin เท่านั้น)
+      if (data.source === "telegram") return json({ ok: true, processed: 0, total: 1, done: true, results: [{ name: data.customer_name || data.psid, skipped: true, unsupported: "telegram", error: null }], note: "Telegram ไม่มีระบบป้ายกำกับของ Meta" });
       if (data.source === "instagram") {
         return json({ ok: true, processed: 0, total: 1, done: true, results: [{ name: data.customer_name || data.psid, skipped: true, unsupported: "instagram_labels", error: null }], note: "Instagram API ไม่รองรับ Facebook Page custom labels — สถานะยังบันทึกในแอปตามปกติ" });
       }
@@ -92,7 +93,7 @@ Deno.serve(async (req) => {
       const needPush = ["label_push_stage.is.null", ...upPairs].join(",");
       let q = admin.from("chat_customers").select(COLS, { count: "exact" })
         .not("psid", "is", null)
-        .or("source.is.null,source.neq.instagram")   // IGSID ใช้กับ Facebook Page custom_labels ไม่ได้
+        .or("source.is.null,source.not.in.(instagram,telegram)")   // IGSID ใช้กับ Facebook Page custom_labels ไม่ได้
         .lt("label_push_attempts", 3)   // ลองแล้วไม่ผ่าน 3 ครั้ง = พักไว้ ไม่ให้บล็อกคิวคนอื่น
         .or("classified_by.eq.ai-verify,stage_manual.not.is.null")   // แหล่งสถานะที่อนุญาต
         .or(needPush)                                                // ยังไม่เคยส่ง หรือ อัปเกรด

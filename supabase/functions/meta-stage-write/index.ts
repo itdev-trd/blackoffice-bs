@@ -232,6 +232,7 @@ Deno.serve(async (req) => {
         if (!canSeeChatPage(rules, row.page_id, auth.permission?.email ?? null)) return json({ ok: false, error: "ไม่มีสิทธิ์ดูแชทเพจนี้" }, 403);
       }
       if (row.source === "line") return json({ ok: true, skipped: "line", note: "LINE ไม่มีระยะข้อมูลลูกค้าของ Meta" });
+      if (row.source === "telegram") return json({ ok: true, skipped: "telegram", note: "Telegram ไม่มีระยะข้อมูลลูกค้าของ Meta" });
 
       // รหัสห้องที่หน้าเว็บ Business Suite ใช้ = เลขท้ายของ id ในระบบเรา (t_<id>)
       const threadId = String(row.id).replace(/^t_/, "");

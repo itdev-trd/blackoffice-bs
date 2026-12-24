@@ -32,7 +32,7 @@ export async function getSelectedCommentPageIds(admin: any): Promise<string[]> {
       admin.from("page_lead_config").select("page_id"),
       admin.from("user_permissions").select("email,role,allowed_pages"),
     ]);
-    allPageIds = (pages || []).map((p: any) => String(p.page_id));
+    allPageIds = (pages || []).map((p: any) => String(p.page_id)).filter((id: string) => !id.startsWith("telegram:"));   // Telegram ไม่มีคอมเมนต์
     for (const permission of permissions || []) permissionByEmail[String(permission.email || "")] = permission;
   }
   for (const row of data || []) {

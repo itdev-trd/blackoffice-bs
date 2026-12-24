@@ -97,7 +97,7 @@ export function ChatSyncConfigPanel() {
   const [labelPages, setLabelPages] = useState([]);   // รายชื่อเพจสำหรับเลือกทดสอบ
   const [labelPageId, setLabelPageId] = useState("");
   async function loadConnectedPages() {
-    const { data } = await supabase.from("page_lead_config").select("page_id, page_name").order("page_name");
+    const { data } = await supabase.from("page_lead_config").select("page_id, page_name").not("page_id", "like", "telegram:%").order("page_name");
     const ps = (data || []).map((p) => ({ id: p.page_id, name: p.page_name || p.page_id }));
     setLabelPages(ps);
     if (ps.length) setLabelPageId((cur) => cur || ps[0].id);
@@ -727,7 +727,7 @@ export function PageLeadConfigPanel() {
   const [savedId, setSavedId] = useState(null);
 
   async function load() {
-    const { data, error: e } = await supabase.from("page_lead_config").select("*").order("page_name");
+    const { data, error: e } = await supabase.from("page_lead_config").select("*").not("page_id", "like", "telegram:%").order("page_name");   // Telegram เปิด/ปิดที่ ตั้งค่า › Telegram
     if (e) { setError(e.message); return; }
     setRows(data || []);
   }

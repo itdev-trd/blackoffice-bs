@@ -5,12 +5,13 @@ import { linePush, type LinePushStats } from "../_shared/line-push.ts";
 //   { action: "send", id, text_th }        → แปลไทย→ภาษาลูกค้า แล้วส่งเข้า Messenger + ต่อ transcript
 // ต้องมีสิทธิ์ pages_messaging และส่งได้ภายในกรอบ 24 ชม.หลังลูกค้าพิมพ์ล่าสุด (messaging_type=RESPONSE)
 
-import { loadChatPageRules, canSeeChatPage, isReadOnlyChatPage, READ_ONLY_ERROR } from "../_shared/chat-pages.ts";
+import { loadChatPageRules, canSeeChatPage, isPrivateTelegramPage, isReadOnlyChatPage, READ_ONLY_ERROR } from "../_shared/chat-pages.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getMetaMessagingContext } from "../_shared/meta.ts";
 import { getMetaPages } from "../_shared/meta-pages.ts";
 import { authorizeRequest } from "../_shared/permissions.ts";
 import { getLineConfig, lineApi } from "../_shared/line.ts";
+import { markTelegramRead, sendTelegramFile, sendTelegramText, telegramErrorTh, telegramTarget, type TelegramTarget } from "../_shared/telegram.ts";
 import { readJsonBody } from "../_shared/security.ts";
 import { MAX_TRANSCRIPT_ITEMS } from "../_shared/transcript-cap.ts";
 import { claudeJson, claudeErrorText, ClaudeError, CLAUDE_TRANSLATE_MODEL } from "../_shared/claude.ts";
@@ -406,6 +407,12 @@ Deno.serve(async (req) => {
       return json({ ok: false, error: READ_ONLY_ERROR }, 403);
     }
     const transcript = Array.isArray(row.transcript) ? row.transcript : [];
+    // แชท Telegram ที่จำกัดคนเห็น ไม่จดลงสถิติ/คลังคำถามที่ทั้งทีมอ่านได้
+    const privateChat = isPrivateTelegramPage(pageRules, row.page_id);
+    const sendTelegram = async (replyTo: string, send: (t: TelegramTarget) => Promise<string>) => {
+      try { return { message_id: await send(await telegramTarget(admin, row, replyTo)), _delivery_mode: "telegram" }; }
+      catch (e) { throw new Error(telegramErrorTh(e)); }
+    };
 
     // The browser may have lost our HTTP response after the transcript was saved.
     const retryKey = row.source === "line" && typeof body.line_retry_key === "string" ? body.line_retry_key : null;
@@ -542,7 +549,7 @@ Deno.serve(async (req) => {
         replyText = stripLegacyMediaReplyPrefix(approvedText);
         if (!replyText) throw new Error("ยังไม่มีข้อความจะส่ง");
         lang = body?.approved_lang ? String(body.approved_lang) : (targetLang || "Thai");
-      } else if (targetLang === "Thai" || (!targetLang && (row.source === "line" || isMostlyThai(lastUserText)))) {
+      } else if (targetLang === "Thai" || (!targetLang && (row.source === "line" || row.source === "telegram" || isMostlyThai(lastUserText)))) {
         // LINE OA แปลได้เหมือนช่องทางอื่นแล้ว (10 ธ.ค. 69) — แปลเมื่อแอดมินเลือกภาษาเอง หรือหัวแชทตรวจได้ว่าไม่ใช่ไทย
         // แต่ LINE ที่ยังไม่รู้ภาษา (ไม่มี cust_lang) = ส่งไทยเสมอ ห้ามเดาจากสัดส่วนอักษรของข้อความล่าสุด
         // เพราะลูกค้า LINE เกือบทั้งหมดเป็นคนไทย ข้อความที่มีเลข/อีเมล/คำอังกฤษปนจะหลุด isMostlyThai แล้วโดนแปลผิด
@@ -568,11 +575,13 @@ Deno.serve(async (req) => {
       // ช่องทางที่ทำ native quote ได้ ลูกค้าเห็นต้นฉบับที่เราอ้างถึงอยู่แล้ว จึงไม่ต้องเติมข้อความอ้างอิงซ้ำในเนื้อหา
       //   LINE                  -> quoteToken
       //   Messenger / Instagram -> message.reply_to.mid
+      //   Telegram              -> reply_parameters.message_id
       const quotedText = composeCustomerReplyText(replyText, replyToText, replyToImg);
       const lineNative = row.source === "line" && !!replyToQuoteToken;
       // ตอบใต้คอมเมนต์ใช้ native reply ไม่ได้ — mid ที่ถืออยู่เป็น comment id ไม่ใช่ message id
       const metaNativeMid = !isComment && replyToMid ? replyToMid : "";
-      const outText = lineNative ? replyText : quotedText;
+      const telegramNative = row.source === "telegram" && !!replyToMid;
+      const outText = lineNative || telegramNative ? replyText : quotedText;
 
       // ส่งจริง
       let send: any, gotPsid: string | null = row.psid || null;
@@ -581,6 +590,8 @@ Deno.serve(async (req) => {
         if (!cfg.accessToken) throw new Error("ยังไม่ได้ตั้งค่า LINE Channel access token");
         send = await pushLine(cfg.accessToken, row.psid, [{ type: "text", text: outText, ...(replyToQuoteToken ? { quoteToken: replyToQuoteToken } : {}) }], body.line_retry_key);
         send = { ...send, message_id: send?.sentMessages?.[0]?.id || null, quote_token: send?.sentMessages?.[0]?.quoteToken || null, _delivery_mode: "line_push" };
+      } else if (row.source === "telegram") {
+        send = await sendTelegram(replyToMid, (t) => sendTelegramText(t, outText));
       } else {
         // ช่องทาง Meta เท่านั้นจึงต้องดึง Page access token
         const meta = await getMetaMessagingContext();
@@ -639,8 +650,8 @@ Deno.serve(async (req) => {
       // ต่อ transcript ฝั่งเพจ + ปลดธง "ยังไม่ได้ตอบ"
       const nowIso = new Date().toISOString();
       // สถิติการตอบ: บันทึกก่อน append (transcript ตอนนี้คือสภาพ "กำลังรอ")
-      const via = row.source === "line" ? "line" : isInstagramComment ? "instagram_comment_public" : isComment ? (commentReplyMode === "public" ? "comment_public" : "private_reply") : row.source === "instagram" ? "instagram" : "messenger";
-      const statTask = recordReplyStat(admin, row, actor, transcript, nowIso, { points: true, via });
+      const via = row.source === "line" || row.source === "telegram" ? row.source : isInstagramComment ? "instagram_comment_public" : isComment ? (commentReplyMode === "public" ? "comment_public" : "private_reply") : row.source === "instagram" ? "instagram" : "messenger";
+      const statTask = privateChat ? Promise.resolve() : recordReplyStat(admin, row, actor, transcript, nowIso, { points: true, via });
       const statRuntime = (globalThis as any).EdgeRuntime;
       if (statRuntime?.waitUntil) statRuntime.waitUntil(statTask);
       const replyItem = {
@@ -728,7 +739,7 @@ Deno.serve(async (req) => {
       }
       const knowledgeQuestion = redactKnowledgeText(recentQuestions.join("\n"));
       const knowledgeAnswer = redactKnowledgeText(textTh);
-      if (knowledgeQuestion.length >= 3 && knowledgeAnswer.length >= 4) {
+      if (!privateChat && knowledgeQuestion.length >= 3 && knowledgeAnswer.length >= 4) {
         const sourceKey = `${conversationId}:${send?.message_id || hashText(`${nowIso}|${knowledgeQuestion}|${knowledgeAnswer}`)}`;
         const saveCandidate = admin.from("knowledge_qa").upsert({
           source_key: sourceKey, page_id: row.page_id, source: row.source || "messenger",
@@ -766,7 +777,7 @@ Deno.serve(async (req) => {
       return json({ ok: true, profile_pic: pic, name: prof?.name || null });
     }
 
-    // ---------- ส่งไฟล์/รูปภาพ/วิดีโอเข้า Messenger/IG/LINE (รับเป็น URL ที่อัปโหลดไว้แล้ว) ----------
+    // ---------- ส่งไฟล์/รูปภาพ/วิดีโอเข้า Messenger/IG/LINE/Telegram (รับเป็น URL ที่อัปโหลดไว้แล้ว) ----------
     if (action === "send_attachment") {
       if (!row.psid) throw new Error("บทสนทนานี้ไม่มี PSID ส่งไม่ได้");
       const url = String(body?.url || "");
@@ -786,6 +797,8 @@ Deno.serve(async (req) => {
             : { type: "audio", originalContentUrl: url, duration: Number(body?.duration || 1000) };
         send = await pushLine(cfg.accessToken, row.psid, [lineMessage], body.line_retry_key);
         send = { ...send, message_id: send?.sentMessages?.[0]?.id || null };
+      } else if (row.source === "telegram") {
+        send = await sendTelegram("", (t) => sendTelegramFile(t, { type, url, filename }, `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/`));
       } else {
         const meta = await getMetaMessagingContext();
         const pd = await getMetaPages(GRAPH_BASE, meta.token, {
@@ -841,10 +854,10 @@ Deno.serve(async (req) => {
       const label = type === "image" ? "[รูปภาพ]" : type === "video" ? "[วิดีโอ]" : type === "audio" ? "[เสียง]" : `[ไฟล์: ${filename || "attachment"}]`;
       // ส่งรูป/ไฟล์ก็นับเป็นคำตอบของรอบนั้น (ได้แต้มรอบละครั้งอยู่แล้ว ส่งรัว ๆ ก็ไม่ได้เพิ่ม)
       // ถ้าไม่นับ คนที่ตอบด้วยรูปก่อนแล้วค่อยพิมพ์จะเสียแต้มทั้งรอบ เพราะรูปปิดรอบไปแล้ว
-      const statTask = recordReplyStat(admin, row, actor, transcript, nowIso, { points: true, via: "attachment" }); // ก่อน append
+      const statTask = privateChat ? Promise.resolve() : recordReplyStat(admin, row, actor, transcript, nowIso, { points: true, via: "attachment" }); // ก่อน append
       const statRuntime = (globalThis as any).EdgeRuntime;
       if (statRuntime?.waitUntil) statRuntime.waitUntil(statTask); else await statTask;
-      const item: Record<string, unknown> = { ...(retryKey ? { line_retry_key: retryKey } : {}), w: "p", t: label, at: nowIso, by: actor, mid: send?.message_id || null, via: row.source === "line" ? "line" : row.source === "instagram" ? "instagram" : "messenger" };
+      const item: Record<string, unknown> = { ...(retryKey ? { line_retry_key: retryKey } : {}), w: "p", t: label, at: nowIso, by: actor, mid: send?.message_id || null, via: ["line", "instagram", "telegram"].includes(row.source) ? row.source : "messenger" };
       if (type === "image" || type === "video") item.img = url;   // เก็บ URL ไว้แสดงรูปในแชท
       // ต่อท้าย transcript ที่ฝั่งฐานข้อมูล (เหมือนส่งข้อความ) แทนส่งทั้งก้อนกลับไปเขียนทับ — เร็วกว่าและไม่ทับข้อความที่เข้ามาระหว่างส่ง
       const { error: appendErr } = await admin.rpc("app_append_page_messages", {
@@ -881,9 +894,13 @@ Deno.serve(async (req) => {
           } catch (_e) { /* อ่านในแอปสำเร็จแม้ LINE mark-as-read ชั่วคราวล้ม */ }
         }
       }
+      if (row.source === "telegram" && (row.unread || body?.was_unread === true)) {
+        const lastMid = [...transcript].reverse().find((m: any) => m?.w === "u" && m?.mid)?.mid;
+        if (lastMid) inBackground(markTelegramRead(admin, row, lastMid), "telegram read");
+      }
       // was_unread = หน้าเว็บเพิ่งเขียน unread=false ลงฐานข้อมูลเองก่อนเรียกมา (กันจุดแดงเด้งกลับตอน poll)
       // ถ้าเช็คแค่ row.unread จะกลายเป็นไม่เคยแจ้ง Meta เลย ทำให้กล่องข้อความเพจยังขึ้นว่ายังไม่อ่าน
-      if ((row.unread || body?.was_unread === true) && row.psid && row.source !== "line") {
+      if ((row.unread || body?.was_unread === true) && row.psid && row.source !== "line" && row.source !== "telegram") {
         const meta = await getMetaMessagingContext();
         const pd = await getMetaPages(GRAPH_BASE, meta.token, { mustIncludePageId: row.page_id, cacheKey: meta.cacheKey });
         const pageTok = (pd?.data ?? []).find((p: any) => p.id === row.page_id)?.access_token;

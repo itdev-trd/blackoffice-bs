@@ -27,6 +27,7 @@
 // TradingView-only key never exposes chat/customer-contact data.
 
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
+import { isPrivateTelegramPage, loadChatPageRules } from "../_shared/chat-pages.ts";
 
 const RATE_LIMIT_PER_MINUTE = 120;
 const DEFAULT_LIMIT = 200;
@@ -189,6 +190,11 @@ async function handleCustomers(admin: SupabaseClient, url: URL, client: ApiClien
   }
 
   const rows = (data ?? []) as Array<Record<string, unknown> & { id: string; updated_at: string }>;
+  // แชท Telegram ที่จำกัดคนเห็นไม่ส่งออกให้ระบบอื่น · กรองหลังคิดหน้า/cursor แล้ว ไม่งั้นการดึงต่อเนื่องจะข้ามแถว
+  // รหัสห้อง = tg_<เลขบัญชี>_<เลขแชท> (ดู _shared/telegram.ts)
+  const telegramOwner = (r: { id: string }) => /^tg_(\d+)_/.exec(String(r.id))?.[1];
+  const rules = rows.some(telegramOwner) ? await loadChatPageRules(admin) : null;
+  const visible = (list: typeof rows) => rules ? list.filter((r) => { const o = telegramOwner(r); return !o || !isPrivateTelegramPage(rules, `telegram:${o}`); }) : list;
 
   // Single-record lookup by id: no pagination envelope needed.
   if (id) {
@@ -196,8 +202,8 @@ async function handleCustomers(admin: SupabaseClient, url: URL, client: ApiClien
       {
         ok: true,
         resource: "customers",
-        data: rows,
-        count: rows.length,
+        data: visible(rows),
+        count: visible(rows).length,
         has_more: false,
         next_cursor: null,
         next_since: null,
@@ -221,8 +227,8 @@ async function handleCustomers(admin: SupabaseClient, url: URL, client: ApiClien
     {
       ok: true,
       resource: "customers",
-      data: page,
-      count: page.length,
+      data: visible(page),
+      count: visible(page).length,
       has_more: hasMore,
       next_cursor: hasMore && last ? encodeCursor({ at: last.updated_at, id: last.id }) : null,
       next_since: nextSince,

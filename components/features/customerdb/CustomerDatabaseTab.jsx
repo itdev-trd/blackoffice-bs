@@ -136,9 +136,10 @@ export function TradeIdChecker({ darkMode = false, standalone = false }) {
 // (key ต้องตรงกับ check constraint ของ tv_access.contact_channel)
 // LINE OA ไม่ผูกกับเพจ Facebook — page_id ของมันคือ "line:<id>" · IG แยกด้วย source
 // ที่เหลือ (Messenger/คอมเมนต์เพจ/มาจากแอด) ล้วนอยู่บนเพจ Facebook
-const CHANNEL_LABELS = { line: "LINE", facebook: "Facebook", instagram: "Instagram" };
+const CHANNEL_LABELS = { line: "LINE", telegram: "Telegram", facebook: "Facebook", instagram: "Instagram" };
 const contactChannelOfChat = (row) => {
   if (row?.source === "line" || String(row?.page_id || "").startsWith("line:")) return "line";
+  if (row?.source === "telegram") return "telegram";
   if (row?.source === "instagram") return "instagram";
   return row?.page_id ? "facebook" : "";
 };
@@ -1558,6 +1559,7 @@ export default function CustomerDatabaseTab({ onOpenChat }) {
   const contactChannel = (row) => {
     const src = String(row.source || "");
     if (src === "line") return "LINE";
+    if (src === "telegram") return "Telegram";
     if (src === "instagram") return "Instagram";
     if (src === "comment" || row.comment_is_ad) return "คอมเมนต์";
     if (src === "ad" || row.entry_ad_id) return `โฆษณา${row.entry_ad_name ? ` (${row.entry_ad_name})` : ""}`;

@@ -2,6 +2,7 @@
 // บันทึก 1 กิจกรรมของผู้ใช้ปัจจุบัน (login/logout/action) พร้อม IP, ตำแหน่ง, device
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { authorizeRequest } from "../_shared/permissions.ts";
+import { isPrivateTelegramPage, loadChatPageRules } from "../_shared/chat-pages.ts";
 import { errorResponse, readJsonBody } from "../_shared/security.ts";
 
 const corsHeaders = {
@@ -36,13 +37,19 @@ Deno.serve(async (req) => {
 
     const body = await readJsonBody(req, 32 * 1024);
     const event = String(body?.event || "event").slice(0, 60);
-    const detail = body?.detail ?? null;
+    let detail = body?.detail ?? null;
     const ua = String(body?.user_agent || req.headers.get("user-agent") || "").slice(0, 400);
     const deviceId = body?.device_id ? String(body.device_id).slice(0, 60) : null; // id ประจำเบราว์เซอร์ (นับจำนวนเครื่องได้)
     const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || null;
     const location = ip ? await geoLookup(ip) : null;
 
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    // แชท Telegram ที่จำกัดคนเห็น: แอดมินทุกคนอ่าน log ได้ จึงไม่เก็บชื่อลูกค้า (id ห้อง = tg_<เลขบัญชี>_<เลขแชท>)
+    const telegramOwner = /^tg_(\d+)_/.exec(String(detail?.id ?? ""))?.[1];
+    if (telegramOwner && isPrivateTelegramPage(await loadChatPageRules(admin), `telegram:${telegramOwner}`)) {
+      detail = { ...detail };
+      delete detail.customer_name;
+    }
     await admin.from("activity_log").insert({
       email: auth.user?.email, event, detail, ip, location, user_agent: ua, device: parseDevice(ua), device_id: deviceId,
     });

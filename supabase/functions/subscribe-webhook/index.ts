@@ -180,6 +180,7 @@ Deno.serve(async (req) => {
       const { data: cfg } = await admin.from("page_lead_config").select("page_id, page_name, sync_enabled");
       const pageResults: any[] = [];
       for (const c of cfg ?? []) {
+        if (String(c.page_id).startsWith("telegram:")) continue;   // ไม่ใช่เพจ Facebook
         if (c.sync_enabled === false) { pageResults.push({ page_id: c.page_id, page: c.page_name, skipped: "ปิดซิงก์แชทอยู่" }); continue; }
         const p = visible.find((x: any) => String(x.id) === String(c.page_id));
         if (!p) { pageResults.push({ page_id: c.page_id, page: c.page_name, ok: false, error: "token ตอบแชทมองไม่เห็นเพจนี้ — มอบสิทธิ์เพจให้ผู้ใช้/System User ที่ออก token" }); continue; }

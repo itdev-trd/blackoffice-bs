@@ -415,6 +415,7 @@ html.dark .today-when.is-waiting { color: #F6B48E; background: rgb(217 98 43 / .
 .chat-row-channel.is-fb { background: #2F6BE0; }
 .chat-row-channel.is-line { background: #3E9B4F; }
 .chat-row-channel.is-ig { background: #B5397A; }
+.chat-row-channel.is-tg { background: #1C7FB0; }
 .nova-inbox .chat-row-name { font-size: 15px; }
 .nova-inbox .chat-row-time { font-size: 12px; font-weight: 600; color: var(--ink-3); }
 .nova-inbox .chat-row.is-unread .chat-row-time { color: var(--brand); font-weight: 700; }

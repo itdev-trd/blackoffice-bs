@@ -91,9 +91,10 @@ export default function TodayMobile({ perm }) {
       ]);
       const cutoff = Date.now() - OVERDUE_MIN * 60_000;
       const overdue = (waitRows.data || []).filter((r) => Date.parse(r.last_message_at) < cutoff);
-      const bySource = { fb: 0, ig: 0, line: 0 };
+      const bySource = { fb: 0, ig: 0, line: 0, tg: 0 };
       for (const r of fresh.data || []) {
         if (r.source === "line") bySource.line++;
+        else if (r.source === "telegram") bySource.tg++;
         else if (r.source === "instagram") bySource.ig++;
         else if (r.source !== "comment") bySource.fb++;
       }
@@ -108,10 +109,10 @@ export default function TodayMobile({ perm }) {
         hot: hot.data || [],
         hotToday: hotToday.count || 0,
         fresh: bySource,
-        freshTotal: bySource.fb + bySource.ig + bySource.line,
+        freshTotal: bySource.fb + bySource.ig + bySource.line + bySource.tg,
         error: waitCount.error || hot.error ? "โหลดข้อมูลบางส่วนไม่สำเร็จ" : "",
       });
-    })().catch(() => { if (!dead) setD({ error: "โหลดข้อมูลไม่สำเร็จ", hot: [], faces: [], fresh: { fb: 0, ig: 0, line: 0 } }); });
+    })().catch(() => { if (!dead) setD({ error: "โหลดข้อมูลไม่สำเร็จ", hot: [], faces: [], fresh: { fb: 0, ig: 0, line: 0, tg: 0 } }); });
     return () => { dead = true; };
   }, [reloadKey]);
 
@@ -199,7 +200,7 @@ export default function TodayMobile({ perm }) {
         <Link href={ROUTE_PATH.inbox} className="today-card today-stat">
           <span className="today-stat-label"><span className="today-dot" /> ทักใหม่</span>
           <strong>{d ? int(d.freshTotal) : "–"}</strong>
-          <span className="today-muted">{d ? `FB ${d.fresh.fb} · LINE ${d.fresh.line} · IG ${d.fresh.ig}` : "วันนี้"}</span>
+          <span className="today-muted">{d ? `FB ${d.fresh.fb} · LINE ${d.fresh.line} · IG ${d.fresh.ig}${d.fresh.tg ? ` · TG ${d.fresh.tg}` : ""}` : "วันนี้"}</span>
         </Link>
       </div>
 

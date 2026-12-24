@@ -146,7 +146,7 @@ async function loadConfig(db: any): Promise<OtnConfig> {
 
 // แชท Messenger ที่ระบบนี้ทำงานด้วยได้
 const isMessengerChat = (r: any, rules: ChatPageRules) =>
-  !!r?.psid && !String(r.page_id || "").startsWith("line:") && !String(r.id || "").startsWith("fbc_") && !String(r.id || "").startsWith("igc_")
+  !!r?.psid && !/^(line|telegram):/.test(String(r.page_id || "")) && !String(r.id || "").startsWith("fbc_") && !String(r.id || "").startsWith("igc_")
   && r.source !== "instagram" && r.source !== "comment" && !r.blocked_at && !isReadOnlyChatPage(rules, r.page_id);
 
 async function appendPageItem(db: any, chatId: string, item: Record<string, unknown>, at: string) {

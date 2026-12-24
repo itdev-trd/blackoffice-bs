@@ -71,9 +71,22 @@ const INBOX_LINE_OA_ENABLED = true; // เปิดใช้งาน LINE OA �
 // สิทธิ์รายเพจ (ลิสต์นั้นมีแต่เพจ Meta) ถ้าเอาไปกรองด้วยลิสต์เพจ แชท LINE จะหายหมด
 // ทุกคนที่มีสิทธิ์แท็บตอบแชทเห็นแชท LINE ได้เท่ากัน (RLS ฝั่งฐานข้อมูลคุมไว้ตรงกัน)
 const isLinePage = (id) => String(id || "").startsWith("line:");
+// Telegram (24 ธ.ค. 69): page_id = "telegram:<เลขบอทหรือบัญชี>" ไม่อยู่ในตัวเลือกเพจเหมือน LINE
+// ต่างจาก LINE ตรงที่ owner จำกัดคนเห็นได้ (chat_viewers) — แท็บโชว์เฉพาะคนที่มีสิทธิ์
+const isTelegramPage = (id) => String(id || "").startsWith("telegram:");
+const offPagePicker = (id) => isLinePage(id) || isTelegramPage(id);
+const isOwnTab = (tab) => tab === "line" || tab === "telegram";   // แท็บที่ไม่กรองตามตัวเลือกเพจ
+const telegramPageIds = () => chatPageIds().filter(isTelegramPage);
 // ตัดข้อความรอบคำค้นและเน้นคำที่พบ เหมือนผลค้นหาข้อความของ LINE
 // วิดีโอในแชท — ระบบเก็บ URL วิดีโอไว้ในช่อง img เหมือนรูป (ป้าย "[วิดีโอ]" / LINE ใส่ media_kind) เดิมเลยโชว์เป็นรูปเสีย
 const VIDEO_EXT = /\.(mp4|mov|m4v|webm|3gp)(\?|#|$)/i;
+// ไฟล์/ข้อความเสียงที่ลูกค้าส่งทาง Telegram — เสียงกดฟังได้เลย ไฟล์อื่นเปิดหรือดาวน์โหลด
+function ChatFile({ m }) {
+  if (m.file_url && String(m.file_mime || "").startsWith("audio/")) return <audio controls preload="none" src={m.file_url} className="mt-1 max-w-full" />;
+  if (m.file_url) return <a href={m.file_url} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-night-border bg-night-surface px-2.5 py-1.5 text-xs font-medium text-night-accent-light hover:border-night-accent/40"><ExternalLink size={12} /> {m.file_mime === "application/pdf" ? "เปิดไฟล์" : "ดาวน์โหลดไฟล์"}</a>;
+  if (m.file_missing) return <div className="mt-1 px-1 text-[11px] text-amber-500">{m.file_missing === "too_big" ? "ไฟล์ใหญ่เกิน 20 MB เปิดในเว็บไม่ได้" : "โหลดไฟล์นี้มาไม่สำเร็จ"} — ขอให้ลูกค้าส่งใหม่</div>;
+  return null;
+}
 const isVideoMsg = (m) => !!m?.img && (m.media_kind === "video" || m.t === "[วิดีโอ]" || String(m.media_mime || "").startsWith("video/") || VIDEO_EXT.test(m.img));
 // เฟรมแรกเป็นภาพตัวอย่าง (#t=0.1 ให้ Safari มือถือวาดเฟรม) · ลิงก์ Meta หมดอายุ = กล่อง "วิดีโอ" แทนรูปแตก
 function ChatVideoThumb({ url, onOpen }) {
@@ -243,6 +256,8 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   const [commentUnreadCount, setCommentUnreadCount] = useState(0);
   const [lineUnreadCount, setLineUnreadCount] = useState(0);
   const [instagramUnreadCount, setInstagramUnreadCount] = useState(0);
+  const [telegramUnreadCount, setTelegramUnreadCount] = useState(0);
+  const [telegramOn, setTelegramOn] = useState(false);   // คนนี้เห็นแชท Telegram อย่างน้อยหนึ่งบัญชี
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   // ใครกำลังพิมพ์อยู่ในห้องที่เปิด — { [email]: เวลาที่ได้รับสัญญาณล่าสุด (ms) }
@@ -511,7 +526,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
     const ps = pageSelRef.current;
     const viewing = ps.mode === "single" ? (ps.single ? [ps.single] : []) : (ps.multi || []);
     if (allowedPages && !isLinePage(row.page_id) && !allowedPages.includes(row.page_id)) return;
-    if (viewing.length && !isLinePage(row.page_id) && !viewing.includes(row.page_id)) return;
+    if (viewing.length && !offPagePicker(row.page_id) && !viewing.includes(row.page_id)) return;
     if (!viewing.length && alertPages.length && !alertPages.includes(row.page_id)) return;
     // กันเตือนซ้ำ: ข้อความล่าสุดของแชทนี้เตือนไปแล้ว
     const key = String(row.id);
@@ -556,7 +571,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
         .select("id, page_id, page_name")
         // Messenger รุ่นเก่าบางแถวมี source=NULL; รวมเงื่อนไขไว้ใน OR เดียว
         // เพราะการต่อ .neq("source", "line") จะแอบตัด NULL ทิ้งตามกฎ SQL
-        .eq("unread", true).not("id", "like", "fbc_%").or("source.is.null,and(source.neq.comment,source.neq.line)").lte("last_message_at", cutoff).order("last_message_at", { ascending: true }).limit(100);
+        .eq("unread", true).not("id", "like", "fbc_%").or("source.is.null,and(source.neq.comment,source.neq.line,source.neq.telegram)").lte("last_message_at", cutoff).order("last_message_at", { ascending: true }).limit(100);
       // ข้อ 5: เตือนเฉพาะเพจที่ "user เลือกดูอยู่ในหน้าตอบแชท" ตอนนี้
       //   - เลือกเพจเดียว/หลายเพจ = เตือนเฉพาะเพจนั้น
       //   - ดูทุกเพจ = เตือนตามที่แอดมินตั้งให้ (alertPages) ไม่งั้นทุกเพจที่เข้าถึงได้
@@ -762,13 +777,14 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
     if (allowedPages && !isLinePage(row.page_id) && !allowedPages.includes(String(row.page_id || ""))) return false;
     const selectedPages = currentPageIds();
     // แท็บ "ทั้งหมด" ต้องรวมทุกเพจที่ผู้ใช้มีสิทธิ์ ไม่ถูก page selector ของเพจแรกบังแชทช่องทางอื่น
-    if (filters.listTab !== "everything" && !isLinePage(row.page_id) && selectedPages.length && !selectedPages.includes(String(row.page_id || ""))) return false;
+    if (filters.listTab !== "everything" && !offPagePicker(row.page_id) && selectedPages.length && !selectedPages.includes(String(row.page_id || ""))) return false;
     if (filters.listTab === "comments") return isCommentChat(row);
     if (filters.listTab === "line") return row.source === "line" && INBOX_LINE_OA_ENABLED;
+    if (filters.listTab === "telegram") return row.source === "telegram";
     if (filters.listTab === "instagram") return row.source === "instagram" && INBOX_INSTAGRAM_ENABLED;
     if (filters.listTab === "everything") return INBOX_COMMENTS_ENABLED || !isCommentChat(row);
     // แท็บ Messenger = เฉพาะ Messenger จริงๆ ต้องกัน instagram ออกด้วย ไม่งั้น IG จะโผล่ผิดช่อง
-    return !isCommentChat(row) && row.source !== "line" && row.source !== "instagram";
+    return !isCommentChat(row) && row.source !== "line" && row.source !== "instagram" && row.source !== "telegram";
   }
 
   function scheduleUnreadRefresh(delay = 500) {
@@ -780,6 +796,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
         loadMessengerUnreadCount(),
         ...(INBOX_LINE_OA_ENABLED ? [loadLineUnreadCount()] : []),
         ...(INBOX_INSTAGRAM_ENABLED ? [loadInstagramUnreadCount()] : []),
+        loadTelegramUnreadCount(),
       ]);
     }, delay);
   }
@@ -901,6 +918,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
       : query.is("not_interested_at", null);
     if (listTab === "comments") query = query.or("source.eq.comment,id.like.fbc_%");
     else if (listTab === "line") query = query.eq("source", "line");
+    else if (listTab === "telegram") query = query.eq("source", "telegram");
     else if (listTab === "instagram") query = query.eq("source", "instagram");
     // ปิดระบบความคิดเห็นแล้ว = แท็บ "ทั้งหมด" ต้องไม่มีคอมเมนต์เก่าโผล่ปนกับแชทด้วย
     // (แท็บความคิดเห็นถูกซ่อนไปแล้ว ถ้ายังโผล่ตรงนี้จะกดเข้าไปเจอห้องที่ตอบไม่ได้)
@@ -908,13 +926,13 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
       if (!INBOX_COMMENTS_ENABLED) query = query.not("id", "like", "fbc_%").not("id", "like", "igc_%").or("source.is.null,source.neq.comment");
     }
     // แท็บ Messenger — เดิมกันออกแค่ comment กับ line ทำให้แชท Instagram หลุดมาปนอยู่ในนี้
-    else query = query.not("id", "like", "fbc_%").or("source.is.null,and(source.neq.comment,source.neq.line,source.neq.instagram)");
+    else query = query.not("id", "like", "fbc_%").or("source.is.null,and(source.neq.comment,source.neq.line,source.neq.instagram,source.neq.telegram)");
     if (unreadOnly) query = query.eq("unread", true);
     if (waitingOnly) query = query.eq("awaiting_reply", true);
     if (leadFilter) query = query.eq("lead_interest", leadFilter);
 
-    if (listTab === "line") {
-      // ไม่กรองเพจเลย — LINE ไม่ได้ผูกกับเพจ Facebook และ RLS คุมสิทธิ์ให้อยู่แล้ว
+    if (isOwnTab(listTab)) {
+      // ไม่กรองเพจเลย — LINE/Telegram ไม่ได้ผูกกับเพจ Facebook และ RLS คุมสิทธิ์ให้อยู่แล้ว
     } else if (listTab !== "everything") {
       if (pageSel.mode === "single" && pageSel.single) query = query.eq("page_id", pageSel.single);
       else if (pageSel.mode === "multi" && pageSel.multi.length) query = query.in("page_id", pageSel.multi);
@@ -930,7 +948,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   async function loadList({ refreshAfterCurrent = false, lean = false } = {}) {
     // แท็บ "ทั้งหมด"/LINE ไม่ใช้ตัวเลือกเพจ (ดู applyListFilters) — ไม่นับในกุญแจ
     // ไม่งั้นตอนโหลดตัวเลือกเพจที่บันทึกไว้เสร็จ จะดึงลิสต์ 200 ห้องเดิมซ้ำอีกรอบ (~1.5 วิ)
-    const usesPageSel = listTab !== "everything" && listTab !== "line";
+    const usesPageSel = listTab !== "everything" && !isOwnTab(listTab);
     const key = JSON.stringify({
       listTab,
       showBlocked,
@@ -983,6 +1001,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
             loadMessengerUnreadCount(),
             ...(INBOX_LINE_OA_ENABLED ? [loadLineUnreadCount()] : []),
         ...(INBOX_INSTAGRAM_ENABLED ? [loadInstagramUnreadCount()] : []),
+            loadTelegramUnreadCount(),
           ]);
         }
       } catch (error) {
@@ -1076,7 +1095,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   async function loadMessengerUnreadCount() {
     const ps = pageSelRef.current;
     let mq = supabase.from("chat_customers").select("id", { count: "exact", head: true })
-      .eq("unread", true).not("id", "like", "fbc_%").or("source.is.null,and(source.neq.comment,source.neq.line,source.neq.instagram)");
+      .eq("unread", true).not("id", "like", "fbc_%").or("source.is.null,and(source.neq.comment,source.neq.line,source.neq.instagram,source.neq.telegram)");
     if (ps.mode === "single" && ps.single) mq = mq.eq("page_id", ps.single);
     else if (ps.mode === "multi" && ps.multi.length) mq = mq.in("page_id", ps.multi);
     if (allowedPages) mq = mq.in("page_id", allowedPages);
@@ -1086,6 +1105,12 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   async function loadLineUnreadCount() {
     const lq = supabase.from("chat_customers").select("id", { count: "exact", head: true }).eq("source", "line").eq("unread", true);
     const { count } = await lq; setLineUnreadCount(count || 0);   // LINE เปิดให้ทุกคนที่เข้าหน้าตอบแชท
+  }
+  async function loadTelegramUnreadCount() {
+    const ids = telegramPageIds();
+    if (!ids.length) return;   // ไม่มี Telegram = ไม่ยิงนับเพิ่ม
+    const { count } = await supabase.from("chat_customers").select("id", { count: "exact", head: true }).eq("source", "telegram").eq("unread", true).in("page_id", ids);
+    setTelegramUnreadCount(count || 0);
   }
   async function loadInstagramUnreadCount() {
     const ps = pageSelRef.current;
@@ -1113,7 +1138,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
       const viewing = ps.mode === "single" ? (ps.single ? [ps.single] : []) : (ps.multi || []);
       // เลือกเพจไว้ = นับเฉพาะเพจนั้น ; ไม่เลือก (ดูทุกเพจ) = นับทุกเพจที่มีสิทธิ์
       const scope = viewing.length ? viewing.filter((p) => !allowedPages || allowedPages.includes(p)) : allowedPages;
-      let cq = supabase.from("chat_customers").select("id", { count: "exact", head: true }).eq("unread", true).not("id", "like", "fbc_%").or("source.is.null,and(source.neq.comment,source.neq.line,source.neq.instagram)");
+      let cq = supabase.from("chat_customers").select("id", { count: "exact", head: true }).eq("unread", true).not("id", "like", "fbc_%").or("source.is.null,and(source.neq.comment,source.neq.line,source.neq.instagram,source.neq.telegram)");
       if (scope && scope.length === 0) { navigator.clearAppBadge(); return; }
       if (scope) cq = cq.in("page_id", scope);
       const { count } = await cq;
@@ -1130,12 +1155,15 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
     const newTr = Array.isArray(data.transcript) ? data.transcript : [];
     const oldLen = Array.isArray(cur.transcript) ? cur.transcript.length : 0;
     const grew = newTr.length > oldLen;
-    if (!grew && cur.unread === data.unread && cur.awaiting_reply === data.awaiting_reply) return;
+    // ลูกค้าแก้ข้อความเดิมใน Telegram — จำนวนข้อความเท่าเดิมแต่เนื้อหาเปลี่ยน
+    const editsOf = (tr) => (tr || []).map((m) => m?.edited_at || "").join("");
+    const edited = isTelegramPage(row.page_id) && editsOf(newTr) !== editsOf(cur.transcript);
+    if (!grew && !edited && cur.unread === data.unread && cur.awaiting_reply === data.awaiting_reply) return;
     recordInboxLatency("transcript_refresh", data);
     setSelected((s) => {
       if (!s || s.id !== id) return s;
       // ห้ามเขียนทับ transcript เดิมด้วยของที่สั้น/ว่างกว่า (กันข้อความกระพริบหาย)
-      const keepTr = (Array.isArray(s.transcript) && s.transcript.length > newTr.length) ? s.transcript : newTr;
+      const keepTr = (!edited && Array.isArray(s.transcript) && s.transcript.length > newTr.length) ? s.transcript : newTr;
       return { ...s, transcript: keepTr, unread: data.unread, awaiting_reply: data.awaiting_reply };
     });
     if (grew) {
@@ -1179,7 +1207,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
 
   // ดึงแอดทั้งหมดที่ลูกค้าคนนี้ทักเข้ามา + รายละเอียด (แคมเปญ/ชุด/โฆษณา/รูป-วิดีโอ)
   async function loadAdSources(row, openSeq = openRequestRef.current.seq) {
-    if (row?.source === "line") return;
+    if (row?.source === "line" || row?.source === "telegram") return;
     if (!row?.psid || !row?.page_id) return;
     const { data: refs } = await supabase.from("chat_referrals").select("ad_id, received_at").eq("page_id", row.page_id).eq("psid", row.psid).order("received_at", { ascending: true });
     if (openSeq !== openRequestRef.current.seq || selRef.current?.id !== row.id) return;
@@ -1645,8 +1673,9 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
     (async () => {
       // เพจเพิ่มเติมที่คนนี้มีสิทธิ์เห็น (เช่น Jr 1Shot) — โหลดก่อนสร้างตัวเลือกเพจ · มีเพจเพิ่ม = โหลดลิสต์ใหม่ให้ครบ
       await loadChatPageAccess();   // loadList รอตัวนี้อยู่แล้ว ไม่ต้องโหลดลิสต์ซ้ำ
+      setTelegramOn(telegramPageIds().some((id) => !allowedPages || allowedPages.includes(id)));
       const { data } = await supabase.from("page_lead_config").select("page_id, page_name, picture_url").order("page_name");
-      const opts = (data || []).map((p) => ({ id: p.page_id, name: p.page_name || p.page_id })).filter((o) => isChatPage(o.id) && (!allowedPages || allowedPages.includes(o.id)));
+      const opts = (data || []).map((p) => ({ id: p.page_id, name: p.page_name || p.page_id })).filter((o) => isChatPage(o.id) && !isTelegramPage(o.id) && (!allowedPages || allowedPages.includes(o.id)));
       setPageOptions(opts);
       // โลโก้เพจที่เก็บไว้ใน DB (Supabase Storage) — โชว์ได้ทันที ไม่ต้องยิง Meta
       const seed = {};
@@ -1691,7 +1720,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
     syncInstagramRecent();
   }, [active, pageSel.mode, pageSel.single, pageSel.multi.join(","), pageOptions.map((page) => page.id).join(",")]);
   useEffect(() => {
-    if (listTab === "everything" || listTab === "line") return;   // แท็บนี้ไม่กรองตามเพจ — ลิสต์เดิมใช้ได้เลย ไม่ต้องดึงใหม่
+    if (listTab === "everything" || isOwnTab(listTab)) return;   // แท็บนี้ไม่กรองตามเพจ — ลิสต์เดิมใช้ได้เลย ไม่ต้องดึงใหม่
     setList(null); loadList();
   }, [pageSel.mode, pageSel.single, pageSel.multi.join(",")]);
   useEffect(() => () => {
@@ -1733,7 +1762,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
       if (!data) { onGotoDone?.(); return; }
       const ps = pageSelRef.current;
       const viewing = ps.mode === "single" ? (ps.single ? [ps.single] : []) : (ps.multi || []);
-      if (data.page_id && viewing.length > 0 && !viewing.includes(data.page_id)) {
+      if (data.page_id && !isTelegramPage(data.page_id) && viewing.length > 0 && !viewing.includes(data.page_id)) {
         await savePageSel({ ...ps, mode: "single", single: data.page_id });
       }
       setListTab("everything");
@@ -2218,7 +2247,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   //   spam = มาจากการเลือกสถานะ "สแปม" (บล็อกทันทีไม่ต้องยืนยัน — Danai เลือก 14 ธ.ค. 69) · ตั้ง lead_interest = spam ที่ server
   async function blockCustomer(id, block, { spam = false } = {}) {
     if (!id || blocking) return false;
-    if (block && !spam && !window.confirm("บล็อกแชทนี้เป็นสแปม? แชทจะถูกซ่อนจากลิสต์ และบล็อกในเพจ Facebook ด้วย (ลูกค้าส่งข้อความหาเพจไม่ได้จนกว่าจะปลดบล็อก)")) return false;
+    if (block && !spam && !window.confirm(isTelegramPage(selected?.page_id) ? "บล็อกแชทนี้เป็นสแปม? แชทจะถูกซ่อนจากลิสต์ในเว็บ แต่ลูกค้ายังส่งข้อความใน Telegram ได้" : "บล็อกแชทนี้เป็นสแปม? แชทจะถูกซ่อนจากลิสต์ และบล็อกในเพจ Facebook ด้วย (ลูกค้าส่งข้อความหาเพจไม่ได้จนกว่าจะปลดบล็อก)")) return false;
     setBlocking(true); setSendMsg("");
     try {
       const { data, error } = await supabase.functions.invoke("block-customer", { body: { id, block, spam: spam || undefined } });
@@ -2354,10 +2383,11 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   }, [markAllArmed]);
   const scopeUnreadCount = () => (
     listTab === "line" ? lineUnreadCount
+    : listTab === "telegram" ? telegramUnreadCount
     : listTab === "instagram" ? instagramUnreadCount
     : listTab === "comments" ? commentUnreadCount
     : listTab === "all" ? messengerUnreadCount
-    : messengerUnreadCount + lineUnreadCount + instagramUnreadCount + (INBOX_COMMENTS_ENABLED ? commentUnreadCount : 0)
+    : messengerUnreadCount + lineUnreadCount + telegramUnreadCount + instagramUnreadCount + (INBOX_COMMENTS_ENABLED ? commentUnreadCount : 0)
   );
   async function markAllRead() {
     const scope = listTab === "all" ? "messenger" : listTab === "everything" ? "all" : listTab;
@@ -2384,6 +2414,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
       loadMessengerUnreadCount(),
       ...(INBOX_LINE_OA_ENABLED ? [loadLineUnreadCount()] : []),
       ...(INBOX_INSTAGRAM_ENABLED ? [loadInstagramUnreadCount()] : []),
+      loadTelegramUnreadCount(),
     ]);
     updateAppBadge();
     logActivity("mark_all_read", { scope, count: Number(data) || 0 });
@@ -2442,7 +2473,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
       const after = new Set(nextTags || []);
       const changed = [...new Set([...before, ...after])].filter((t) => before.has(t) !== after.has(t));
       syncLineAudiences(id, changed);
-    } else if (src !== "comment" && !String(id).startsWith("fbc_")) {
+    } else if (src !== "comment" && src !== "telegram" && !String(id).startsWith("fbc_") && !String(id).startsWith("tg_")) {
       mirrorTagsToMeta(id);
     }
     return true;
@@ -2482,7 +2513,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   // ผลคือชื่อป้ายสองฝั่งเป็นชุดเดียวกัน แอดมินกดจากเว็บแล้วไปโผล่ใน Meta ตรงป้ายเดิม
   useEffect(() => {
     const pageId = selected?.page_id ? String(selected.page_id) : "";
-    if (!pageId || selected?.source === "line" || selected?.source === "comment" || metaLabelPageRef.current === pageId) return;
+    if (!pageId || selected?.source === "line" || selected?.source === "telegram" || selected?.source === "comment" || metaLabelPageRef.current === pageId) return;
     metaLabelPageRef.current = pageId;
     let alive = true;
     (async () => {
@@ -2635,7 +2666,8 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   const LabelsEditor = () => !selected ? null : (() => {
   const isLine = selected.source === "line";
   const isComment = selected.source === "comment" || String(selected.id).startsWith("fbc_");
-  const metaSyncable = !isLine && !isComment;   // Messenger + Instagram
+  const isTelegram = selected.source === "telegram";
+  const metaSyncable = !isLine && !isTelegram && !isComment;   // Messenger + Instagram
   return (
     <>
       {/* ระยะข้อมูลลูกค้า — กดเปลี่ยนได้จากหน้าตอบแชทเลย ไม่ต้องข้ามไปหน้าจัดการลูกค้า
@@ -2691,7 +2723,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
       )}
       <div>
         <div className="text-xs text-night-ink-3 mb-1">
-          {isLine ? "แท็ก (เฉพาะในระบบนี้)" : "ป้ายกำกับ (ซิงก์กับ Meta)"}
+          {isLine || isTelegram ? "แท็ก (เฉพาะในระบบนี้)" : "ป้ายกำกับ (ซิงก์กับ Meta)"}
         </div>
         {/* แท็กลัด — เช็คสถานะเปิดบัญชีได้ในคลิกเดียว ไม่ต้องพิมพ์เอง */}
         <div className="flex flex-wrap gap-1.5 mb-1.5">
@@ -2786,7 +2818,8 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
         )}
         {/* ข้อจำกัดที่ผู้ใช้ต้องรู้ล่วงหน้า ไม่งั้นจะรอป้ายจาก Meta ที่ไม่มีวันมา */}
         <div className="mt-1 text-[10px] text-night-ink-3 leading-relaxed">
-          {isLine
+          {isTelegram ? "แท็กนี้ใช้ในเว็บเท่านั้น ลูกค้าไม่เห็น"
+            : isLine
             ? "แท็กนี้จะไปสร้างเป็น \"กลุ่มผู้ชม\" ชื่อเดียวกันใน LINE ให้อัตโนมัติ (ใช้ยิงบรอดแคสต์เจาะกลุ่มได้) · แต่จะไม่ขึ้นเป็นแท็กในหน้าจอแชทของ LINE เพราะ LINE ไม่เปิด API แท็กแชท และดึงแท็กที่ติดใน LINE OA Manager กลับมาไม่ได้"
             : "ป้ายที่ติดในเว็บจะไปขึ้นใน Meta ให้อัตโนมัติ · แต่ถ้าไปติดป้ายในกล่องข้อความของ Meta เอง จะไม่เด้งกลับมาที่นี่ เพราะ Meta ไม่เปิดให้อ่านย้อน — ให้ติดป้ายจากหน้านี้เป็นหลัก"}
         </div>
@@ -2798,7 +2831,8 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   const ConversationInsights = () => !selected ? null : (() => {
   const isLine = selected.source === "line";
   const isComment = selected.source === "comment" || String(selected.id).startsWith("fbc_");
-  const metaSyncable = !isLine && !isComment;   // Messenger + Instagram
+  const isTelegram = selected.source === "telegram";
+  const metaSyncable = !isLine && !isTelegram && !isComment;   // Messenger + Instagram
   return (
     <div className="chat-insights space-y-2.5">
       <div>
@@ -2970,11 +3004,12 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
     const id = String(hit.id || "");
     const isComment = source === "comment" || id.startsWith("fbc_") || id.startsWith("igc_");
     if (listTab === "line" && source !== "line") return false;
+    if (listTab === "telegram" && source !== "telegram") return false;
     if (listTab === "instagram" && source !== "instagram") return false;
     if (listTab === "comments" && !isComment) return false;
-    if (listTab === "all" && (isComment || source === "line" || source === "instagram")) return false;
+    if (listTab === "all" && (isComment || source === "line" || source === "telegram" || source === "instagram")) return false;
     if (listTab === "everything" && isComment) return false;
-    if (source !== "line") {
+    if (source !== "line" && source !== "telegram") {
       const chosenPages = pageSel.mode === "single" ? (pageSel.single ? [pageSel.single] : []) : (pageSel.multi || []);
       if (chosenPages.length && !chosenPages.map(String).includes(String(hit.page_id))) return false;
     }
@@ -3182,7 +3217,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
   const thOf = (m) => translations[hashText(String(m?.t || ""))];   // คำแปลของ "ข้อความนี้" (จับด้วย hash)
   // ควรโชว์บรรทัดคำแปลใต้ข้อความนี้ไหม
   const showTh = (m) => !!thOf(m) || (translating && !isThaiText(m.t));
-  const srcLabel = (r) => (r?.source === "line" ? "LINE OA" : r?.source === "instagram" ? "Instagram" : r?.entry_ad_id ? `#${r.entry_ad_id}` : r?.source === "ad" ? "โฆษณา (ไม่ทราบ id)" : r?.source === "organic" ? "ออร์แกนิก" : "ไม่ทราบ");
+  const srcLabel = (r) => (r?.source === "line" ? "LINE OA" : r?.source === "telegram" ? "Telegram" : r?.source === "instagram" ? "Instagram" : r?.entry_ad_id ? `#${r.entry_ad_id}` : r?.source === "ad" ? "โฆษณา (ไม่ทราบ id)" : r?.source === "organic" ? "ออร์แกนิก" : "ไม่ทราบ");
 
   const activeIds = pageSel.mode === "single" ? (pageSel.single ? [pageSel.single] : []) : pageSel.multi;
   // รูปหัวมุมซ้าย: โชว์เฉพาะเมื่อเจาะจงได้ว่าเป็น "เพจเดียว" จริง ๆ — ไม่งั้น (ทุกเพจ/หลายเพจ) โชว์ไอคอนกลาง
@@ -3314,15 +3349,16 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
           {/* แท็บเลือกช่องทาง — "ทั้งหมด" รวมทุกช่องทาง (ยกเว้นความคิดเห็น), ที่เหลือกรองเฉพาะช่องทางนั้น
               สวิตช์แคปซูล ตัวที่เลือกเป็นแคปซูลทึบ (ภาษาดีไซน์ใหม่ 14 ธ.ค. 69 · สไตล์ใน design.css) */}
           <div className="chat-channel-seg" role="tablist" aria-label="ช่องทาง">
-            {[["everything", "ทั้งหมด", "#58A6FF", "ทั้งหมด"], ["all", "Messenger", "#0084FF", "FB"], ...(INBOX_INSTAGRAM_ENABLED ? [["instagram", "Instagram", "#E1306C", "IG"]] : []), ...(INBOX_LINE_OA_ENABLED ? [["line", "LINE OA", "#06C755", "LINE"]] : []), ...(INBOX_COMMENTS_ENABLED ? [["comments", "ความคิดเห็น", "#8B949E", "คอมเมนต์"]] : [])].map(([k, label, dot, short]) => (
+            {[["everything", "ทั้งหมด", "#58A6FF", "ทั้งหมด"], ["all", "Messenger", "#0084FF", "FB"], ...(INBOX_INSTAGRAM_ENABLED ? [["instagram", "Instagram", "#E1306C", "IG"]] : []), ...(INBOX_LINE_OA_ENABLED ? [["line", "LINE OA", "#06C755", "LINE"]] : []), ...(telegramOn ? [["telegram", "Telegram", "#229ED9", "TG"]] : []), ...(INBOX_COMMENTS_ENABLED ? [["comments", "ความคิดเห็น", "#8B949E", "คอมเมนต์"]] : [])].map(([k, label, dot, short]) => (
               <button key={k} onClick={() => { setListTab(k); if (k === "everything") { setShowBlocked(false); setUnreadOnly(false); } }} role="tab" aria-selected={listTab === k} className={`chat-channel-btn ${listTab === k ? "is-on" : ""}`}>
                 <span className="chat-channel-dot w-1.5 h-1.5 rounded-full shrink-0" style={{ background: dot }} />
                 <span className="chat-channel-long">{label}</span><span className="chat-channel-short" aria-hidden="true">{short}</span>
                 {k === "comments" && commentUnreadCount > 0 && <span className="absolute -top-0.5 -right-2 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-night-surface" title={`มีความคิดเห็นใหม่ ${commentUnreadCount} รายการ`} />}
                 {k === "line" && lineUnreadCount > 0 && <span className="absolute -top-0.5 -right-2 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-night-surface" title={`มีแชท LINE ใหม่ ${lineUnreadCount} รายการ`} />}
+                {k === "telegram" && telegramUnreadCount > 0 && <span className="absolute -top-0.5 -right-2 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-night-surface" title={`มีแชท Telegram ใหม่ ${telegramUnreadCount} รายการ`} />}
                 {k === "all" && messengerUnreadCount > 0 && <span className="absolute -top-0.5 -right-2 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-night-surface" title={`มีแชท Messenger ใหม่ ${messengerUnreadCount} รายการ`} />}
                 {k === "instagram" && instagramUnreadCount > 0 && <span className="absolute -top-0.5 -right-2 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-night-surface" title={`มีแชท Instagram ใหม่ ${instagramUnreadCount} รายการ`} />}
-                {k === "everything" && (messengerUnreadCount + lineUnreadCount + instagramUnreadCount) > 0 && <span className="absolute -top-0.5 -right-2 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-night-surface" title="มีแชทใหม่ที่ยังไม่อ่าน" />}
+                {k === "everything" && (messengerUnreadCount + lineUnreadCount + telegramUnreadCount + instagramUnreadCount) > 0 && <span className="absolute -top-0.5 -right-2 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-night-surface" title="มีแชทใหม่ที่ยังไม่อ่าน" />}
               </button>
             ))}
           </div>
@@ -3509,7 +3545,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
             : <>{visibleMsgHits.map((hit) => (
               <button key={hit.id} onClick={() => openMessageHit(hit)} className={`w-full text-left p-3 hover:bg-night-surface2 flex gap-2.5 ${selected?.id === hit.id ? "bg-night-accent/15 chat-item-active" : ""}`}>
                 <div className="w-9 h-9 shrink-0 rounded-full bg-night-surface2 text-night-ink-2 flex items-center justify-center text-sm font-semibold relative overflow-hidden"><span>{initial(hit.customer_name)}</span>{hit.profile_pic && <img src={hit.profile_pic} alt="" className="absolute inset-0 w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = "none"; }} />}</div>
-                <div className="min-w-0 flex-1"><div className="flex items-center justify-between gap-2"><span className="text-sm font-medium text-night-ink truncate">{hit.customer_name || "(ไม่มีชื่อ)"}</span><span className="text-[10px] text-night-ink-3 shrink-0">{fmt(hit.match_at)}</span></div><div className="text-xs text-night-ink-2 line-clamp-2 break-words">{hit.match_who === "p" && <span className="text-emerald-400 font-medium">แอดมิน: </span>}<HighlightSnippet text={hit.match_text} term={q.trim()} /></div><div className="mt-1 flex items-center gap-1.5 text-[10px] text-night-ink-3">{hit.source === "line" && <span className="px-1.5 py-0.5 rounded bg-[#06C755]/15 text-[#3FCF6A] font-semibold">LINE OA</span>}<span>พบ {hit.match_count} ข้อความ</span></div></div>
+                <div className="min-w-0 flex-1"><div className="flex items-center justify-between gap-2"><span className="text-sm font-medium text-night-ink truncate">{hit.customer_name || "(ไม่มีชื่อ)"}</span><span className="text-[10px] text-night-ink-3 shrink-0">{fmt(hit.match_at)}</span></div><div className="text-xs text-night-ink-2 line-clamp-2 break-words">{hit.match_who === "p" && <span className="text-emerald-400 font-medium">แอดมิน: </span>}<HighlightSnippet text={hit.match_text} term={q.trim()} /></div><div className="mt-1 flex items-center gap-1.5 text-[10px] text-night-ink-3">{hit.source === "line" && <span className="px-1.5 py-0.5 rounded bg-[#06C755]/15 text-[#3FCF6A] font-semibold">LINE OA</span>}{hit.source === "telegram" && <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-400 font-semibold">Telegram</span>}<span>พบ {hit.match_count} ข้อความ</span></div></div>
               </button>
             ))}</>
           ) : list === null ? <div className="p-4"><Spinner label="กำลังโหลด..." /></div>
@@ -3552,7 +3588,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                       {x.profile_pic && <img src={x.profile_pic} alt="" className="absolute inset-0 w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
                     </div>
                     {x.unread && <span className="chat-row-unread-dot absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-500 border-2 border-night-surface shadow" />}
-                    {!isCommentChat(x) && <span className={`chat-row-channel is-${x.source === "line" ? "line" : x.source === "instagram" ? "ig" : "fb"}`} aria-hidden="true">{x.source === "line" ? "LINE" : x.source === "instagram" ? "IG" : "FB"}</span>}
+                    {!isCommentChat(x) && <span className={`chat-row-channel is-${x.source === "line" ? "line" : x.source === "telegram" ? "tg" : x.source === "instagram" ? "ig" : "fb"}`} aria-hidden="true">{x.source === "line" ? "LINE" : x.source === "telegram" ? "TG" : x.source === "instagram" ? "IG" : "FB"}</span>}
                     {showPageBadge && x.page_id && <img src={pagePic(x.page_id)} alt="" title={x.page_name || ""} referrerPolicy="no-referrer" loading="lazy" decoding="async" className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full border-2 border-night-surface bg-night-surface object-cover shadow" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
                   </div>
                   <div className="min-w-0 flex-1">
@@ -3583,7 +3619,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                         return lv && <span title={leadInterestTitle(x)} className={`lead-pill lead-${lv.key} text-[10px] font-semibold px-1.5 py-0.5 rounded-full`}>{lv.label}</span>;
                       })()}
                       {x.awaiting_reply && !isReadOnlyChatPage(x.page_id) && <span className="wait-pill">{waitLabel(x.last_message_at)}</span>}
-                      {!isCommentChat(x) && x.source !== "line" && (() => {
+                      {!isCommentChat(x) && x.source !== "line" && x.source !== "telegram" && (() => {
                         const st = CHAT_STAGES.find((s) => s.key === (x.stage_manual || x.stage || "new")) || CHAT_STAGES[0];
                         return <span className={`chat-row-extra text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${st.cls}`}>{st.label}</span>;
                       })()}
@@ -3603,7 +3639,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                               {x.comment_ad_name || `Ad ID ${x.entry_ad_id || "-"}`}
                             </span>}
                           </>
-                        : x.source === "line" || x.source === "instagram"
+                        : x.source === "line" || x.source === "telegram" || x.source === "instagram"
                           ? null /* ช่องทางบอกด้วยป้ายเล็กที่รูปแล้ว */
                           : (x.entry_ad_id || x.source === "ad") && <span className="chat-row-extra text-[10px] px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-400">{x.entry_ad_id ? `แอด` : "โฆษณา"}</span>}
                       {Array.isArray(x.tags) && x.tags.map((t) => (
@@ -3690,7 +3726,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
               {/* แผงรายละเอียดแอด (กดขยายจากหัวแชท) */}
               {infoOpen && (
                 <div className="border-b border-night-border p-3 max-h-72 overflow-y-auto bg-night-surface2/60 space-y-2">
-                  <div className="text-[11px] text-night-ink-2">ประเทศ: {selected.country || "ไม่ทราบ"} · ภาษา: {selected.cust_lang || "-"} · {selected.source === "line" ? "LINE User ID" : "FB"} {selected.psid || "-"}</div>
+                  <div className="text-[11px] text-night-ink-2">ประเทศ: {selected.country || "ไม่ทราบ"} · ภาษา: {selected.cust_lang || "-"} · {selected.source === "line" ? "LINE User ID" : selected.source === "telegram" ? "Telegram ID" : "FB"} {selected.psid || "-"}</div>
                   <div className="text-xs text-night-ink-3">มาจากแอด{adSources.length ? ` (${adSources.length})` : ""}</div>
                   {adLoading && <div className="text-[11px] text-night-ink-3">กำลังโหลดข้อมูลแอด...</div>}
                   {!adLoading && adSources.length === 0 && <div className="text-[11px] text-night-ink-2">{srcLabel(selected)}</div>}
@@ -3737,6 +3773,12 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                   <span className="text-amber-400 md:ml-auto">คำตอบจาก LINE OA Manager ไม่ถูกส่งออกทาง API · ตอบจากแอปนี้เพื่อให้ประวัติครบ</span>
                 </div>
               )}
+              {selected.source === "telegram" && (
+                <div className="chat-line-strip px-3 py-2 border-b border-sky-500/40 bg-sky-500/15 text-[11px] shrink-0 flex flex-wrap items-center gap-2">
+                  <span className="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-700 dark:text-sky-300 font-semibold">Telegram</span>
+                  <span className="text-sky-700 dark:text-sky-300 truncate">บัญชี: {selected.page_name || "Telegram"}</span>
+                </div>
+              )}
               {/* มือถือ: แถบสรุปจาก AI ใต้หัวแชท — รู้เรื่องลูกค้าทันทีไม่ต้องไล่อ่านย้อน · แตะ = เปิดข้อมูลลูกค้า */}
               {!hasSidePanel && !lockedBy && (selected.lead_interest_reason || selected.ai_summary) && (
                 <button type="button" className="chat-ai-bar" onClick={() => { setComposeMode("customer"); if (isTouchRef.current) markFormActivity(); }}>
@@ -3777,6 +3819,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                             {/* บับเบิลเป็น div ไม่ใช่ button — เดิมทั้งก้อนเป็นปุ่ม คลิกแล้วเปิดเมนู ทำให้ลากเลือก/ก๊อปข้อความไม่ได้
                                 เมนูย้ายไปปุ่ม ⋯ ที่โผล่ตอนเอาเมาส์ชี้ (เหมือน Messenger) */}
                             <div className="chat-bubble chat-bubble-me block w-full text-left text-white rounded-2xl rounded-br-sm px-3 py-2 text-sm whitespace-pre-wrap break-words shadow-sm select-text cursor-text">{m.t}</div>
+                            <ChatFile m={m} />
                             {showTh(m) && (
                               <div className="chat-tr is-me text-[11px] text-night-accent-light mt-0.5 px-1 whitespace-pre-wrap break-words text-right">🇹🇭 {thOf(m) || "กำลังแปล..."}</div>
                             )}
@@ -3800,9 +3843,10 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                       {/* ผู้ตอบ: ส่งจากแอปเรารู้อีเมล (m.by) · ตอบจากกล่องข้อความเพจ Meta ไม่ส่งชื่อมา = "ตอบจากเพจ" */}
                       <div className="chat-meta text-[10px] text-night-ink-3 mt-0.5 pr-1 flex items-center gap-1">
                         {m.auto_reply
-                          ? <span className="text-amber-400 font-medium" title="LINE ตอบลูกค้าไปเองแล้ว (ตั้งใน LINE OA Manager) — ระบบบันทึกไว้ให้เห็นเท่านั้น ไม่ได้ส่งซ้ำ">🤖 {m.by || "ตอบอัตโนมัติ"}</span>
-                          : <span className="text-emerald-400 font-medium">{m.by || "ตอบจากเพจ"}</span>}
+                          ? <span className="text-amber-400 font-medium" title={`${m.via === "telegram" ? "Telegram ตอบลูกค้าไปเองแล้ว (ตั้งในแอป Telegram)" : "LINE ตอบลูกค้าไปเองแล้ว (ตั้งใน LINE OA Manager)"} — ระบบบันทึกไว้ให้เห็นเท่านั้น ไม่ได้ส่งซ้ำ`}>🤖 {m.by || "ตอบอัตโนมัติ"}</span>
+                          : <span className="text-emerald-400 font-medium">{m.by || (m.via === "telegram" ? "ตอบจากแอป Telegram" : "ตอบจากเพจ")}</span>}
                         <span>{fmtMsgTime(m.at)}</span>
+                        {m.edited_at && <span title={fmtMsgTime(m.edited_at)}>· แก้ไขแล้ว</span>}
                         {m.pending
                           ? <span className="text-amber-500">· กำลังส่ง…</span>
                           : isLastPageMsg(i) && custReadStatus(m) && (
@@ -3829,6 +3873,12 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                           )}
                         </div>
                       )}
+                      {m.via === "telegram" && m.reply_to_text && (
+                        <button type="button" onClick={() => goToReplyTarget(m)} className="mb-1 max-w-[80%] rounded-xl border border-night-border bg-night-surface px-3 py-1.5 text-left text-[11px] leading-relaxed text-night-ink-2 hover:border-night-accent/40 focus:outline-none focus:ring-2 focus:ring-brand-500">
+                          <span className="block font-semibold text-night-accent-light">↩︎ ลูกค้าตอบกลับข้อความนี้</span>
+                          <span className="line-clamp-3 whitespace-pre-wrap break-words">{m.reply_to_text}</span>
+                        </button>
+                      )}
                       <div className={`relative max-w-[80%] ${isHl(m) ? "ring-2 ring-amber-400 rounded-2xl" : ""}`}>
                         {m.img && isVideoMsg(m)
                           ? <ChatVideoThumb url={m.img} onOpen={() => setLightbox({ url: m.img, video: true })} />
@@ -3840,6 +3890,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                             </button>
                           : <>
                               <div className="chat-bubble chat-bubble-cust block w-full text-left bg-night-surface border border-night-border rounded-2xl rounded-bl-sm px-3 py-2 text-sm whitespace-pre-wrap break-words text-night-ink select-text cursor-text">{m.t}</div>
+                              <ChatFile m={m} />
                               {showTh(m) && (
                                 <div className="chat-tr text-[11px] text-emerald-400 mt-0.5 px-1 whitespace-pre-wrap break-words">🇹🇭 {thOf(m) || "กำลังแปล..."}</div>
                               )}
@@ -3899,7 +3950,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                           </div>
                         );
                       })()}
-                      <div className="chat-meta text-[10px] text-night-ink-3 mt-0.5 pl-1">{fmtMsgTime(m.at)}</div>
+                      <div className="chat-meta text-[10px] text-night-ink-3 mt-0.5 pl-1">{fmtMsgTime(m.at)}{m.edited_at && <span title={fmtMsgTime(m.edited_at)}> · แก้ไขแล้ว</span>}</div>
                     </div>
                   )
                 ))}
@@ -4379,7 +4430,7 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
               <div className="min-w-0">
                 <div className="text-xs text-night-ink-3">ลูกค้า</div>
                 <div className="font-medium text-night-ink truncate">{chatName(selected, "-")}</div>
-                <div className="text-[10px] text-night-ink-3 break-all">{selected.source === "line" ? "LINE" : "FB"} {selected.psid || "-"}</div>
+                <div className="text-[10px] text-night-ink-3 break-all">{selected.source === "line" ? "LINE" : selected.source === "telegram" ? "Telegram" : "FB"} {selected.psid || "-"}</div>
               </div>
             </div>
             {lockedBy ? (

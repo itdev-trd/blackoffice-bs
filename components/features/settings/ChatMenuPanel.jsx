@@ -48,6 +48,7 @@ export default function ChatMenuPanel({ allowedPages = null }) {
     supabase
       .from("page_lead_config")
       .select("page_id, page_name")
+      .not("page_id", "like", "telegram:%")   // เมนูปุ่มเป็นของ Messenger
       .order("page_name")
       .then(({ data }) => {
         const list = (data || []).map((p) => ({ id: p.page_id, name: p.page_name || p.page_id })).filter((p) => ok(p.id));

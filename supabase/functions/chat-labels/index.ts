@@ -104,6 +104,7 @@ Deno.serve(async (req) => {
       if (!row) return json({ ok: false, error: "ไม่พบบทสนทนานี้" }, 404);
       // ช่องทางที่ Meta ไม่รองรับ — ตอบให้ชัดว่าทำไม ไม่ใช่ error ดิบ
       if (row.source === "line") return json({ ok: true, unsupported: "line", labels: [], note: "LINE ไม่มีระบบป้ายกำกับของ Meta" });
+      if (row.source === "telegram") return json({ ok: true, unsupported: "telegram", labels: [], note: "Telegram ไม่มีระบบป้ายกำกับของ Meta" });
       if (row.source === "instagram") return json({ ok: true, unsupported: "instagram", labels: [], note: "Instagram ใช้ป้ายกำกับของเพจ Facebook ไม่ได้" });
       if (!row.psid) return json({ ok: true, unsupported: "no_psid", labels: [], note: "บทสนทนานี้ยังไม่มี PSID (เช่นคอมเมนต์ที่ยังไม่ได้ตอบ DM)" });
       pageId = String(row.page_id || "");

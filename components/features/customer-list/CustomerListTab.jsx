@@ -48,6 +48,7 @@ const sheetDate = (t) => {
 const contactChannel = (r) => {
   const src = String(r.source || "");
   if (src === "line") return "LINE";
+  if (src === "telegram") return "Telegram";
   if (src === "instagram") return "Instagram";
   if (src === "comment" || r.comment_is_ad) return "คอมเมนต์";
   if (src === "ad" || r.entry_ad_id) return `โฆษณา${r.entry_ad_name ? ` (${r.entry_ad_name})` : ""}`;

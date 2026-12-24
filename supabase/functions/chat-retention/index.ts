@@ -196,11 +196,20 @@ Deno.serve(async (req) => {
         if (tombErr) {
           out.error = tombErr.message;
         } else {
+          // รูป/ไฟล์ของแชท Telegram เปิดได้ด้วยลิงก์ — ลบห้องแล้วต้องลบไฟล์ด้วย
+          const tgIds = (dueRows ?? []).filter((r: any) => r.source === "telegram").map((r: any) => r.id);
+          const { data: tgRows } = tgIds.length ? await admin.from("chat_customers").select("transcript").in("id", tgIds) : { data: [] };
+          const files = (tgRows ?? []).flatMap((r: any) => Array.isArray(r.transcript) ? r.transcript : [])
+            .map((m: any) => /\/telegram-media\/([0-9a-f]{64}\.[a-z0-9]+)/.exec(String(m?.img || m?.file_url || ""))?.[1]).filter(Boolean);
           const { error } = await admin.from("chat_customers").delete().in("id", dueIds);
           out.deleted_rows = error ? 0 : dueIds.length;
           if (error) out.error = error.message;
           else {
             // ข้อมูลประกอบที่ผูกกับห้อง: ประวัติแจ้งเตือนลบทิ้ง · สถิติการตอบแชทเก็บตัวเลขไว้ให้ลีดเดอร์บอร์ดไม่เพี้ยน แต่ลบชื่อลูกค้าออก
+            for (let i = 0; i < files.length; i += 500) {
+              const { error: fileErr } = await admin.storage.from("telegram-media").remove(files.slice(i, i + 500));
+              if (fileErr) out.file_error = fileErr.message;
+            }
             await admin.from("push_sent_log").delete().in("conversation_id", dueIds);
             await admin.from("reply_stats").update({ customer_name: null }).in("conversation_id", dueIds);
           }

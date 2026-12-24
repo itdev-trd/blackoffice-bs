@@ -34,7 +34,7 @@ export default function MetaLabels({ row, onLabelsChange, refreshToken, readOnly
   // Meta ผูกป้ายกับ PSID ของเพจ Facebook เท่านั้น — LINE/Instagram/คอมเมนต์ที่ยังไม่มี PSID ใช้ไม่ได้
   // เช็คฝั่งนี้เลย ไม่ยิงฟังก์ชัน เพราะฝั่งเซิร์ฟเวอร์ต้องผ่าน auth + ดึง Meta token + ยิง Graph
   // ก่อนจะรู้ว่าไม่รองรับ ซึ่งกินเวลา ~650ms ต่อครั้งโดยไม่ได้อะไร (ทำให้เปิดแชท LINE ช้าลง)
-  const supported = !!rowId && !!row?.psid && row?.source !== "line" && row?.source !== "instagram";
+  const supported = !!rowId && !!row?.psid && !["line", "telegram", "instagram"].includes(row?.source);
 
   const call = useCallback(async (body) => {
     const { data, error: fnErr } = await supabase.functions.invoke("chat-labels", { body });
@@ -109,7 +109,7 @@ export default function MetaLabels({ row, onLabelsChange, refreshToken, readOnly
 
   // ช่องทางที่ Meta ไม่รองรับ: ไม่ต้องโชว์อะไรเลย ดีกว่าโชว์ปุ่มที่กดแล้วไม่เกิดอะไร
   if (!supported) return null;
-  if (unsupported === "line" || unsupported === "instagram") return null;
+  if (["line", "telegram", "instagram"].includes(unsupported)) return null;
 
   const attachedSet = new Set((mine || []).map((l) => l.id));
   // ป้ายลัด 4 ตัวในแผงข้อมูล (เปิดบัญชีแล้ว/ยังไม่เปิดบัญชี/ลูกค้าเก่า/ลูกค้าใหม่) คือสิ่งที่ต้อง

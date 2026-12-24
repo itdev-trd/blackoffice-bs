@@ -145,7 +145,7 @@ Dataset ที่ลอง: ${first[0]}
       //
       // ต้องเขียนเป็น "source is null or source not in (...)" เพราะห้อง Messenger ส่วนใหญ่
       // มี source = NULL และใน SQL การเทียบ NULL not in (...) ได้ผลเป็น NULL = ถูกตัดทิ้งทั้งหมด
-      .or("source.is.null,source.not.in.(line,comment)")
+      .or("source.is.null,source.not.in.(line,telegram,comment)")
       .not("id", "like", "fbc_%");
     // ระบุ ids มา = สั่งเฉพาะห้องนั้น (กดจากหน้าตอบแชทตอนเปลี่ยนสถานะ) ไม่ต้องจำกัดช่วงเวลาตรงนี้
     // เพราะต้องตอบให้ชัดว่าห้องนั้นส่งไม่ได้เพราะเก่าเกิน ไม่ใช่หายไปเงียบ ๆ
@@ -195,7 +195,7 @@ Dataset ที่ลอง: ${first[0]}
     for (const r of rows) {
       const stage = effStage(r);
       // สั่งด้วย ids ตรง ๆ ข้ามตัวกรองด้านบนได้ จึงกันช่องทางที่ Meta ไม่รองรับไว้อีกชั้น
-      if (r.source === "line" || r.source === "comment" || String(r.id).startsWith("fbc_")) {
+      if (r.source === "line" || r.source === "telegram" || r.source === "comment" || String(r.id).startsWith("fbc_")) {
         skipped++;
         await admin.from("chat_customers").update({
           meta_push_status: "skipped", meta_push_stage: stage, meta_push_at: now,

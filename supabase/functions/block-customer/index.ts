@@ -21,6 +21,7 @@ const GRAPH_BASE = "https://graph.facebook.com/v22.0";
 // บล็อก/ปลดบล็อก PSID ในเพจ Facebook — คืน { ok, skipped?, error? }
 async function metaBlock(row: { page_id: string; psid: string | null; source: string | null }, block: boolean, readOnly: boolean) {
   if (row.source === "line") return { ok: false, skipped: "LINE ไม่มีคำสั่งบล็อกจากภายนอก — บล็อกเฉพาะในระบบนี้ (บล็อกใน LINE OA Manager เองได้)" };
+  if (row.source === "telegram") return { ok: false, skipped: "บล็อกเฉพาะในระบบนี้ — ถ้าต้องการบล็อกในแอป Telegram ให้ทำจากบัญชีนั้นเอง" };
   if (row.source === "instagram") return { ok: false, skipped: "Instagram ไม่มีคำสั่งบล็อกผ่าน API — บล็อกเฉพาะในระบบนี้" };
   if (readOnly) return { ok: false, skipped: "เพจดูอย่างเดียว — ไม่บล็อกในเพจ" };
   if (!row.psid || !/^\d+$/.test(String(row.psid))) return { ok: false, skipped: "ไม่มีรหัสลูกค้า (PSID) ของเพจ" };

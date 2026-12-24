@@ -12,6 +12,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 import { authorizeRequest } from "../_shared/permissions.ts";
+import { canSeeChatPage, loadChatPageRules } from "../_shared/chat-pages.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -48,10 +49,10 @@ Deno.serve(async (req) => {
       const alertMin = Math.max(1, Number((ohRow?.value as any)?.alert_min ?? (ohRow?.value as any)?.slow_min ?? 3));
       const cutoff = new Date(Date.now() - alertMin * 60000).toISOString();
       const cnt = async (b: (q: any) => any) => (await b(admin.from("chat_customers").select("id", { count: "exact", head: true })))?.count ?? 0;
-      const unreadTotal = await cnt((q: any) => q.eq("unread", true).not("id", "like", "fbc_%").or("source.is.null,source.neq.comment").neq("source", "line"));
-      const overdue = await cnt((q: any) => q.eq("unread", true).not("id", "like", "fbc_%").or("source.is.null,source.neq.comment").neq("source", "line").lte("last_message_at", cutoff));
+      const unreadTotal = await cnt((q: any) => q.eq("unread", true).not("id", "like", "fbc_%").or("source.is.null,source.neq.comment").not("source", "in", "(line,telegram)"));
+      const overdue = await cnt((q: any) => q.eq("unread", true).not("id", "like", "fbc_%").or("source.is.null,source.neq.comment").not("source", "in", "(line,telegram)").lte("last_message_at", cutoff));
       // ข้อความล่าสุดที่ไหลเข้ามา (ดูว่า webhook/ซิงก์ยังอัปเดต DB อยู่ไหม)
-      const { data: latest } = await admin.from("chat_customers").select("customer_name, page_name, last_message_at, unread, updated_at").order("updated_at", { ascending: false }).limit(1).maybeSingle();
+      const { data: latest } = await admin.from("chat_customers").select("customer_name, page_name, last_message_at, unread, updated_at").or("source.is.null,source.neq.telegram").order("updated_at", { ascending: false }).limit(1).maybeSingle();
       const { count: subCount } = await admin.from("push_subscriptions").select("endpoint", { count: "exact", head: true });
       const { count: mySubCount } = await admin.from("push_subscriptions").select("endpoint", { count: "exact", head: true }).eq("email", auth.permission!.email);
       // cron ถูกตั้งจริงใน pg_cron ไหม
@@ -151,11 +152,13 @@ Deno.serve(async (req) => {
       const convId = body?.conversation_id ? String(body.conversation_id) : "";
 
       const { data: subs } = await admin.from("push_subscriptions").select("*").neq("notify_new", false);
+      // แชท Telegram: เด้งเฉพาะคนที่มีสิทธิ์เห็น (อ่านกติกาไม่ได้ = ไม่เด้งเลย) เพราะข้อความโชว์บนหน้าจอล็อก
+      const telegramRules = pageId.startsWith("telegram:") ? await loadChatPageRules(admin) : null;
       const { data: perms } = await admin.from("user_permissions").select("email, role, allowed_pages, chat_alert");
       const permByEmail: Record<string, any> = {};
       for (const p of perms ?? []) permByEmail[p.email] = p;
       // ดึงแชท "ยังไม่อ่าน" ทั้งหมดครั้งเดียว → ใช้คำนวณจุดแดงบนไอคอน (badge) ตามขอบเขตของแต่ละเครื่อง
-      const { data: unreadRows } = await admin.from("chat_customers").select("page_id").eq("unread", true).not("id", "like", "fbc_%").or("source.is.null,source.neq.comment").neq("source", "line").limit(1000);
+      const { data: unreadRows } = await admin.from("chat_customers").select("page_id").eq("unread", true).not("id", "like", "fbc_%").or("source.is.null,source.neq.comment").not("source", "in", "(line,telegram)").limit(1000);
       const badgeFor = (allowed: string[] | null, want: string[]) => (unreadRows ?? []).filter((u: any) => {
         if (allowed && !allowed.includes(u.page_id)) return false;
         if (want.length && !want.includes(u.page_id)) return false;
@@ -169,8 +172,10 @@ Deno.serve(async (req) => {
         if (perm && perm.chat_alert === false) return;
         const allowedPages: string[] | null = perm && perm.role === "analyze_only" && Array.isArray(perm.allowed_pages) ? perm.allowed_pages.map(String) : null;
         if (allowedPages && !allowedPages.includes(pageId)) return;      // ไม่มีสิทธิ์เพจนี้
+        if (telegramRules && !canSeeChatPage(telegramRules, pageId, String(sub.email || ""))) return;
         const wantPages: string[] = Array.isArray(sub.pages) && sub.pages.length ? sub.pages.map(String) : [];
-        if (wantPages.length && !wantPages.includes(pageId)) return;      // ไม่ได้เลือกเพจนี้
+        // Telegram ไม่อยู่ในตัวเลือกเพจของแจ้งเตือน (มีแต่เพจ Facebook) จึงไม่ใช้ตัวเลือกนั้นกรอง
+        if (!telegramRules && wantPages.length && !wantPages.includes(pageId)) return;      // ไม่ได้เลือกเพจนี้
         const payload = JSON.stringify({
           title: `💬 ${custName}${pageName ? ` · ${pageName}` : ""}`,
           body: text,
@@ -227,7 +232,7 @@ Deno.serve(async (req) => {
       const conversationId = String(body?.conversation_id || "");
       const { data: subs } = await admin.from("push_subscriptions").select("*");
       const { data: perms } = await admin.from("user_permissions").select("email, role, allowed_pages, chat_alert");
-      const { data: unreadRows } = await admin.from("chat_customers").select("page_id").eq("unread", true).not("id", "like", "fbc_%").or("source.is.null,source.neq.comment").neq("source", "line").limit(1000);
+      const { data: unreadRows } = await admin.from("chat_customers").select("page_id").eq("unread", true).not("id", "like", "fbc_%").or("source.is.null,source.neq.comment").not("source", "in", "(line,telegram)").limit(1000);
       const permByEmail: Record<string, any> = {};
       for (const p of perms ?? []) permByEmail[p.email] = p;
       let sent = 0, pruned = 0;
@@ -271,7 +276,7 @@ Deno.serve(async (req) => {
       // แชทที่ยังไม่อ่าน + ค้างเกินเกณฑ์
       const { data: overdue } = await admin.from("chat_customers")
         .select("id, page_id, page_name, customer_name")
-        .eq("unread", true).not("id", "like", "fbc_%").or("source.is.null,source.neq.comment").neq("source", "line").lte("last_message_at", cutoff).limit(500);
+        .eq("unread", true).not("id", "like", "fbc_%").or("source.is.null,source.neq.comment").not("source", "in", "(line,telegram)").lte("last_message_at", cutoff).limit(500);
       const rows = overdue ?? [];
 
       // subscriptions + สิทธิ์เพจของแต่ละคน

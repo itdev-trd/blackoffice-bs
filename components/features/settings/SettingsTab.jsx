@@ -59,6 +59,7 @@ import {
   SystemHealthPanel,
   ActivityPanel,
 } from "@/components/features/settings/SettingsPanelsA";
+import TelegramPanel from "@/components/features/settings/TelegramPanel";
 import {
   AiPromptsPanel,
   ChatSyncConfigPanel,
@@ -1286,7 +1287,7 @@ function TvBackfillPanel({ scripts }) {
 
 // กลุ่มหัวข้อในเมนูตั้งค่า — ลำดับนี้คือลำดับที่เห็นในเมนู (หัวข้อแรกที่เข้าได้ = หัวข้อที่เปิดเป็นค่าเริ่มต้น)
 const SETTINGS_GROUPS = [
-  { label: "การเชื่อมต่อและ API", keys: ["meta", "openai_key", "line", "crm_api"] },
+  { label: "การเชื่อมต่อและ API", keys: ["meta", "openai_key", "line", "telegram", "crm_api"] },
   { label: "แชทและการตอบกลับ", keys: ["leadfields", "synccfg", "ghost", "savedreplies", "chatmenu", "knowledge"] },
   { label: "AI และคอนเทนต์", keys: ["general", "ai_models", "ai_prompts", "brand"] },
   { label: "แคมเปญและการวิเคราะห์", keys: ["campaign", "decision", "prefetch", "replystats"] },
@@ -1301,7 +1302,7 @@ function SettingsTab({ settings, onSaved, allowedSettings = null, allowedPages =
   // (openai_key เป็นคีย์เดียวที่ทั้งระบบใช้ร่วมกัน ไม่ควรให้ผู้ใช้อื่นแก้ได้ · crm_api ออกคีย์ให้ระบบ
   // ภายนอกดึงข้อมูลลูกค้าออกไปได้ ความเสี่ยงเทียบเท่า permissions — backend ก็ล็อกไว้ owner เท่านั้นอยู่แล้ว)
   const visibleSections = allowedSettings
-    ? SETTINGS_SECTIONS.filter((s) => s.key !== "permissions" && s.key !== "tv_settings" && s.key !== "openai_key" && s.key !== "crm_api" && s.key !== "health" && allowedSettings.includes(s.key))
+    ? SETTINGS_SECTIONS.filter((s) => s.key !== "permissions" && s.key !== "tv_settings" && s.key !== "openai_key" && s.key !== "crm_api" && s.key !== "health" && s.key !== "telegram" && allowedSettings.includes(s.key))
     : SETTINGS_SECTIONS;
   // เปิดหัวข้อตรงจาก ?section= ได้ (แจ้งเตือนสุขภาพระบบกดแล้วพามาหน้านี้)
   const [section, setSection] = useState(() => {
@@ -1537,6 +1538,7 @@ function SettingsTab({ settings, onSaved, allowedSettings = null, allowedPages =
       {section === "crm_api" && <ApiClientsPanel />}
       {section === "openai_key" && <OpenAIKeyPanel />}
       {section === "line" && <LineOAPanel />}
+      {section === "telegram" && <TelegramPanel />}
       {section === "permissions" && <PermissionsPanel />}
       {section === "permissions" && <div className="mt-6"><ChatPageAccessPanel /></div>}
       {section === "health" && <SystemHealthPanel />}

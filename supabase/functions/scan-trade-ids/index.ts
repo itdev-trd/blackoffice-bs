@@ -13,7 +13,7 @@
 //
 // ไม่เขียนทับข้อมูลที่แอดมินกรอกเอง และเขียนเฉพาะรายที่ "ผ่าน" การเช็คจริงเท่านั้น
 
-import { loadChatPageRules, hiddenChatPages } from "../_shared/chat-pages.ts";
+import { canSeeChatPage, loadChatPageRules, hiddenChatPages } from "../_shared/chat-pages.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { authorizeRequest } from "../_shared/permissions.ts";
 import { readJsonBody } from "../_shared/security.ts";
@@ -96,14 +96,17 @@ Deno.serve(async (req) => {
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
     // เฉพาะรายที่ยังไม่มีเลขบัญชีในระบบ — ไม่ไปแตะของที่แอดมินกรอกไว้แล้ว
-    const { data: rows, error: qErr } = await admin
+    const viewer = auth.permission?.email ?? null;
+    const pageRules = await loadChatPageRules(admin);
+    const { data: found, error: qErr } = await admin
       .from("chat_customers")
       .select("id, customer_name, page_id, source, trade_id, username, transcript, tags, account_opened_at")
       .or("trade_id.is.null,trade_id.eq.")
-      .not("page_id", "in", `(${["__none__", ...hiddenChatPages(await loadChatPageRules(admin), auth.permission?.email ?? null)].join(",")})`)
+      .not("page_id", "in", `(${["__none__", ...hiddenChatPages(pageRules, viewer)].join(",")})`)
       .order("last_message_at", { ascending: false })
       .limit(1500);
     if (qErr) return json({ ok: false, error: qErr.message }, 500);
+    const rows = (found ?? []).filter((r: any) => canSeeChatPage(pageRules, r.page_id, viewer));   // แชท Telegram ที่อ่านกติกาไม่ได้ = ไม่ให้เห็น
 
     const candidates: any[] = [];
     for (const r of rows ?? []) {
