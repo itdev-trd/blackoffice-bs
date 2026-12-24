@@ -3596,8 +3596,8 @@ export default function ChatInboxTab({ allowedPages = null, alertAllowed = true,
                       <span className="flex items-center gap-1.5 min-w-0">
                         {x.unread && <span className="chat-row-unread-dot w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />}
                         <span className={`chat-row-name text-sm truncate ${x.unread ? "font-bold text-night-ink" : "font-medium text-night-ink"}`}>{chatName(x)}</span>
-                        {/* จุดแดงหลังชื่อ = ลูกค้าทักมาแล้วยังไม่มีใครตอบ (แบบ Messenger) */}
-                        {x.awaiting_reply && !x.blocked_at && !isCommentChat(x) && !isReadOnlyChatPage(x.page_id) && <span className="chat-row-wait-dot" title="ยังไม่มีใครตอบ" aria-label="ยังไม่มีใครตอบ" />}
+                        {/* จุดแดงหลังชื่อ = ยังไม่อ่าน เปิดอ่านแล้วหาย (owner 24 ธ.ค. 69) · "ยังไม่มีใครตอบ" ดูที่ป้าย "รอตอบ" ใต้ชื่อ */}
+                        {x.unread && !x.blocked_at && <span className="chat-row-wait-dot" title="ยังไม่อ่าน" aria-label="ยังไม่อ่าน" />}
                       </span>
                       <span className="chat-row-time text-[10px] text-night-ink-3 shrink-0" title={fmt(x.last_message_at)}>{listTime(x.last_message_at)}</span>
                     </div>
