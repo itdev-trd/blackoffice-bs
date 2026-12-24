@@ -33,6 +33,18 @@ async function openPage(admin: any, ownerId: string, name: string, viewers: stri
   const patch = { page_name: `Telegram ${name}`.trim(), sync_enabled: true, updated_at: new Date().toISOString(), ...(viewers ? { chat_viewers: viewers } : {}) };
   const updated = await must(admin.from("page_lead_config").update(patch).eq("page_id", page_id).select("page_id"));
   if (!updated.length) await must(admin.from("page_lead_config").insert({ page_id, ...patch }));
+  return !updated.length;   // true = เพิ่งเปิดครั้งแรก
+}
+
+// ฟอร์มให้สิทธิ์อินดิเคเตอร์ในแชทโชว์เฉพาะสคริปต์ของแบรนด์ที่ผูกเพจไว้ → ผูกบอทใหม่ให้เอง
+// เปลี่ยนบอท = ตามแบรนด์ของบอทเก่า · บอทแรก = แบรนด์ที่มีอยู่แบรนด์เดียว (หลายแบรนด์เดาไม่ได้ ให้ owner ติ๊กเอง)
+async function linkBrand(admin: any, page: string, oldPage: string) {
+  const brands: any[] = await must(admin.from("tv_brands").select("id, pages").eq("active", true));
+  const pagesOf = (b: any) => (Array.isArray(b.pages) ? b.pages.map(String) : []);
+  const old = brands.filter((b) => pagesOf(b).includes(oldPage));
+  for (const b of old.length ? old : brands.length === 1 ? brands : []) {
+    if (!pagesOf(b).includes(page)) await must(admin.from("tv_brands").update({ pages: [...pagesOf(b), page], updated_at: new Date().toISOString() }).eq("id", b.id));
+  }
 }
 
 async function status(admin: any) {
@@ -75,7 +87,7 @@ async function save(admin: any, token: string, email: string) {
   const now = new Date().toISOString();
   const name = cleanText(me.first_name).trim() || String(me.username || "bot");
   // แชทที่ทักบอทเป็นช่องทางของธุรกิจเหมือน LINE OA → ทีมแชททุกคนเห็น (จำกัดคนได้ที่ ตั้งค่า › สิทธิ์ผู้ใช้)
-  await openPage(admin, String(me.id), name, null);
+  const firstTime = await openPage(admin, String(me.id), name, null);
   await must(admin.from("telegram_accounts").upsert({
     owner_id: String(me.id), is_bot: true, name, username: me.username || null, is_enabled: true, approved_at: now, approved_by: email, updated_at: now,
   }, { onConflict: "owner_id" }));
@@ -98,6 +110,8 @@ async function save(admin: any, token: string, email: string) {
   }
   if (newBot) await telegramCall(old.token, "deleteWebhook").catch(() => { /* โทเค็นเก่าอาจถูกยกเลิกไปแล้ว */ });
   await refreshConnections(admin, token);
+  // เฉพาะครั้งแรกของบอทตัวนี้ — owner เอาออกจากแบรนด์เองแล้วใส่โทเค็นใหม่ ต้องไม่กลับมา
+  if (firstTime) await linkBrand(admin, telegramPageId(me.id), telegramPageId(botIdOf(old.token || "")));
   if (unsure) throw unsure;
 }
 
