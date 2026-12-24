@@ -25,7 +25,7 @@ export default function CountryPicker({ value, onChange, label = "ประเ�
 
   return (
     <>
-      <button type="button" onClick={show} aria-label={`${label}: ${value || "ยังไม่ระบุ"}`} aria-haspopup="dialog" className={`country-trigger ${large ? "is-large" : ""}`}>
+      <button type="button" onClick={show} aria-label={`${label}: ${value || "ยังไม่ระบุ"}`} aria-haspopup="dialog" className={`country-trigger ${large ? "is-large ui-field" : ""}`}>
         <span className={`truncate ${value ? "" : "is-empty"}`}>{value || "— ยังไม่ระบุ —"}</span>
         <ChevronDown size={15} className="shrink-0" />
       </button>
