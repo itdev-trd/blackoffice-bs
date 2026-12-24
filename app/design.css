@@ -100,6 +100,8 @@ html .nova-main:not(.nova-chat-main) :is(.ui-field, input.rounded-control, selec
   background-color: var(--surface); border-color: var(--brand);
 }
 html .nova-main .rounded-full.ui-field { border-radius: 999px; }
+/* ช่องเลือกประเทศเป็นปุ่ม จึงโดนกติกาปุ่มลบเส้นขอบ — ใส่ให้เหมือนช่องกรอกอื่น */
+html .nova-main:not(.nova-chat-main) .country-trigger.ui-field { border: 1px solid var(--line) !important; border-radius: 14px !important; }
 
 /* ---------- ปุ่ม / ป้าย ---------- */
 html .nova-main .ui-badge { border-radius: 999px; }
